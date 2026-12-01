@@ -14,6 +14,11 @@ build/
 release/
 *.tsbuildinfo
 
+# Moggcord Web extension build output
+browser/extension/vendor/
+browser/extension/LICENSE.txt
+browser/extension/_metadata/
+
 # Installers & binaries
 *.exe
 *.zip
