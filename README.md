@@ -9,6 +9,7 @@
     <a href="docs/README.md">Documentation</a> ·
     <a href="https://moggcord.cc/">Website</a> ·
     <a href="https://github.com/moggcord/moggcord-mobile">Mobile</a> ·
+    <a href="browser/extension">Browser</a> ·
     <a href="https://github.com/sponsors/caedesdev">Sponsor</a>
   </p>
 </div>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Moggcord QuickCSS Editor</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10121b; color: #eff2ff; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    header { position: absolute; inset: 0 0 auto; height: 46px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: #141825; border-bottom: 1px solid #ffffff12; font-size: 12px; }
+    header strong { font-weight: 650; } header span { color: #9caac8; font-size: 11px; }
+    #container { position: absolute; inset: 47px 0 0; }
+    #error { padding: 24px; line-height: 1.7; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header><strong>Moggcord QuickCSS</strong><span>Changes save automatically</span></header>
+  <div id="container"></div>
+  <script>
+    (() => {
+      const stylesheet = document.createElement('link');
+      stylesheet.rel = 'stylesheet';
+      stylesheet.href = new URL('vendor/monaco/index.css', baseUrl).href;
+      document.head.append(stylesheet);
+      const script = document.createElement('script');
+      script.src = new URL('vendor/monaco/index.js', baseUrl).href;
+      script.onerror = () => { const error = document.createElement('p'); error.id = 'error'; error.textContent = 'The local editor could not load. Reload the Moggcord Web extension, then reopen QuickCSS.'; document.getElementById('container').append(error); };
+      document.head.append(script);
+    })();
+  </script>
+</body>
+</html>

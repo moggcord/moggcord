@@ -1,0 +1,98 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "111",
+  "name": "Moggcord Web",
+  "version": "1.18.57.1",
+  "description": "Moggcord plugins, themes and QuickCSS for Discord in your browser.",
+  "author": "Moggcord contributors",
+  "homepage_url": "https://moggcord.cc/#browser-extension",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Moggcord Web",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "host_permissions": [
+    "https://discord.com/*",
+    "https://canary.discord.com/*",
+    "https://ptb.discord.com/*"
+  ],
+  "permissions": [
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://discord.com/*",
+        "https://canary.discord.com/*",
+        "https://ptb.discord.com/*"
+      ],
+      "include_globs": [
+        "https://*/app",
+        "https://*/app?*",
+        "https://*/app/*",
+        "https://*/channels",
+        "https://*/channels?*",
+        "https://*/channels/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://discord.com/*",
+        "https://canary.discord.com/*",
+        "https://ptb.discord.com/*"
+      ],
+      "include_globs": [
+        "https://*/app",
+        "https://*/app?*",
+        "https://*/app/*",
+        "https://*/channels",
+        "https://*/channels?*",
+        "https://*/channels/*"
+      ],
+      "js": [
+        "dist/moggcord.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "dist/*",
+        "vendor/*"
+      ],
+      "matches": [
+        "https://discord.com/*",
+        "https://canary.discord.com/*",
+        "https://ptb.discord.com/*"
+      ]
+    }
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "discordClientPolicy",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
+  "version_name": "1.18.57 (Web 1)"
+}
