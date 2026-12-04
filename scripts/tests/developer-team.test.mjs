@@ -25,6 +25,7 @@ function mount(fetcher) {
         "@components/Card": { Card: "Card" }, "@components/Heading": { Heading: "Heading" }, "@components/Paragraph": { Paragraph: "Paragraph" }, "@components/Icons": { OwnerCrownIcon: "Crown" },
         "@components/ErrorBoundary": { __esModule: true, default: { wrap: callback => callback } },
         "@utils/css": { classNameFactory: prefix => name => prefix + name },
+        "@utils/i18n": { t: (text, vars) => Object.entries(vars ?? {}).reduce((out, [name, value]) => out.replaceAll("{" + name + "}", String(value)), text) },
         "@utils/Logger": { Logger: class { warn(...args) { warnings.push(args); } } },
         "@utils/discord": { fetchUserProfile: async (...args) => { calls.push(args); return fetcher?.(args[0], users); } },
         "@webpack/common": { React, Avatar: "Avatar", UserStore, useStateFromStores: (stores, callback) => { assert.equal(stores[0], UserStore); return callback(); } }
