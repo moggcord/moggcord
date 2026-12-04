@@ -106,7 +106,7 @@ const imageContextMenuPatch: NavContextMenuPatchCallback = (children, props) => 
                     settings.store.nearestNeighbour = !nearestNeighbour;
                 }}
             />
-            <Menu.MenuControlItem
+            {Menu.MenuSliderControl && <Menu.MenuControlItem
                 id="vc-zoom"
                 label="Zoom"
                 control={(props, ref) => (
@@ -119,8 +119,8 @@ const imageContextMenuPatch: NavContextMenuPatchCallback = (children, props) => 
                         onChange={debounce((value: number) => settings.store.zoom = value, 100)}
                     />
                 )}
-            />
-            <Menu.MenuControlItem
+            />}
+            {Menu.MenuSliderControl && <Menu.MenuControlItem
                 id="vc-size"
                 label="Lens Size"
                 control={(props, ref) => (
@@ -133,8 +133,8 @@ const imageContextMenuPatch: NavContextMenuPatchCallback = (children, props) => 
                         onChange={debounce((value: number) => settings.store.size = value, 100)}
                     />
                 )}
-            />
-            <Menu.MenuControlItem
+            />}
+            {Menu.MenuSliderControl && <Menu.MenuControlItem
                 id="vc-zoom-speed"
                 label="Zoom Speed"
                 control={(props, ref) => (
@@ -148,7 +148,7 @@ const imageContextMenuPatch: NavContextMenuPatchCallback = (children, props) => 
                         renderValue={(value: number) => `${value.toFixed(3)}x`}
                     />
                 )}
-            />
+            />}
         </Menu.MenuGroup>
     );
 };
