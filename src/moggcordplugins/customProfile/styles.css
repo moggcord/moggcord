@@ -480,3 +480,242 @@
 .cp-btn-primary:hover:not(:disabled) {
     background: #4752c4;
 }
+
+/* ── Shop shelves ── */
+.cp-effects {
+    flex-shrink: 0;
+    contain: content;
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 2px;
+    margin-bottom: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 20%) transparent;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 300px;
+}
+
+.cp-effects > .cp-badge:not(:first-child) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 52px;
+}
+
+.cp-shelf-none {
+    min-width: 60px;
+}
+
+.cp-badge.cp-decoration {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    padding: 3px;
+    border-radius: 6px;
+    overflow: hidden;
+    line-height: 0;
+}
+
+.cp-decoration img {
+    display: block;
+    width: 46px;
+    height: 46px;
+    object-fit: contain;
+}
+
+.cp-badge.cp-effect {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 86px;
+    padding: 2px;
+    border-radius: 8px;
+    overflow: hidden;
+    line-height: 0;
+}
+
+.cp-effect img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
+.cp-effect span,
+.cp-nameplate span {
+    font-size: 10px;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.cp-frame-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.cp-badge.cp-nameplate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 150px;
+    height: 44px;
+    padding: 2px;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.cp-nameplate img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
+.cp-badge:hover {
+    transform: translateY(-1px);
+}
+
+.cp-badge:active {
+    transform: scale(0.93);
+}
+
+.cp-effects .cp-badge img {
+    transition: transform 0.2s ease;
+}
+
+.cp-effects .cp-badge:hover img {
+    transform: scale(1.08);
+}
+
+/* ── Display name styles ── */
+.cp-name-preview {
+    margin-bottom: 8px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgb(0 0 0 / 25%);
+    font-size: 20px;
+    line-height: 1.3;
+}
+
+.cp-badge.cp-name-option {
+    display: inline-flex;
+    align-items: center;
+    font-size: 13px;
+}
+
+.cp-name-effects,
+.cp-name-effects + .cp-color-row {
+    margin-top: 8px;
+}
+
+/* ── Gifting badges ── */
+img[src*="5a2c578f82445956549c6454a2d65f8ba35b53f59120a4aa55855098ce5a653d"],
+img[src*="ac865fd339fbaa75d77278cd695936f168cd9b88dbbd72fdaeb76174bc0039d3"],
+img[src*="35885be90179a2b4cc4e29aaf1285fe561c837f037aa805df40e921fd8db4867"],
+img[src*="70b46c1ea400bc57e2d5ac937c70b7ef25599feb1c62d7817c257f19051f1460"],
+img[src*="779d517e251fd2f6c4d64b4bf5839ea20cc5e061a2f971c7811ab2486ccf4553"],
+img[src*="eb5ce89c01c7884a614b5be0ebadb0d86215b61b55c04a01d27cffb131b4a070"] {
+    background: transparent !important;
+    mix-blend-mode: screen !important;
+}
+
+img[src*="35885be90179a2b4cc4e29aaf1285fe561c837f037aa805df40e921fd8db4867"] {
+    transform: scale(1.18) !important;
+    transform-origin: center center !important;
+}
+
+/* ── Shared profile card ── */
+.cp-card-root {
+    position: relative;
+    width: 300px;
+    max-width: 100%;
+    margin-top: 4px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--background-floating, #111214);
+    border: 1px solid rgb(255 255 255 / 6%);
+}
+
+.cp-card-banner {
+    height: 90px;
+}
+
+.cp-card-banner-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cp-card-avatar {
+    position: absolute;
+    top: 50px;
+    left: 14px;
+    width: 80px;
+    height: 80px;
+}
+
+.cp-card-avatar-image {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    border: 5px solid var(--background-floating, #111214);
+    box-sizing: border-box;
+    object-fit: cover;
+}
+
+.cp-card-decoration {
+    position: absolute;
+    inset: -8px;
+    width: calc(100% + 16px);
+    height: calc(100% + 16px);
+    pointer-events: none;
+}
+
+.cp-card-body {
+    padding: 44px 14px 12px;
+    color: var(--text-normal);
+}
+
+.cp-card-name {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--header-primary, #fff);
+}
+
+.cp-card-username {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.cp-card-pronouns::before {
+    content: "•";
+    margin-right: 6px;
+}
+
+.cp-card-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 8px;
+}
+
+.cp-card-badge {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+}
+
+.cp-card-bio {
+    margin-top: 10px;
+    font-size: 13px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

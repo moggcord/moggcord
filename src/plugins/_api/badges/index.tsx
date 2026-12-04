@@ -18,7 +18,7 @@
 
 import "./fixDiscordBadgePadding.css";
 
-import { _getBadges, BadgePosition, BadgeUserArgs, ProfileBadge } from "@api/Badges";
+import { _getBadges, BadgeListProcessors, BadgePosition, BadgeUserArgs, ProfileBadge } from "@api/Badges";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Devs } from "@utils/constants";
 import { copyWithToast } from "@utils/discord";
@@ -154,8 +154,8 @@ export default definePlugin({
         {
             find: "getLegacyUsername(){",
             replacement: {
-                match: /getBadges\(\)\{.{0,100}?return\[/,
-                replace: "$&...$self.getBadges(this),"
+                match: /getBadges\(\)\{(.{0,100}?)return\[/,
+                replace: "getBadges(){return $self.processBadges(this,this.mcUnprocessedBadges())}mcUnprocessedBadges(){$1return[...$self.getBadges(this),"
             }
         }
     ],
@@ -202,6 +202,19 @@ export default definePlugin({
             new Logger("BadgeAPI#getBadges").error(e);
             return [];
         }
+    },
+
+    processBadges(profile: BadgeUserArgs, badges: any[]) {
+        if (!profile) return badges;
+
+        for (const process of BadgeListProcessors) {
+            try {
+                badges = process(profile, badges) ?? badges;
+            } catch (e) {
+                new Logger("BadgeAPI#processBadges").error(e);
+            }
+        }
+        return badges;
     },
 
     renderBadgeComponent: ErrorBoundary.wrap((badge: ProfileBadge & BadgeUserArgs) => {

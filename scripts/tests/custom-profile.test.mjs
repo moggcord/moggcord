@@ -58,7 +58,7 @@ async function editor() {
         ModalRoot: "ModalRoot", ModalHeader: "ModalHeader", ModalContent: "ModalContent", ModalFooter: "ModalFooter", ModalCloseButton: "ModalCloseButton",
         Select: "Select", Field: "Field", ImageUpload: "ImageUpload", Toggle: "Toggle", BadgePicker: "BadgePicker", SectionLabel: "SectionLabel",
         EditIcon: "EditIcon", CloseIcon: "CloseIcon", TrashIcon: "TrashIcon", SaveIcon: "SaveIcon",
-        AVATAR_DECORATIONS: [{ id: "decoration", label: "Fixture decoration" }], getDecorationUrl: id => `fixture:${id}`
+        DisplayNameStylePicker: "DisplayNameStylePicker", ShopShelves: "ShopShelves", shareMyProfile: async () => {}
     });
     const nodes = (tree, predicate) => {
         if (!tree || typeof tree !== "object") return [];
@@ -112,7 +112,7 @@ test("profile drafts survive tab changes and Save retains changes from different
     assert.equal(state.type("Toggle").props.checked, true);
     state.find(node => node.type === "ImageUpload" && node.props.label === "Banner")[0].props.onChange("fixture:banner");
     state.tab("decorations");
-    state.find(node => node.type === "button" && node.props.title === "Fixture decoration")[0].props.onClick();
+    state.type("ShopShelves").props.onPick("decorationAsset", "decoration");
     state.tab("info");
     assert.equal(state.field("Bio").props.value, "Unpublished draft");
     assert.equal(state.writes.length, 0);

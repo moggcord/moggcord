@@ -10,14 +10,83 @@ import { ProfileBadge } from "@api/Badges";
 import { addContextMenuPatch, NavContextMenuPatchCallback, removeContextMenuPatch } from "@api/ContextMenu";
 import { addHeaderBarButton, HeaderBarButton, removeHeaderBarButton } from "@api/HeaderBar";
 import { DataStore } from "@api/index";
+import { definePluginSettings } from "@api/Settings";
 import { classNameFactory } from "@utils/css";
+import { openInviteModal } from "@utils/discord";
 import { t } from "@utils/i18n";
+import { Logger } from "@utils/Logger";
 import { ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalRoot, ModalSize, openModal } from "@utils/modal";
-import definePlugin from "@utils/types";
-import { AuthenticationStore, Button, FluxDispatcher, IconUtils, Menu, React, Select, SnowflakeUtils, TabBar, UserStore } from "@webpack/common";
+import definePlugin, { OptionType } from "@utils/types";
+import type { Message, User } from "@vencord/discord-types";
+import { Alerts, AuthenticationStore, Button, ChannelStore, FluxDispatcher, IconUtils, Menu, React, Select, showToast, SnowflakeUtils, TabBar, Toasts, UserProfileStore, UserStore } from "@webpack/common";
 import virtualMerge from "virtual-merge";
 
+import { BADGES, BOOST_ICONS, BOOST_MONTHS, boostLabels, buildBadges, GIFT_IDS, giftTierNames, NITRO_LEVEL_MONTHS, NITRO_LEVELS, nitroSinceDate, OLD_NAME_BADGE_ICON, SPECIAL_BADGES, TIERED_BADGES } from "./badgeData";
+import { profileBadgeId, reloadBadgeLayout, setManagedBadges, startBadgeManagement, stopBadgeManagement } from "./badgeManagement";
+import { AVATAR_DECORATIONS, CloseIcon, DisplayNameStylePicker, getDecorationUrl } from "./collectibles";
+import { type CustomProfileData, hasAnyCustomData } from "./data";
+import { hideProfileMessage, ProfileCard, readSharedProfileMessage } from "./profileCard";
+import { getSharedProfile, PROFILES_INVITE, publishProfile, sharingRetryAt, startSharing, stopSharing } from "./sharing";
+import { ShopShelves } from "./shelves";
+
 const cl = classNameFactory("cp-");
+const logger = new Logger("CustomProfile");
+
+const settings = definePluginSettings({
+    showOthers: {
+        type: OptionType.BOOLEAN,
+        description: "Show the profiles other Moggcord users made with CustomProfile",
+        default: true,
+        onChange: restartSharing
+    }
+});
+
+const getOthersProfile = (userId: string) => settings.store.showOthers ? getSharedProfile(userId) : null;
+
+function restartSharing() {
+    stopSharing();
+    startSharing(onSharedProfilesChanged, { read: settings.store.showOthers, mine: currentSharable }).catch(err => logger.error("Couldn't start profile sharing", err));
+    onSharedProfilesChanged([]);
+}
+
+const sharable = (data: CustomProfileData | null | undefined) => data && !data.copiedUserId && hasAnyCustomData(data) ? data : null;
+
+function currentSharable() {
+    const id = AuthenticationStore.getId();
+    return id ? { id, data: isEnabled ? sharable(storedData) : null } : null;
+}
+
+function onSharedProfilesChanged(userIds: string[]) {
+    if (!userIds.length) _sharedUserCache.clear();
+    for (const id of userIds) _sharedUserCache.delete(id);
+    _dataVersion++;
+    UserStore.emitChange();
+    UserProfileStore.emitChange();
+}
+
+const NOT_MEMBER_WARNED = "customProfile_notMemberWarned";
+
+async function shareMyProfile(myId: string, data: CustomProfileData | null) {
+    const result = await publishProfile(myId, sharable(data));
+    if (result === "not-member" && data && PROFILES_INVITE) {
+        if (await DataStore.get(NOT_MEMBER_WARNED)) return;
+        DataStore.set(NOT_MEMBER_WARNED, true).catch(err => logger.error("Couldn't remember the sharing notice", err));
+        Alerts.show({
+            title: t("Only you can see this profile for now"),
+            body: t("Moggcord users see each other's profiles through the Moggcord Discord server. Join it and save your profile again, and everyone using Moggcord sees it too."),
+            confirmText: t("Join the server"),
+            cancelText: t("Not now"),
+            onConfirm: () => openInviteModal(PROFILES_INVITE).catch(err => logger.error("Couldn't open the invite", err))
+        });
+    } else if (result === "too-long") {
+        showToast(t("Your profile is too long to share. Shorten it a little and save again."), Toasts.Type.FAILURE);
+    } else if (result === "later") {
+        const minutes = Math.max(1, Math.ceil((sharingRetryAt() - Date.now()) / 60_000));
+        showToast(t("Saved. Other Moggcord users see this change in {minutes} min.", { minutes }), Toasts.Type.MESSAGE);
+    } else if (result === "failed") {
+        showToast(t("Couldn't share your profile with other Moggcord users. It's saved, and it's shared the next time you save."), Toasts.Type.FAILURE);
+    }
+}
 
 const PROFILE_TABS = [
     { id: "info", label: "User Info" },
@@ -28,120 +97,6 @@ const PROFILE_TABS = [
 
 const DS_KEY = "customProfile_data";
 const DS_ENABLED = "customProfile_enabled";
-
-const FLAG = {
-    STAFF: 1,
-    PARTNER: 2,
-    HYPESQUAD: 4,
-    BUG_HUNTER_1: 8,
-    BRAVERY: 64,
-    BRILLIANCE: 128,
-    BALANCE: 256,
-    EARLY_SUPPORTER: 512,
-    BUG_HUNTER_2: 16384,
-    DEV_VERIFIED: 131072,
-    MOD_ALUMNI: 262144,
-    ACTIVE_DEVELOPER: 4194304,
-};
-
-const BADGES = [
-    { label: t("Staff Discord"), flag: FLAG.STAFF, icon: "https://cdn.discordapp.com/badge-icons/5e74e9b61934fc1f67c65515d1f7e60d.png" },
-    { label: t("Partenaire"), flag: FLAG.PARTNER, icon: "https://cdn.discordapp.com/badge-icons/3f9748e53446a137a052f3454e2de41e.png" },
-    { label: t("HypeSquad Events"), flag: FLAG.HYPESQUAD, icon: "https://cdn.discordapp.com/badge-icons/bf01d1073931f921909045f3a39fd264.png" },
-    { label: t("Bug Hunter Lvl 1"), flag: FLAG.BUG_HUNTER_1, icon: "https://cdn.discordapp.com/badge-icons/2717692c7dca7289b35297368a940dd0.png" },
-    { label: t("HypeSquad Bravery"), flag: FLAG.BRAVERY, icon: "https://cdn.discordapp.com/badge-icons/8a88d63823d8a71cd5e390baa45efa02.png" },
-    { label: t("HypeSquad Brilliance"), flag: FLAG.BRILLIANCE, icon: "https://cdn.discordapp.com/badge-icons/011940fd013da3f7fb926e4a1cd2e618.png" },
-    { label: t("HypeSquad Balance"), flag: FLAG.BALANCE, icon: "https://cdn.discordapp.com/badge-icons/3aa41de486fa12454c3761e8e223442e.png" },
-    { label: t("Early Supporter"), flag: FLAG.EARLY_SUPPORTER, icon: "https://cdn.discordapp.com/badge-icons/7060786766c9c840eb3019e725d2b358.png" },
-    { label: t("Former Moderator"), flag: FLAG.MOD_ALUMNI, icon: "https://cdn.discordapp.com/badge-icons/fee1624003e2fee35cb398e125dc479b.png" },
-    { label: t("Bug Hunter Lvl 2"), flag: FLAG.BUG_HUNTER_2, icon: "https://cdn.discordapp.com/badge-icons/848f79194d4be5ff5f81505cbd0ce1e6.png" },
-    { label: t("Verified Developer"), flag: FLAG.DEV_VERIFIED, icon: "https://cdn.discordapp.com/badge-icons/6df5892e0f35b051f8b61eace34f4967.png" },
-    { label: t("Active Developer"), flag: FLAG.ACTIVE_DEVELOPER, icon: "https://cdn.discordapp.com/badge-icons/6bdc42827a38498929a4920da12695d9.png" },
-];
-
-const OLD_NAME_BADGE_ICON = "https://cdn.discordapp.com/badge-icons/6de6d34650760ba5551a79732e98ed60.png";
-
-const NITRO_LEVELS = [
-    { label: t("Nitro (0 mois)"), icon: "https://cdn.discordapp.com/badge-icons/2ba85e8026a8614b640c2837bcdfe21b.png" },
-    { label: t("Bronze (1 mois)"), icon: "https://cdn.discordapp.com/badge-icons/4f33c4a9c64ce221936bd256c356f91f.png" },
-    { label: t("Argent (2 mois)"), icon: "https://cdn.discordapp.com/badge-icons/4514fab914bdbfb4ad2fa23df76121a6.png" },
-    { label: t("Or (3 mois)"), icon: "https://cdn.discordapp.com/badge-icons/2895086c18d5531d499862e41d1155a6.png" },
-    { label: t("Platine (6 mois)"), icon: "https://cdn.discordapp.com/badge-icons/0334688279c8359120922938dcb1d6f8.png" },
-    { label: t("Diamant (12 mois)"), icon: "https://cdn.discordapp.com/badge-icons/0d61871f72bb9a33a7ae568c1fb4f20a.png" },
-    { label: t("Emerald (24 months)"), icon: "https://cdn.discordapp.com/badge-icons/11e2d339068b55d3a506cff34d3780f3.png" },
-    { label: t("Rubis (36 mois)"), icon: "https://cdn.discordapp.com/badge-icons/cd5e2cfd9d7f27a8cdcd3e8a8d5dc9f4.png" },
-    { label: t("Opale (72 mois)"), icon: "https://cdn.discordapp.com/badge-icons/5b154df19c53dce2af92c9b61e6be5e2.png" },
-];
-
-const BOOST_LABELS_RAW = [
-    "1 Mois", "2 Mois", "3 Mois", "6 Mois",
-    "9 Mois", "12 Mois", "15 Mois", "18 Mois", "24 Mois"
-];
-const BOOST_LABELS = BOOST_LABELS_RAW.map(l => t(l));
-const BOOST_MONTHS = [1, 2, 3, 6, 9, 12, 15, 18, 24];
-const BOOST_ICONS = [
-    "https://cdn.discordapp.com/badge-icons/51040c70d4f20a921ad6674ff86fc95c.png", // 1 mois
-    "https://cdn.discordapp.com/badge-icons/0e4080d1d333bc7ad29ef6528b6f2fb7.png", // 2 mois
-    "https://cdn.discordapp.com/badge-icons/72bed924410c304dbe3d00a6e593ff59.png", // 3 mois
-    "https://cdn.discordapp.com/badge-icons/df199d2050d3ed4ebf84d64ae83989f8.png", // 6 mois
-    "https://cdn.discordapp.com/badge-icons/996b3e870e8a22ce519b3a50e6bdd52f.png", // 9 mois
-    "https://cdn.discordapp.com/badge-icons/991c9f39ee33d7537d9f408c3e53141e.png", // 12 mois
-    "https://cdn.discordapp.com/badge-icons/cb3ae83c15e970e8f3d410bc62cb8b99.png", // 15 mois
-    "https://cdn.discordapp.com/badge-icons/7142225d31238f6387d9f09efaa02759.png", // 18 mois
-    "https://cdn.discordapp.com/badge-icons/ec92202290b48d0879b7413d2dde3bab.png", // 24 mois
-];
-
-const AVATAR_DECORATIONS = [
-    { id: "1144307957425778779", label: "Hearts" },
-    { id: "1144308196723408958", label: "Hearts Animated" },
-    { id: "1212569433839636530", label: "Lofi Cafe" },
-    { id: "1481387347642810480", label: "Winter" },
-    { id: "1343751617362661526", label: "Magic Orb" },
-    { id: "1373015260465987705", label: "Dragon" },
-    { id: "1333866045303423026", label: "Ghost" },
-    { id: "1144308439720394944", label: "Sakura Drift" },
-    { id: "1432550258126229565", label: "Neon" },
-    { id: "1462116613632426014", label: "Cyber City" },
-    { id: "1462116613682757888", label: "Retro" },
-    { id: "1144307629225672846", label: "Fire" },
-    { id: "1341506443718688768", label: "Void" },
-    { id: "1447654090640330763", label: "Celestial" },
-    { id: "1483857762890022923", label: "Snowy" },
-    { id: "1479561706672885811", label: "Ice" },
-    { id: "1212569856189407352", label: "Cozy" },
-    { id: "1485784028710830242", label: "New Year" },
-    { id: "1341506444150702080", label: "Abyss" },
-    { id: "1232071712695386162", label: "Spring" },
-    { id: "1220514048068812901", label: "Summer" },
-    { id: "1427463138634109026", label: "Autumn" },
-    { id: "1341506443865489408", label: "Darkness" },
-];
-
-function getDecorationUrl(assetId: string, animated = false): string {
-    return `https://cdn.discordapp.com/media/v1/collectibles-shop/${assetId}/${animated ? "animated" : "static"}`;
-}
-
-interface CustomProfileData {
-    username?: string;
-    globalName?: string;
-    avatar?: string;
-    banner?: string;
-    bio?: string;
-    accentColor?: number;
-    accentColor2?: number;
-    pronouns?: string;
-    badgeFlags?: number;
-    createdAt?: string;
-    nitro?: boolean;
-    nitroLevel?: number;
-    boostMonths?: number;
-    email?: string;
-    phone?: string;
-    customBadgeIds?: string[];
-    oldName?: string;
-    decorationAsset?: string;
-    copiedUserId?: string;
-}
 
 const LS_KEY_DATA = "MoggcordCP_data";
 const LS_KEY_ENABLED = "MoggcordCP_enabled";
@@ -161,6 +116,43 @@ let _trueOriginalUser: any = null;
 let _dataVersion: number = 0;
 let allAccountsData: Record<string, CustomProfileData> = {};
 let allAccountsEnabled: Record<string, boolean> = {};
+const MAX_CACHED_USERS = 250;
+const _sharedUserCache = new Map<string, { v: number; src: User; fake: User; }>();
+const _profileCache = new WeakMap<object, { v: number; pd: CustomProfileData; result: object; }>();
+
+const profileDataFor = (userId: string | null | undefined) => isMe(userId) ? (isEnabled ? storedData : null) : userId ? getOthersProfile(userId) : null;
+
+function boostSinceDate(pd: CustomProfileData) {
+    const months = BOOST_MONTHS[pd.boostMonths ?? -1];
+    if (months == null) return null;
+    const since = new Date();
+    since.setMonth(since.getMonth() - months);
+    return since;
+}
+
+function fakeSharedUser(user: User, pd: CustomProfileData): User {
+    const hit = _sharedUserCache.get(user.id);
+    if (hit?.v === _dataVersion && hit.src === user) return hit.fake;
+
+    const clone: User = Object.create(Object.getPrototypeOf(user), Object.getOwnPropertyDescriptors(user));
+    const set = (key: string, value: unknown) => Object.defineProperty(clone, key, { value, writable: true, configurable: true, enumerable: true });
+    if (pd.username) set("username", pd.username);
+    if (pd.decorationAsset) set("avatarDecorationData", { asset: pd.decorationAsset, skuId: pd.decorationAsset });
+    if (pd.nameplate) set("collectibles", { ...user.collectibles, nameplate: { ...pd.nameplate, expiresAt: null } });
+    if (pd.displayNameStyles) set("displayNameStyles", pd.displayNameStyles);
+    if ((pd.badgeFlags ?? 0) > 0) {
+        set("publicFlags", pd.badgeFlags);
+        set("flags", pd.badgeFlags);
+    }
+    if (pd.nitro) {
+        set("premiumSince", nitroSinceDate(pd));
+        set("premiumGuildSince", boostSinceDate(pd));
+    }
+
+    if (_sharedUserCache.size > MAX_CACHED_USERS) _sharedUserCache.clear();
+    _sharedUserCache.set(user.id, { v: _dataVersion, src: user, fake: clone });
+    return clone;
+}
 
 function saveDataSync(data: CustomProfileData, enabled: boolean) {
     try {
@@ -230,6 +222,7 @@ function onAccountSwitch() {
     _realGlobalName = "";
     if (needsDomTextObserver()) startDomObserver();
     else stopDomObserver();
+    reloadBadgeLayout();
     forceAccountPanelRerender();
 }
 
@@ -269,11 +262,7 @@ function applyAvatarPatchEarly() {
         if (!IU?.getUserAvatarURL) return;
         const orig = IU.getUserAvatarURL;
         IU.getUserAvatarURL = function (user: any, ...args: any[]) {
-            if (isEnabled && storedData.avatar) {
-                const uid = user?.id ?? user?.userId;
-                if (uid && isMe(uid)) return storedData.avatar;
-            }
-            return orig(user, ...args);
+            return profileDataFor(user?.id ?? user?.userId)?.avatar || orig(user, ...args);
         };
         _avatarPatchApplied = true;
     } catch { }
@@ -352,14 +341,7 @@ async function copyUserProfile(userId: string) {
             const premiumSince = profile.premiumSince ?? user.premiumSince ?? null;
             if (premiumSince) {
                 const months = Math.floor((Date.now() - new Date(premiumSince).getTime()) / (1000 * 60 * 60 * 24 * 30));
-                if (months >= 72) newData.nitroLevel = 7;
-                else if (months >= 36) newData.nitroLevel = 6;
-                else if (months >= 24) newData.nitroLevel = 5;
-                else if (months >= 12) newData.nitroLevel = 4;
-                else if (months >= 6) newData.nitroLevel = 3;
-                else if (months >= 3) newData.nitroLevel = 2;
-                else if (months >= 2) newData.nitroLevel = 1;
-                else newData.nitroLevel = 0;
+                newData.nitroLevel = Math.max(0, NITRO_LEVEL_MONTHS.findLastIndex(min => months >= min));
             } else {
                 newData.nitroLevel = 0;
             }
@@ -398,18 +380,34 @@ async function copyUserProfile(userId: string) {
             if (user.avatarDecorationData?.asset) newData.decorationAsset = user.avatarDecorationData.asset;
         } catch { }
 
-        newData.copiedUserId = userId;
-        storedData = newData;
-        isEnabled = true;
-        saveDataSync(newData, true);
-        DataStore.set(DS_ALL_DATA, allAccountsData).catch(() => { });
-        DataStore.set(DS_ALL_ENABLED, allAccountsEnabled).catch(() => { });
-
-        forceAccountPanelRerender();
+        applyCopiedProfile(userId, newData);
     } catch (err) {
         console.error("[CustomProfile] copyUserProfile error:", err);
     }
 }
+
+function applyCopiedProfile(userId: string, newData: CustomProfileData) {
+    newData.copiedUserId = userId;
+    storedData = newData;
+    isEnabled = true;
+    saveDataSync(newData, true);
+    DataStore.set(DS_ALL_DATA, allAccountsData).catch(() => { });
+    DataStore.set(DS_ALL_ENABLED, allAccountsEnabled).catch(() => { });
+
+    forceAccountPanelRerender();
+}
+
+function copySharedProfile(message: Message) {
+    const data = readSharedProfileMessage(message);
+    if (!data) return;
+    applyCopiedProfile(message.author.id, { ...data });
+    showToast(t("Profile copied"), Toasts.Type.SUCCESS);
+}
+
+const messageContextMenuPatch: NavContextMenuPatchCallback = (children, { message }: { message?: Message; }) => {
+    if (!message || !readSharedProfileMessage(message)) return;
+    children.push(<Menu.MenuItem id="cp-copy-shared-profile" label={t("Copy profile")} action={() => copySharedProfile(message)} />);
+};
 
 const userContextMenuPatch: NavContextMenuPatchCallback = (children, { user }: any) => {
     if (!children || !Array.isArray(children) || !user || !user.id) return;
@@ -682,9 +680,6 @@ function EditIcon({ size = 18 }: { size?: number; }) {
 function FolderIcon() {
     return <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2Z" /></svg>;
 }
-function CloseIcon() {
-    return <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>;
-}
 function TrashIcon() {
     return <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2h4a1 1 0 1 1 0 2h-1.1l-.9 12.1A3 3 0 0 1 17 23H7a3 3 0 0 1-3-2.9L3.1 8H2a1 1 0 0 1 0-2h4V4Zm2 0v2h6V4H9ZM5.1 8l.9 11.9a1 1 0 0 0 1 .1h6a1 1 0 0 0 1-.1L14.9 8H5.1Z" /></svg>;
 }
@@ -754,14 +749,22 @@ function BadgeBtn({ label, icon, active, onClick }: { label: string; icon?: stri
     );
 }
 
-function BadgePicker({ selected, onChange, nitroType, onNitroType, boostLevel, onBoostLevel, customIds, onCustomIds, oldName, onOldName }: {
+function BadgePicker({ selected, onChange, nitroType, onNitroType, boostLevel, onBoostLevel, customIds, onCustomIds, oldName, onOldName, tiered, onTiered }: {
     selected: number; onChange: (v: number) => void;
     nitroType: number; onNitroType: (v: number) => void;
     boostLevel: number; onBoostLevel: (v: number) => void;
     customIds: string[]; onCustomIds: (v: string[]) => void;
     oldName: string; onOldName: (v: string) => void;
+    tiered: Record<string, number>; onTiered: (v: Record<string, number>) => void;
 }) {
     const hasOldName = customIds.includes("oldname");
+    const toggleSpecial = (id: string) => onCustomIds(customIds.includes(id) ? customIds.filter(x => x !== id) : [...customIds, id]);
+    const giftId = customIds.find(x => GIFT_IDS.includes(x));
+    const giftNames = giftTierNames();
+    const pickTier = (key: string, tier: number) => {
+        const { [key]: _, ...rest } = tiered;
+        onTiered(tier < 0 ? rest : { ...rest, [key]: tier });
+    };
     return (
         <div className="cp-field">
             <SectionLabel>{t("Badges")}</SectionLabel>
@@ -784,16 +787,10 @@ function BadgePicker({ selected, onChange, nitroType, onNitroType, boostLevel, o
             </div>
             <SectionLabel style={{ marginTop: 8 }}>{t("Special Badges")}</SectionLabel>
             <div className="cp-badges">
-                <BadgeBtn label={t("Completed a quest")}
-                    icon="https://cdn.discordapp.com/badge-icons/7d9ae358c8c5e118768335dbe68b4fb8.png"
-                    active={customIds.includes("quest")}
-                    onClick={() => onCustomIds(customIds.includes("quest") ? customIds.filter(x => x !== "quest") : [...customIds, "quest"])} />
-                <BadgeBtn label={t("Orbs — Apprentice")}
-                    icon="https://cdn.discordapp.com/badge-icons/83d8a1eb09a8d64e59233eec5d4d5c2d.png"
-                    active={customIds.includes("orbs")}
-                    onClick={() => onCustomIds(customIds.includes("orbs") ? customIds.filter(x => x !== "orbs") : [...customIds, "orbs"])} />
-                <BadgeBtn label={t("Old username")} icon={OLD_NAME_BADGE_ICON} active={hasOldName}
-                    onClick={() => onCustomIds(hasOldName ? customIds.filter(x => x !== "oldname") : [...customIds, "oldname"])} />
+                <BadgeBtn label={t("Old username")} icon={OLD_NAME_BADGE_ICON} active={hasOldName} onClick={() => toggleSpecial("oldname")} />
+                {["quest", "meadow", "orbs"].map(id => (
+                    <BadgeBtn key={id} label={SPECIAL_BADGES[id].label} icon={SPECIAL_BADGES[id].icon} active={customIds.includes(id)} onClick={() => toggleSpecial(id)} />
+                ))}
             </div>
             {hasOldName && (
                 <div className="cp-field" style={{ marginTop: 6 }}>
@@ -805,18 +802,41 @@ function BadgePicker({ selected, onChange, nitroType, onNitroType, boostLevel, o
                     </div>
                 </div>
             )}
+            <SectionLabel style={{ marginTop: 8 }}>{t("Gifting")}</SectionLabel>
+            <div className="cp-badges">
+                <BadgeBtn label={t("None")} active={!giftId} onClick={() => onCustomIds(customIds.filter(x => !GIFT_IDS.includes(x)))} />
+                {GIFT_IDS.map((id, i) => (
+                    <BadgeBtn key={id} label={giftNames[i]} icon={SPECIAL_BADGES[id].icon}
+                        active={giftId === id} onClick={() => onCustomIds([...customIds.filter(x => !GIFT_IDS.includes(x)), id])} />
+                ))}
+            </div>
             <SectionLabel style={{ marginTop: 8 }}>{t("Boost Badge (Server Booster)")}</SectionLabel>
             <div className="cp-badges">
                 <BadgeBtn label={t("None")} active={boostLevel === -1} onClick={() => onBoostLevel(-1)} />
-                {BOOST_LABELS.map((lbl, i) => (
+                {boostLabels().map((lbl, i) => (
                     <BadgeBtn key={i} label={lbl} icon={BOOST_ICONS[i]} active={boostLevel === i} onClick={() => onBoostLevel(i)} />
                 ))}
             </div>
+            {TIERED_BADGES.map(type => {
+                const current = tiered[type.key] ?? -1;
+                return (
+                    <React.Fragment key={type.key}>
+                        <SectionLabel style={{ marginTop: 8 }}>{type.label}</SectionLabel>
+                        <div className="cp-badges">
+                            <BadgeBtn label={t("None")} active={current === -1} onClick={() => pickTier(type.key, -1)} />
+                            {type.tiers.map((tier, i) => (
+                                <BadgeBtn key={i} label={tier.label} icon={tier.icon} active={current === i} onClick={() => pickTier(type.key, i)} />
+                            ))}
+                        </div>
+                    </React.Fragment>
+                );
+            })}
         </div>
     );
 }
 
 function forceAccountPanelRerender() {
+    setManagedBadges(isEnabled ? buildBadges(storedData) : []);
     try {
         const WP = (Vencord as any).Webpack;
         const UserStore = WP?.findByStoreName("UserStore");
@@ -911,6 +931,7 @@ function CustomProfileModal({ rootProps }: { rootProps: any; }) {
 
             updateCachedRealData();
             forceAccountPanelRerender();
+            if (selectedAccountId === myId) void shareMyProfile(myId, savedData);
         } catch (err) {
             console.error("[CustomProfile] save error:", err);
         } finally {
@@ -940,6 +961,7 @@ function CustomProfileModal({ rootProps }: { rootProps: any; }) {
         DataStore.set(DS_ENABLED, false).catch(() => { });
 
         forceAccountPanelRerender();
+        if (selectedAccountId === myId) void shareMyProfile(myId, null);
         rootProps.onClose();
     }
 
@@ -1019,7 +1041,9 @@ function CustomProfileModal({ rootProps }: { rootProps: any; }) {
                             boostLevel={boostLevel} onBoostLevel={v => set("boostMonths", v)}
                             customIds={customIds} onCustomIds={v => set("customBadgeIds", v)}
                             oldName={oldName} onOldName={v => set("oldName", v)}
+                            tiered={data.tieredBadges ?? {}} onTiered={v => set("tieredBadges", v)}
                         />
+                        {nitroLevel >= 0 && <Field label={t("Nitro date")} value={data.nitroSince ?? ""} type="date" onChange={v => set("nitroSince", v || undefined)} />}
                     </>}
                     {activeTab === "appearance" && <>
                         <Toggle label={t("Simulate Nitro")} sublabel={t("Enables banner and profile color")} checked={data.nitro ?? false} onChange={v => set("nitro", v)} />
@@ -1043,27 +1067,13 @@ function CustomProfileModal({ rootProps }: { rootProps: any; }) {
                                 })()}
                             </div>
                         </div>
-                    </>}
-                    {activeTab === "decorations" && <>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                            <SectionLabel>{t("Avatar decoration")}</SectionLabel>
-                        </div>
-                        <div className="cp-badges" style={{ flexWrap: "wrap", gap: 6 }}>
-                            <button onClick={() => set("decorationAsset", undefined)}
-                                className={`cp-badge ${!data.decorationAsset ? "cp-badge--on" : ""}`} style={{ minWidth: 60 }}>
-                                {t("None")}
-                            </button>
-                            {AVATAR_DECORATIONS.map(dec => (
-                                <button key={dec.id}
-                                    onClick={() => set("decorationAsset", data.decorationAsset === dec.id ? undefined : dec.id)}
-                                    className={`cp-badge ${data.decorationAsset === dec.id ? "cp-badge--on" : ""}`}
-                                    title={dec.label} style={{ padding: 3, lineHeight: 0, width: 52, height: 52, borderRadius: 6 }}>
-                                    <img src={getDecorationUrl(dec.id)} alt={dec.label}
-                                        style={{ width: 46, height: 46, objectFit: "contain", display: "block" }} />
-                                </button>
-                            ))}
+                        <div className="cp-field">
+                            <SectionLabel>{t("Display name style")}</SectionLabel>
+                            <DisplayNameStylePicker value={data.displayNameStyles} onChange={v => set("displayNameStyles", v)}
+                                previewName={data.globalName || data.username || UserStore.getCurrentUser()?.globalName || UserStore.getCurrentUser()?.username || ""} />
                         </div>
                     </>}
+                    {activeTab === "decorations" && <ShopShelves picks={data} onPick={set} />}
                 </div>
                 <div className="cp-hint">{t("Visual and local modifications only — persistent between restarts.")}</div>
             </ModalContent>
@@ -1075,6 +1085,8 @@ function CustomProfileModal({ rootProps }: { rootProps: any; }) {
         </ModalRoot>
     );
 }
+
+const CopyProfileIcon = () => <EditIcon size={20} />;
 
 function CustomProfileButton() {
     return <HeaderBarButton icon={() => <EditIcon size={18} />} tooltip="Custom Profile" onClick={() => openModal(props => <CustomProfileModal rootProps={props} />)} />;
@@ -1095,6 +1107,23 @@ export default definePlugin({
     description: t("Visually customize your Discord profile (username, PFP, banner, badges, bio...) — persistent, only visible to you."),
     authors: [{ name: "Moggcord", id: 0n }],
     dependencies: ["HeaderBarAPI", "ContextMenuAPI"],
+    settings,
+    contextMenus: { message: messageContextMenuPatch },
+
+    renderMessageAccessory: props => <ProfileCard message={props.message} />,
+
+    messagePopoverButton: {
+        icon: CopyProfileIcon,
+        render: message => readSharedProfileMessage(message) && {
+            label: t("Copy profile"),
+            icon: CopyProfileIcon,
+            message,
+            channel: ChannelStore.getChannel(message.channel_id),
+            onClick: () => copySharedProfile(message)
+        }
+    },
+
+    hideProfileMessage,
 
     patches: [
         {
@@ -1108,6 +1137,13 @@ export default definePlugin({
         // with high permissions. getUserProfile is called by Discord to calculate
         // VIEW_CHANNEL and other permissions. virtualMerge with premiumType:2 corrupted
         // these calculations even with isMe() guard. DomObserver + fakeCurrentUser are enough.
+        {
+            find: '.CUSTOM_GIFT?""',
+            replacement: {
+                match: /message:(\i),message:\{id:\i\}.{0,200}renderContentOnly:\i\}=\i;/,
+                replace: "$&$1=$self.hideProfileMessage($1);"
+            }
+        },
         {
             find: ".WIDGETS_RTC_UPSELL_COACHMARK)",
             replacement: {
@@ -1279,6 +1315,9 @@ export default definePlugin({
             clone.avatarDecorationData = decoData;
         }
 
+        if (storedData.nameplate) clone.collectibles = { ...realUser.collectibles, nameplate: { ...storedData.nameplate, expiresAt: null } };
+        if (storedData.displayNameStyles) clone.displayNameStyles = storedData.displayNameStyles;
+
         // Override flags/nitro/boost so Discord doesn't show real native badges
         const wantedFlags = (isEnabled && storedData.badgeFlags != null) ? storedData.badgeFlags : realUser.publicFlags;
         clone.publicFlags = wantedFlags;
@@ -1286,20 +1325,8 @@ export default definePlugin({
 
         if (isEnabled && storedData.nitro) {
             clone.premiumType = 2;
-            const LEVEL_MONTHS = [1, 2, 3, 6, 12, 24, 36, 72];
-            const since = new Date();
-            since.setMonth(since.getMonth() - (LEVEL_MONTHS[storedData.nitroLevel!] ?? 1));
-            clone.premiumSince = since;
-
-            const bm = storedData.boostMonths ?? -1;
-            if (bm >= 0) {
-                const BOOST_M = [1, 2, 3, 6, 9, 12, 15, 18, 24];
-                const boostSince = new Date();
-                boostSince.setMonth(boostSince.getMonth() - (BOOST_M[bm] ?? 1));
-                clone.premiumGuildSince = boostSince;
-            } else {
-                clone.premiumGuildSince = null;
-            }
+            clone.premiumSince = nitroSinceDate(storedData);
+            clone.premiumGuildSince = boostSinceDate(storedData);
         } else if (isEnabled) {
             // Si le plugin est activé mais Nitro simulation OFF
             // On force la suppression des badges Nitro/Boost si demandés ou si simulés par erreur
@@ -1324,65 +1351,54 @@ export default definePlugin({
         return clone;
     },
 
-    _cachedProfile: null as any,
-    _cachedProfileInput: null as any,
-    _cachedProfileVersion: 0,
-
-    hookUserProfile(profile: any) {
-        if (!profile || !isEnabled) return profile;
+    hookUserProfile(profile: any, pd: CustomProfileData = storedData) {
+        if (!profile) return profile;
         // Cache: if same profile + same data version
-        if (this._cachedProfileInput === profile && this._cachedProfile && this._cachedProfileVersion === _dataVersion) {
-            return this._cachedProfile;
-        }
+        const cached = _profileCache.get(profile);
+        if (cached?.v === _dataVersion && cached.pd === pd) return cached.result;
         try {
             const merged: any = {};
 
-            if (storedData.bio) merged.bio = storedData.bio;
-            if (storedData.pronouns) merged.pronouns = storedData.pronouns;
-            if (storedData.accentColor != null) merged.accentColor = storedData.accentColor;
-            if (storedData.banner) merged.banner = storedData.banner;
+            if (pd.bio) merged.bio = pd.bio;
+            if (pd.pronouns) merged.pronouns = pd.pronouns;
+            if (pd.accentColor != null) merged.accentColor = pd.accentColor;
+            if (pd.banner) merged.banner = pd.banner;
 
-            if (storedData.decorationAsset) {
+            if (pd.decorationAsset) {
                 const decoData = {
-                    asset: storedData.decorationAsset,
-                    skuId: storedData.decorationAsset
+                    asset: pd.decorationAsset,
+                    skuId: pd.decorationAsset
                 };
                 merged.avatarDecoration = null;
                 merged.avatarDecorationData = decoData;
             }
 
-            if (isEnabled && (storedData.nitro || storedData.badgeFlags != null)) {
-                merged.premiumType = storedData.nitro ? 2 : 0;
+            if (pd.profileEffectId) {
+                merged.profileEffectId = pd.profileEffectId;
+                merged.profileEffect = { expireAt: null, skuId: pd.profileEffectId };
+            }
 
-                if (storedData.nitro) {
-                    if (storedData.accentColor != null) {
-                        const c2 = storedData.accentColor2 ?? storedData.accentColor;
-                        merged.themeColors = [storedData.accentColor, c2];
-                    }
-                    const nl = storedData.nitroLevel ?? 0;
-                    const LEVEL_MONTHS = [1, 2, 3, 6, 12, 24, 36, 72];
-                    const since = new Date();
-                    since.setMonth(since.getMonth() - (LEVEL_MONTHS[nl] ?? 1));
-                    merged.premiumSince = since;
+            if (pd.profileFrameId) merged.profileFrame = { expiresAt: null, skuId: pd.profileFrameId };
 
-                    const bm = storedData.boostMonths ?? -1;
-                    if (bm >= 0) {
-                        const BOOST_M = [1, 2, 3, 6, 9, 12, 15, 18, 24];
-                        const boostSince = new Date();
-                        boostSince.setMonth(boostSince.getMonth() - (BOOST_M[bm] ?? 1));
-                        merged.premiumGuildSince = boostSince;
-                    } else {
-                        merged.premiumGuildSince = null;
+            if (pd.nitro || pd.badgeFlags != null) {
+                merged.premiumType = pd.nitro ? 2 : 0;
+
+                if (pd.nitro) {
+                    if (pd.accentColor != null) {
+                        const c2 = pd.accentColor2 ?? pd.accentColor;
+                        merged.themeColors = [pd.accentColor, c2];
                     }
+                    merged.premiumSince = nitroSinceDate(pd);
+                    merged.premiumGuildSince = boostSinceDate(pd);
                 } else {
                     merged.premiumSince = null;
                     merged.premiumGuildSince = null;
                 }
 
                 // On s'assure que les badges originaux sont écrasés dans le profil
-                merged.publicFlags = (storedData.badgeFlags != null) ? storedData.badgeFlags : profile.publicFlags;
+                merged.publicFlags = (pd.badgeFlags != null) ? pd.badgeFlags : profile.publicFlags;
                 merged.badges = []; // Force Discord à recalculer la liste à partir de publicFlags et premiumType
-            } else if (isEnabled && storedData.nitro === false) {
+            } else if (pd.nitro === false) {
                 // Si Nitro simulation est OFF, on force la suppression des badges simulés
                 merged.premiumType = profile.premiumType ?? 0;
                 merged.premiumSince = profile.premiumSince ?? null;
@@ -1394,10 +1410,10 @@ export default definePlugin({
                 if (profile.premiumGuildSince) merged.premiumGuildSince = profile.premiumGuildSince;
             }
 
+            if ((pd.profileEffectId || pd.profileFrameId) && pd.nitro !== false && !merged.premiumType) merged.premiumType = 2;
+
             const result = virtualMerge(profile, merged);
-            this._cachedProfileInput = profile;
-            this._cachedProfile = result;
-            this._cachedProfileVersion = _dataVersion;
+            _profileCache.set(profile, { v: _dataVersion, pd, result });
             return result;
         } catch {
             return profile;
@@ -1421,6 +1437,8 @@ export default definePlugin({
     },
 
     patchBannerUrl({ displayProfile }: any) {
+        const userId = displayProfile?.userId;
+        if (userId && !isMe(userId)) return getOthersProfile(userId)?.banner ?? null;
         if (!isEnabled || !storedData.nitro || !storedData.banner) return null;
         try { return isMe(displayProfile?.userId) ? storedData.banner : null; } catch { return null; }
     },
@@ -1437,6 +1455,8 @@ export default definePlugin({
         applyAvatarPatchEarly();
         addHeaderBarButton("custom-profile-btn", () => <CustomProfileButton />, 10);
         addContextMenuPatch("user-context", userContextMenuPatch);
+        void startBadgeManagement();
+        restartSharing();
 
         // Listen for account changes to sync data
         FluxDispatcher.subscribe("CONNECTION_OPEN", onAccountSwitch);
@@ -1473,7 +1493,12 @@ export default definePlugin({
                 };
 
                 const origGet = US.getUser.bind(US);
-                US.getUser = (id: string) => isMe(id) ? this.fakeCurrentUser(origGet(id)) : origGet(id);
+                US.getUser = (id: string) => {
+                    const user = origGet(id);
+                    if (isMe(id)) return this.fakeCurrentUser(user);
+                    const shared = user && getOthersProfile(id);
+                    return shared ? fakeSharedUser(user, shared) : user;
+                };
                 US._cp_perfect_hook = true;
             }
         } catch { }
@@ -1486,8 +1511,8 @@ export default definePlugin({
                 UPS.getUserProfile = (userId: string) => {
                     try {
                         const profile = origGetProfile(userId);
-                        if (!isEnabled || !userId || !isMe(userId) || !profile) return profile;
-                        return this.hookUserProfile(profile);
+                        const pd = profileDataFor(userId);
+                        return pd && profile ? this.hookUserProfile(profile, pd) : profile;
                     } catch (e) {
                         console.error("[CustomProfile] Error in getUserProfile hook:", e);
                         return origGetProfile(userId);
@@ -1497,8 +1522,8 @@ export default definePlugin({
                 UPS.getGuildMemberProfile = (userId: string, guildId: string) => {
                     try {
                         const profile = origGetGuild(userId, guildId);
-                        if (!isEnabled || !userId || !isMe(userId) || !profile) return profile;
-                        return this.hookUserProfile(profile);
+                        const pd = profileDataFor(userId);
+                        return pd && profile ? this.hookUserProfile(profile, pd) : profile;
                     } catch (e) {
                         console.error("[CustomProfile] Error in getGuildMemberProfile hook:", e);
                         return origGetGuild(userId, guildId);
@@ -1554,9 +1579,8 @@ export default definePlugin({
                 this._origExtractTimestamp = SnowflakeUtils.extractTimestamp;
                 const origExtract = this._origExtractTimestamp;
                 (SnowflakeUtils as any).extractTimestamp = (snowflake: string) => {
-                    if (isEnabled && storedData.createdAt && isMe(snowflake)) {
-                        return new Date(storedData.createdAt + "T12:00:00Z").getTime();
-                    }
+                    const createdAt = profileDataFor(snowflake)?.createdAt;
+                    if (createdAt) return new Date(createdAt + "T12:00:00Z").getTime();
                     return origExtract(snowflake);
                 };
             }
@@ -1580,6 +1604,8 @@ export default definePlugin({
                 const origDeco = decoMod.getAvatarDecorationURL.bind(decoMod);
                 decoMod.getAvatarDecorationURL = (opts: any) => {
                     try {
+                        const shared = opts?.userId && !isMe(opts.userId) ? getOthersProfile(opts.userId) : null;
+                        if (shared?.decorationAsset) return getDecorationUrl(shared.decorationAsset);
                         if (isEnabled && storedData.decorationAsset) {
                             const { avatarDecoration, userId, canAnimate } = opts ?? {};
                             const myId = UserStore.getCurrentUser()?.id;
@@ -1602,13 +1628,7 @@ export default definePlugin({
         if (IconUtils?.getUserAvatarURL && !_avatarPatchApplied) {
             this._origGetUserAvatarURL = IconUtils.getUserAvatarURL;
             const orig = this._origGetUserAvatarURL;
-            (IconUtils as any).getUserAvatarURL = (user: any, ...args: any[]) => {
-                if (isEnabled && storedData.avatar) {
-                    const uid = user?.id ?? user?.userId;
-                    if (uid && isMe(uid)) return storedData.avatar;
-                }
-                return orig(user, ...args);
-            };
+            (IconUtils as any).getUserAvatarURL = (user: any, ...args: any[]) => profileDataFor(user?.id ?? user?.userId)?.avatar || orig(user, ...args);
             _avatarPatchApplied = true;
         }
     },
@@ -1616,139 +1636,39 @@ export default definePlugin({
     userProfileBadges: [
         {
             getBadges({ userId, badges: nativeBadges }: { userId: string; guildId: string; badges: ProfileBadge[]; }) {
-                if (!isEnabled) return nativeBadges || [];
-                if (userId !== UserStore.getCurrentUser()?.id) return nativeBadges || [];
+                const pd = profileDataFor(userId);
+                if (!pd) return nativeBadges || [];
 
-                let badges: ProfileBadge[] = [...(nativeBadges || [])];
                 const style = { borderRadius: "50%", width: "22px", height: "22px" };
-
-                // Determine which fake badges are active to filter real ones (avoid duplicates)
-                const nl = storedData.nitroLevel ?? -1;
-                const bm = storedData.boostMonths ?? -1;
-                const hasNitroFake = nl >= 0 && nl < NITRO_LEVELS.length;
-                const hasBoostFake = bm >= 0 && bm < BOOST_ICONS.length;
-                const wantedFlags = storedData.badgeFlags ?? 0;
+                const wantedFlags = pd.badgeFlags ?? 0;
 
                 // Robust filtering of native badges to avoid duplicates (multi-language support)
-                badges = badges.filter(b => {
+                const badges = (nativeBadges || []).filter(b => {
                     const desc = (b.description || "").toLowerCase();
                     const icon = (b.iconSrc || "").toLowerCase();
 
-                    // Nitro / Subscriber
-                    if (isEnabled) { // ALWAYS filter native nitro/boost if plugin is enabled for this user
-                        const nitroKeywords = ["nitro", "subscriber", "abonn", "premium", "inscrit"];
-                        if (nitroKeywords.some(k => desc.includes(k))) return false;
-                        if (icon.includes("nitro") || icon.includes("premium")) return false;
+                    const nitroKeywords = ["nitro", "subscriber", "abonn", "premium", "inscrit"];
+                    if (nitroKeywords.some(k => desc.includes(k))) return false;
+                    if (icon.includes("nitro") || icon.includes("premium")) return false;
 
-                        const boostKeywords = ["booster", "boost"];
-                        if (boostKeywords.some(k => desc.includes(k))) return false;
-                        if (icon.includes("boost") || icon.includes("leveling")) return false;
-                    }
+                    const boostKeywords = ["booster", "boost"];
+                    if (boostKeywords.some(k => desc.includes(k))) return false;
+                    if (icon.includes("boost") || icon.includes("leveling")) return false;
+
                     // Logic for other flags (Staff, Partner, HypeSquad, etc.)
-                    for (const badge of BADGES) {
-                        if (wantedFlags & badge.flag) {
-                            const badgeKeywords = badge.label.toLowerCase().split(" ");
-                            if (badgeKeywords.some(k => k.length > 3 && desc.includes(k))) return false;
-                            const iconParts = badge.icon.split("/");
-                            const iconName = iconParts[iconParts.length - 1];
-                            if (icon.includes(iconName)) return false;
-                        }
-                    }
-
-                    return true;
+                    return !BADGES.some(badge => wantedFlags & badge.flag
+                        && (badge.label.toLowerCase().split(" ").some(k => k.length > 3 && desc.includes(k)) || icon.includes(badge.icon.split("/").pop()!)));
                 });
 
-                const badgeList: ProfileBadge[] = [];
-
-                // 1. Staff Discord
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.STAFF)) {
-                    badgeList.push({ description: t("Staff Discord"), iconSrc: "https://cdn.discordapp.com/badge-icons/5e74e9b61934fc1f67c65515d1f7e60d.png", position: 0, props: { style } });
-                }
-
-                // 2. Partner
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.PARTNER)) {
-                    badgeList.push({ description: t("Partenaire"), iconSrc: "https://cdn.discordapp.com/badge-icons/3f9748e53446a137a052f3454e2de41e.png", position: 0, props: { style } });
-                }
-
-                // 3. NITRO (Image 2 shows it here)
-                if (hasNitroFake) {
-                    badgeList.push({ description: "NITRO\nSubscribed since 10/22/21", iconSrc: NITRO_LEVELS[nl].icon, position: 0, props: { style, title: "Nitro" } });
-                }
-
-                // 4. HypeSquad Events
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.HYPESQUAD)) {
-                    badgeList.push({ description: t("HypeSquad Events"), iconSrc: "https://cdn.discordapp.com/badge-icons/bf01d1073931f921909045f3a39fd264.png", position: 0, props: { style } });
-                }
-
-                // 5. Bug Hunter 2
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.BUG_HUNTER_2)) {
-                    badgeList.push({ description: t("Bug Hunter Lvl 2"), iconSrc: "https://cdn.discordapp.com/badge-icons/848f79194d4be5ff5f81505cbd0ce1e6.png", position: 0, props: { style } });
-                }
-
-                // 6. House Badges (HypeSquad Houses)
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.BALANCE)) {
-                    badgeList.push({ description: t("HypeSquad Balance"), iconSrc: "https://cdn.discordapp.com/badge-icons/3aa41de486fa12454c3761e8e223442e.png", position: 0, props: { style } });
-                }
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.BRAVERY)) {
-                    badgeList.push({ description: t("HypeSquad Bravery"), iconSrc: "https://cdn.discordapp.com/badge-icons/8a88d63823d8a71cd5e390baa45efa02.png", position: 0, props: { style } });
-                }
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.BRILLIANCE)) {
-                    badgeList.push({ description: t("HypeSquad Brilliance"), iconSrc: "https://cdn.discordapp.com/badge-icons/011940fd013da3f7fb926e4a1cd2e618.png", position: 0, props: { style } });
-                }
-
-                // 7. Bug Hunter 1
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.BUG_HUNTER_1)) {
-                    badgeList.push({ description: t("Bug Hunter Lvl 1"), iconSrc: "https://cdn.discordapp.com/badge-icons/2717692c7dca7289b35297368a940dd0.png", position: 0, props: { style } });
-                }
-
-                // 8. Developer (Verified)
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.DEV_VERIFIED)) {
-                    badgeList.push({ description: t("Verified Developer"), iconSrc: "https://cdn.discordapp.com/badge-icons/6df5892e0f35b051f8b61eace34f4967.png", position: 0, props: { style } });
-                }
-
-                // 9. Former Moderator
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.MOD_ALUMNI)) {
-                    badgeList.push({ description: t("Former Moderator"), iconSrc: "https://cdn.discordapp.com/badge-icons/fee1624003e2fee35cb398e125dc479b.png", position: 0, props: { style } });
-                }
-
-                // 10. Early Supporter
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.EARLY_SUPPORTER)) {
-                    badgeList.push({ description: t("Early Supporter"), iconSrc: "https://cdn.discordapp.com/badge-icons/7060786766c9c840eb3019e725d2b358.png", position: 0, props: { style } });
-                }
-
-                // 11. SERVER BOOST (Right after Early Supporter on image 2)
-                if (hasBoostFake) {
-                    badgeList.push({ description: `Server Booster — ${BOOST_LABELS[bm]}`, iconSrc: BOOST_ICONS[bm], position: 0, props: { style, title: `Server Booster — ${BOOST_LABELS[bm]}` } });
-                }
-
-                // 12. Active Developer
-                if (storedData.badgeFlags && (storedData.badgeFlags & FLAG.ACTIVE_DEVELOPER)) {
-                    badgeList.push({ description: t("Active Developer"), iconSrc: "https://cdn.discordapp.com/badge-icons/6bdc42827a38498929a4920da12695d9.png", position: 0, props: { style } });
-                }
-
-                // 13. Old Name (Ancien nom d'utilisateur)
-                if (storedData.customBadgeIds?.includes("oldname")) {
-                    const oldNameText = storedData.oldName ? `Old username\u00a0: ${storedData.oldName}` : "Old username";
-                    badgeList.push({ description: oldNameText, iconSrc: OLD_NAME_BADGE_ICON, position: 0, props: { style, title: oldNameText } });
-                }
-
-                // 14. Completed Quest (Quêtes)
-                if (storedData.customBadgeIds?.includes("quest")) {
-                    badgeList.push({ description: "Completed a quest", iconSrc: "https://cdn.discordapp.com/badge-icons/7d9ae358c8c5e118768335dbe68b4fb8.png", position: 0, props: { style } });
-                }
-
-                // 15. Orbs
-                if (storedData.customBadgeIds?.includes("orbs")) {
-                    badgeList.push({ description: "Orbs — Apprentice", iconSrc: "https://cdn.discordapp.com/badge-icons/83d8a1eb09a8d64e59233eec5d4d5c2d.png", position: 0, props: { style } });
-                }
-
-                badges.push(...badgeList);
-                return badges;
+                const custom = buildBadges(pd).map(({ key, label, icon }): ProfileBadge => ({ key: profileBadgeId(key), description: label, iconSrc: icon, position: 0, props: { style } }));
+                return [...badges, ...custom];
             }
         } as ProfileBadge
     ] as ProfileBadge[],
 
     stop() {
+        stopBadgeManagement();
+        stopSharing();
         removeHeaderBarButton("custom-profile-btn");
         removeContextMenuPatch("user-context", userContextMenuPatch);
         FluxDispatcher.unsubscribe("CONNECTION_OPEN", onAccountSwitch);
