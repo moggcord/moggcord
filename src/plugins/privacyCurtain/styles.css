@@ -1,0 +1,60 @@
+/* Covers the whole window with frosted night blue, so nothing can be read */
+html.ec-curtain-on #app-mount {
+    filter: blur(22px);
+    transition: filter 400ms ease-out;
+    pointer-events: none;
+    user-select: none;
+}
+
+.ec-curtain {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--background-base-lowest, #111) 62%, transparent);
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 300ms ease, visibility 0s linear 300ms;
+    pointer-events: none;
+}
+
+html.ec-curtain-on .ec-curtain {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 400ms ease;
+}
+
+.ec-curtain-card {
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    padding: 28px 36px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    background: var(--background-base-low);
+    color: var(--text-default);
+    text-align: center;
+}
+
+
+.ec-curtain-title {
+    margin: 0;
+    
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.ec-curtain-hint {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.ec-curtain-on #app-mount,
+    .ec-curtain,
+    html.ec-curtain-on .ec-curtain {
+        transition: none;
+    }
+}

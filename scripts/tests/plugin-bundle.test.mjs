@@ -17,7 +17,7 @@ import { bundledPlugins, internalPlugins, pluginBundleKind } from "../lib/plugin
 import { catalogCounts, generateCatalogStats } from "../lib/plugin-catalog.mjs";
 
 const root = process.cwd();
-const wanted = ["CustomProfile", "FakeDeafen", "TokenImporter"];
+const wanted = ["CustomProfile", "ExportDM", "FakeDeafen", "TokenImporter"];
 
 test("public catalog statistics follow the desktop registry without personal plugins", async () => {
     const source = await loadGenerated(globPlugins("discordDesktop", { includeUserPlugins: false }));
@@ -171,7 +171,7 @@ test("the full renderer catalog exposes both desktop plugin collections with onl
 test("the full native registry includes the optional plugin helpers and the default plugin requirements", async () => {
     const result = await registry(await loadGenerated(nativeGenerator()), true);
     const names = Object.keys(result.default).filter(name => Object.values(bundledPlugins).includes(name));
-    assert.deepEqual(names.sort(), ["TokenImporter"]);
+    assert.deepEqual(names.sort(), ["ExportDM", "TokenImporter"]);
     for (const name of ["ConsoleShortcuts", "OpenInApp", "ZipPreview", "GhostClient", "VoiceMessages", "ThemeLibrary"])
         assert(result.default[name], name + " native helpers must be included");
 });

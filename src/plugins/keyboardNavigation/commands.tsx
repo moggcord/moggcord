@@ -1,0 +1,154 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2024 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import { showNotification } from "@api/Notifications";
+import { Settings } from "@api/Settings";
+import { gitHashShort } from "@shared/vencordUserAgent";
+import { copyToClipboard } from "@utils/clipboard";
+import { relaunch, showItemInFolder } from "@utils/native";
+import { checkForUpdates, getRepo } from "@utils/updater";
+import { GuildStore, NavigationRouter, SettingsRouter, showToast, Toasts } from "@webpack/common";
+
+import gitRemote from "~git-remote";
+import Plugins from "~plugins";
+
+import { openMultipleChoice } from "./components/MultipleChoice";
+import { openSimpleTextInput } from "./components/TextInput";
+
+export interface ButtonAction {
+    id: string;
+    label: string;
+    callback?: () => void;
+    registrar?: string;
+}
+
+export const actions: ButtonAction[] = [
+    { id: "openEquicordSettings", label: "Open Moggcord tab", callback: async () => await SettingsRouter.openUserSettings("equicord_main_panel"), registrar: "Moggcord" },
+    { id: "openPluginSettings", label: "Open Plugin tab", callback: () => SettingsRouter.openUserSettings("equicord_plugins_panel"), registrar: "Moggcord" },
+    { id: "openThemesSettings", label: "Open Themes tab", callback: () => SettingsRouter.openUserSettings("equicord_themes_panel"), registrar: "Moggcord" },
+    { id: "openUpdaterSettings", label: "Open Updater tab", callback: () => SettingsRouter.openUserSettings("equicord_updater_panel"), registrar: "Moggcord" },
+    { id: "openEquicordCloudSettings", label: "Open Cloud tab", callback: () => SettingsRouter.openUserSettings("equicord_cloud_panel"), registrar: "Moggcord" },
+    { id: "openBackupSettings", label: "Open Backup & Restore tab", callback: () => SettingsRouter.openUserSettings("equicord_backup_restore_panel"), registrar: "Moggcord" },
+    { id: "restartClient", label: "Restart Client", callback: () => relaunch(), registrar: "Moggcord" },
+    { id: "openQuickCSSFile", label: "Open Quick CSS File", callback: () => VencordNative.quickCss.openEditor(), registrar: "Moggcord" },
+    { id: "openSettingsFolder", label: "Open Settings Folder", callback: async () => showItemInFolder(await VencordNative.settings.getSettingsDir()), registrar: "Moggcord" },
+    { id: "openInGithub", label: "Open in Github", callback: async () => VencordNative.native.openExternal(await getRepo()), registrar: "Moggcord" },
+
+    {
+        id: "openInBrowser", label: "Open in Browser", callback: async () => {
+            const url = await openSimpleTextInput("Enter a URL");
+            const newUrl = url.replace(/(https?:\/\/)?([a-zA-Z0-9-]+)\.([a-zA-Z0-9-]+)/, "https://$2.$3");
+
+            try {
+                new URL(newUrl); // Throws if invalid
+                VencordNative.native.openExternal(newUrl);
+            } catch {
+                showToast("Invalid URL", Toasts.Type.FAILURE);
+            }
+        }, registrar: "Moggcord"
+    },
+
+    {
+        id: "togglePlugin", label: "Toggle Plugin", callback: async () => {
+            const plugins = Object.keys(Plugins);
+            const options: ButtonAction[] = [];
+
+            for (const plugin of plugins) {
+                options.push({
+                    id: plugin,
+                    label: plugin
+                });
+            }
+
+            const choice = await openMultipleChoice(options);
+
+            const enabled = await openMultipleChoice([
+                { id: "enable", label: "Enable" },
+                { id: "disable", label: "Disable" }
+            ]);
+
+            if (choice && enabled) {
+                return togglePlugin(choice, enabled.id === "enable");
+            }
+        }, registrar: "Moggcord"
+    },
+
+    {
+        id: "quickFetch", label: "Quick Fetch", callback: async () => {
+            try {
+                const url = await openSimpleTextInput("Enter URL to fetch (GET only)");
+                const newUrl = url.replace(/(https?:\/\/)?([a-zA-Z0-9-]+)\.([a-zA-Z0-9-]+)/, "https://$2.$3");
+                const res = (await fetch(newUrl));
+                const text = await res.text();
+                copyToClipboard(text);
+
+                showToast("Copied response to clipboard!", Toasts.Type.SUCCESS);
+
+            } catch (e) {
+                showToast("Issue fetching URL", Toasts.Type.FAILURE);
+            }
+        }, registrar: "Moggcord"
+    },
+
+    {
+        id: "copyGitInfo", label: "Copy Git Info", callback: async () => {
+            copyToClipboard(`gitHash: ${gitHashShort}\ngitRemote: ${gitRemote}`);
+
+            showToast("Copied git info to clipboard!", Toasts.Type.SUCCESS);
+        }, registrar: "Moggcord"
+    },
+
+    {
+        id: "checkForUpdates", label: "Check for Updates", callback: async () => {
+            const isOutdated = await checkForUpdates();
+
+            if (isOutdated) {
+                setTimeout(() => showNotification({
+                    title: "A Moggcord update is available!",
+                    body: "Click here to view the update",
+                    permanent: true,
+                    noPersist: true,
+                    onClick() {
+                        SettingsRouter.openUserSettings("equicord_updater_panel");
+                    }
+                }), 10_000);
+            } else {
+                showToast("No updates available", Toasts.Type.MESSAGE);
+            }
+        }, registrar: "Moggcord"
+    },
+
+    {
+        id: "navToServer", label: "Navigate to Server", callback: async () => {
+            const allServers = Object.values(GuildStore.getGuilds());
+            const options: ButtonAction[] = [];
+
+            for (const server of allServers) {
+                options.push({
+                    id: server.id,
+                    label: server.name
+                });
+            }
+
+            const choice = await openMultipleChoice(options);
+
+            if (choice) {
+                NavigationRouter.transitionToGuild(choice.id);
+            }
+        }, registrar: "Moggcord"
+    }
+];
+
+function togglePlugin(plugin: ButtonAction, enabled: boolean) {
+
+    Settings.plugins[plugin.id].enabled = enabled;
+
+    showToast(`Successfully ${enabled ? "enabled" : "disabled"} ${plugin.id}`, Toasts.Type.SUCCESS);
+}
+
+export function registerAction(action: ButtonAction) {
+    actions.push(action);
+}

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { setTranslations, t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
 import { LocaleStore } from "@webpack/common";
 
@@ -13,10 +14,7 @@ import Plugins from "~plugins";
 const logger = new Logger("I18n");
 const originals = new WeakMap<object, Record<string, string>>();
 
-let translations = new Map<string, string>();
 let appliedLocale: string | undefined;
-
-export const t = (text: string) => translations.get(text) ?? text;
 
 function resolveLocale(locale: string) {
     if (locale in locales) return locale;
@@ -62,7 +60,7 @@ async function applyLocale() {
     appliedLocale = code;
 
     try {
-        translations = code ? await loadLocale(code) : new Map();
+        setTranslations(code ? await loadLocale(code) : new Map());
         translatePlugins();
     } catch (err) {
         logger.error(`Could not load the ${code} translation`, err);
