@@ -26,6 +26,12 @@ declare module "~plugins" {
     export const ExcludedPlugins: Record<string, "web" | "discordDesktop" | "vesktop" | "equibop" | "desktop" | "dev">;
 }
 
+declare module "~locales" {
+    export const strings: string;
+    const locales: Record<string, string>;
+    export default locales;
+}
+
 declare module "~git-hash" {
     const hash: string;
     export default hash;

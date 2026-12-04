@@ -23,12 +23,13 @@ import "../checkNodeVersion.js";
 
 import { exec, execSync } from "child_process";
 import esbuild, { build, context } from "esbuild";
-import { constants as FsConstants, readFileSync } from "fs";
+import { constants as FsConstants, existsSync, readFileSync } from "fs";
 import { access, readdir, readFile } from "fs/promises";
 import { minify as minifyHtml } from "html-minifier-terser";
 import { dirname, join, relative, resolve } from "path";
 import { fileURLToPath } from "url";
 import { promisify } from "util";
+import { gzipSync } from "zlib";
 
 import { getPluginTarget } from "../utils.mjs";
 import { pluginBundleKind } from "../lib/plugin-bundle.mjs";
@@ -249,6 +250,34 @@ export const gitHashPlugin = {
 /**
  * @type {import("esbuild").Plugin}
  */
+export const localesPlugin = {
+    name: "locales-plugin",
+    setup: build => {
+        const filter = /^~locales$/;
+        const directory = "src/moggcord/i18n/locales";
+        build.onResolve({ filter }, args => ({
+            namespace: "locales", path: args.path
+        }));
+        build.onLoad({ filter, namespace: "locales" }, async () => {
+            const pack = value => gzipSync(JSON.stringify(value), { level: 9 }).toString("base64");
+            const strings = JSON.parse(await readFile("src/moggcord/i18n/strings.json", "utf-8"));
+            const files = existsSync(directory) ? (await readdir(directory)).filter(file => file.endsWith(".json")) : [];
+            const locales = Object.fromEntries(await Promise.all(files.map(async file => {
+                const translations = JSON.parse(await readFile(join(directory, file), "utf-8"));
+                return [file.slice(0, -".json".length), pack(strings.map(source => translations[source] ?? null))];
+            })));
+            return {
+                contents: `export const strings = ${JSON.stringify(pack(strings))}; export default ${JSON.stringify(locales)};`,
+                watchDirs: [directory],
+                watchFiles: ["src/moggcord/i18n/strings.json"]
+            };
+        });
+    }
+};
+
+/**
+ * @type {import("esbuild").Plugin}
+ */
 export const gitRemotePlugin = {
     name: "git-remote-plugin",
     setup: build => {
@@ -385,8 +414,8 @@ export const commonOpts = {
     sourcemap: watch ? "inline" : "external",
     legalComments: "linked",
     banner,
-    plugins: [fileUrlPlugin, gitHashPlugin, gitRemotePlugin, stylePlugin],
-    external: ["~plugins", "~git-hash", "~git-remote", "/assets/*"],
+    plugins: [fileUrlPlugin, gitHashPlugin, gitRemotePlugin, localesPlugin, stylePlugin],
+    external: ["~plugins", "~git-hash", "~git-remote", "~locales", "/assets/*"],
     inject: [join(dirname(fileURLToPath(import.meta.url)), "inject/react.mjs")],
     jsx: "transform",
     jsxFactory: "VencordCreateElement",

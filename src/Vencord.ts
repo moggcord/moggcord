@@ -39,6 +39,7 @@ import { StartAt } from "@utils/types";
 import { SettingsRouter } from "@webpack/common";
 
 import { get as dsGet, set as dsSet } from "./api/DataStore";
+import { initI18n } from "./api/I18n";
 import { popNotice, showNotice } from "./api/Notices";
 import { showNotification } from "./api/Notifications";
 import { initPluginManager, isPluginEnabled, isPluginRequired, PMLogger, startAllPlugins } from "./api/PluginManager";
@@ -207,6 +208,7 @@ async function init() {
     await onceReady;
 
     setTimeout(notifyBrokenPatches, BROKEN_PATCH_NOTICE_DELAY);
+    initI18n();
 
     startAllPlugins(StartAt.WebpackReady);
 
