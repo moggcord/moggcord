@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.71](1.18.71.md) | Moggcord settings and notices follow your Discord language, clearer Theme Library error | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.71) |
 | [1.18.70](1.18.70.md) | 145 new plugins from Endcord and Equicord, FakeDeafen is back and plugin texts in every Discord language | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.70) |
 | [1.18.69](1.18.69.md) | Warn about plugins broken by Discord updates and keep one broken menu entry from crashing Discord | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.69) |
 | [1.18.68](1.18.68.md) | Fix the image right-click crash and make profile banners clickable again | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.68) |
