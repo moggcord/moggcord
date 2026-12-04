@@ -4,6 +4,7 @@
  */
 
 export const bundledPlugins = Object.freeze({
+    FakeVoice: "FakeDeafen",
     customProfile: "CustomProfile",
     tokenImporter: "TokenImporter"
 });

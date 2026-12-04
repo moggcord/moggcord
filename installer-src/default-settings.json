@@ -65,6 +65,9 @@
         "ContextMenuAPI": {
             "enabled": true
         },
+        "FakeDeafen": {
+            "enabled": true
+        },
         "UserAreaAPI": {
             "enabled": true
         },
