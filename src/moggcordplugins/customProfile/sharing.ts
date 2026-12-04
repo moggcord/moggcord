@@ -29,9 +29,9 @@ const CACHE_KEY = "CustomProfile_shared_v1";
 const PUBLISHED_KEY = "CustomProfile_published_v1";
 const MAX_CONTENT = 2000;
 /** Read the whole channel again this often, which also drops profiles whose messages were deleted */
-const FULL_SYNC_EVERY = 12 * 60 * 60 * 1000;
+const FULL_SYNC_EVERY = 7 * 24 * 60 * 60 * 1000;
 /** Pick up new profiles this often, in case Discord said nothing about the channel */
-const SYNC_EVERY = 10 * 60 * 1000;
+const SYNC_EVERY = 60 * 60 * 1000;
 /**
  * When Discord only says the channel has a newer message, each client reads it after a random moment up to this long,
  * so the Moggcord users online don't all ask Discord in the same second
