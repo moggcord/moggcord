@@ -12,6 +12,7 @@ import { Paragraph } from "@components/Paragraph";
 import { SettingsTab, wrapTab } from "@components/settings";
 import { Span } from "@components/Span";
 import type { UpdateProgress } from "@shared/updater";
+import { t } from "@utils/i18n";
 import { Margins } from "@utils/margins";
 import { relaunch } from "@utils/native";
 import { cancelUpdate, changes, checkForUpdates, getUpdateStatus, rebuild, update, UpdateLogger } from "@utils/updater";
@@ -53,17 +54,17 @@ function UpdaterTab() {
     async function handleCheck() {
         setChecking(true);
         setError(null);
-        setStatus("Checking for updates...");
+        setStatus(t("Checking for updates..."));
         try {
             const hasUpdate = await checkForUpdates(true);
             setOutdated(hasUpdate);
             setUpdateList(changes ?? []);
             setChecked(true);
-            setStatus(hasUpdate ? "A new update is available. Choose Update Now to download and install it." : null);
+            setStatus(hasUpdate ? t("A new update is available. Choose Update Now to download and install it.") : null);
 
             if (!hasUpdate) {
                 Toasts.show({
-                    message: "You are already on the latest version!",
+                    message: t("You are already on the latest version!"),
                     id: Toasts.genId(),
                     type: Toasts.Type.SUCCESS,
                     options: { position: Toasts.Position.BOTTOM }
@@ -77,9 +78,9 @@ function UpdaterTab() {
                 detail = detail.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
                 if (detail.length > 300) detail = detail.substring(0, 300) + "…";
             }
-            setError(`Unable to check for updates.${detail ? ` (${detail})` : " Check your connection."}`);
+            setError(detail ? t("Unable to check for updates. ({detail})", { detail }) : t("Unable to check for updates. Check your connection."));
             setStatus(null);
-            Toasts.show({ message: "Could not check for updates. Check your connection and try again.", id: Toasts.genId(), type: Toasts.Type.FAILURE, options: { duration: 10000 } });
+            Toasts.show({ message: t("Could not check for updates. Check your connection and try again."), id: Toasts.genId(), type: Toasts.Type.FAILURE, options: { duration: 10000 } });
         } finally {
             setChecking(false);
         }
@@ -88,27 +89,27 @@ function UpdaterTab() {
     async function handleUpdate() {
         setDownloading(true);
         setError(null);
-        setStatus("Downloading the update. Keep Discord open until this finishes.");
+        setStatus(t("Downloading the update. Keep Discord open until this finishes."));
         try {
             const downloaded = await update();
-            if (!downloaded) throw new Error("The update could not be downloaded. Check for updates and try again.");
-            setStatus("Download complete. Installing the update...");
+            if (!downloaded) throw new Error(t("The update could not be downloaded. Check for updates and try again."));
+            setStatus(t("Download complete. Installing the update..."));
             const installed = await rebuild();
 
             if (installed) {
-                setStatus("Update installed successfully. Discord will restart in a few seconds.");
+                setStatus(t("Update installed successfully. Discord will restart in a few seconds."));
                 setOutdated(false);
                 Toasts.show({
-                    message: "Update successful! Restarting...",
+                    message: t("Update successful! Restarting..."),
                     id: Toasts.genId(),
                     type: Toasts.Type.SUCCESS,
                     options: { position: Toasts.Position.BOTTOM }
                 });
                 setTimeout(() => relaunch(), 3000);
             } else {
-                setStatus("The update is downloaded but not installed yet. Fully close Discord and reopen it. If that does not help, run the latest installer and choose Repair.");
+                setStatus(t("The update is downloaded but not installed yet. Fully close Discord and reopen it. If that does not help, run the latest installer and choose Repair."));
                 Toasts.show({
-                    message: "Update not installed yet. Fully close Discord and reopen it. If this repeats, use the latest installer and choose Repair.",
+                    message: t("Update not installed yet. Fully close Discord and reopen it. If this repeats, use the latest installer and choose Repair."),
                     id: Toasts.genId(),
                     type: Toasts.Type.MESSAGE,
                     options: { position: Toasts.Position.BOTTOM, duration: 10000 }
@@ -117,14 +118,14 @@ function UpdaterTab() {
             }
         } catch (e: any) {
             if (e?.name === "AbortError") {
-                setStatus("Download cancelled. You can try again at any time.");
+                setStatus(t("Download cancelled. You can try again at any time."));
                 return;
             }
             UpdateLogger.error(e);
             const detail = typeof e?.message === "string" ? e.message.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 300) : "";
-            setError(`Update failed.${detail ? ` ${detail}` : ""} Check your connection and try again. If this repeats, run the latest installer and choose Repair.`);
+            setError(detail ? t("Update failed. {detail} Check your connection and try again. If this repeats, run the latest installer and choose Repair.", { detail }) : t("Update failed. Check your connection and try again. If this repeats, run the latest installer and choose Repair."));
             setStatus(null);
-            Toasts.show({ message: "Update failed. Try again or use the latest installer and choose Repair.", id: Toasts.genId(), type: Toasts.Type.FAILURE, options: { duration: 10000 } });
+            Toasts.show({ message: t("Update failed. Try again or use the latest installer and choose Repair."), id: Toasts.genId(), type: Toasts.Type.FAILURE, options: { duration: 10000 } });
             setDownloading(false);
         } finally {
             setDownloading(false);
@@ -136,7 +137,7 @@ function UpdaterTab() {
             await cancelUpdate();
         } catch (error) {
             UpdateLogger.error(error);
-            setError("Could not cancel the download. Please try again.");
+            setError(t("Could not cancel the download. Please try again."));
         }
     }
 
@@ -145,20 +146,20 @@ function UpdaterTab() {
     const percent = progress?.totalBytes ? Math.min(100, Math.floor(progress.receivedBytes / progress.totalBytes * 100)) : undefined;
     const visibleError = error ?? (progress?.phase === "error" ? progress.error : null);
     const message = progress?.phase === "downloading"
-        ? `Downloading the update: ${percent == null ? "" : `${percent}% · `}${received}${total ? ` / ${total}` : ""} MB. Keep Discord open.`
-        : progress?.phase === "installing" ? "Download complete. Verifying and installing the update..." : status;
+        ? t("Downloading the update: {progress} MB. Keep Discord open.", { progress: `${percent == null ? "" : `${percent}% · `}${received}${total ? ` / ${total}` : ""}` })
+        : progress?.phase === "installing" ? t("Download complete. Verifying and installing the update...") : status;
 
     return (
         <SettingsTab>
-            <Heading className={Margins.top16}>Moggcord Updater</Heading>
+            <Heading className={Margins.top16}>{t("Moggcord Updater")}</Heading>
             <Paragraph className={Margins.bottom20}>
-                Check for new versions of Moggcord. Updates can be installed automatically.
+                {t("Check for new versions of Moggcord. Updates can be installed automatically.")}
             </Paragraph>
 
             <Card style={{ padding: "12px 16px", marginBottom: 12 }}>
                 <Flex style={{ alignItems: "center", justifyContent: "space-between" }}>
                     <div>
-                        <Span size="sm" color="text-subtle">Current Version</Span>
+                        <Span size="sm" color="text-subtle">{t("Current Version")}</Span>
                         <div>
                             <Span size="md" weight="medium" color="text-strong">
                                 v{VERSION}
@@ -166,7 +167,7 @@ function UpdaterTab() {
                         </div>
                     </div>
                     <div>
-                        <Span size="sm" color="text-subtle">Website</Span>
+                        <Span size="sm" color="text-subtle">{t("Website")}</Span>
                         <div>
                             <Link href="https://moggcord.cc" style={{ fontSize: 13 }}>
                                 moggcord.cc
@@ -185,7 +186,7 @@ function UpdaterTab() {
             {message && !visibleError && (
                 <Card role="status" aria-live="polite" style={{ padding: "10px 16px", marginBottom: 12 }}>
                     <Span size="sm" color="text-strong">{message}</Span>
-                    {progress?.phase === "downloading" && <progress aria-label="Update download" max={100} value={percent} style={{ display: "block", width: "100%", height: 6, marginTop: 10, accentColor: "var(--brand-500)" }} />}
+                    {progress?.phase === "downloading" && <progress aria-label={t("Update download")} max={100} value={percent} style={{ display: "block", width: "100%", height: 6, marginTop: 10, accentColor: "var(--brand-500)" }} />}
                 </Card>
             )}
 
@@ -193,12 +194,12 @@ function UpdaterTab() {
                 outdated ? (
                     <Card style={{ padding: "10px 16px", marginBottom: 12, borderLeft: "3px solid var(--status-warning)" }}>
                         <Span size="sm" style={{ color: "var(--text-warning)" }}>
-                            {updateList[0]?.message ?? "A new update is available!"}
+                            {updateList[0]?.message ?? t("A new update is available!")}
                         </Span>
                     </Card>
                 ) : (
                     <Card style={{ padding: "10px 16px", marginBottom: 12, borderLeft: "3px solid var(--status-positive)" }}>
-                        <Span size="sm" style={{ color: "var(--text-positive)" }}>You are running the latest version ✓</Span>
+                        <Span size="sm" style={{ color: "var(--text-positive)" }}>{t("You are running the latest version ✓")}</Span>
                     </Card>
                 )
             )}
@@ -209,7 +210,7 @@ function UpdaterTab() {
                     disabled={checking || busy}
                     onClick={handleCheck}
                 >
-                    {checking ? "Checking..." : "Check for Updates"}
+                    {checking ? t("Checking...") : t("Check for Updates")}
                 </Button>
 
                 {outdated && (
@@ -219,16 +220,16 @@ function UpdaterTab() {
                         onClick={handleUpdate}
                         disabled={busy || checking}
                     >
-                        {busy ? progress?.phase === "installing" ? "Installing..." : "Downloading..." : "Update Now"}
+                        {busy ? progress?.phase === "installing" ? t("Installing...") : t("Downloading...") : t("Update Now")}
                     </Button>
                 )}
-                {progress?.phase === "downloading" && <Button size="small" variant="secondary" onClick={handleCancel}>Cancel download</Button>}
+                {progress?.phase === "downloading" && <Button size="small" variant="secondary" onClick={handleCancel}>{t("Cancel download")}</Button>}
             </Flex>
 
             <Divider className={Margins.top20} />
 
             <Paragraph className={Margins.top16} style={{ fontSize: 12, opacity: 0.6 }}>
-                Clicking "Update Now" will automatically download the latest version and restart your client.
+                {t("Clicking \"Update Now\" will automatically download the latest version and restart your client.")}
             </Paragraph>
         </SettingsTab>
     );

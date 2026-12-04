@@ -4,14 +4,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import "./styles.css";
+
 import { HeaderBarButton } from "@api/HeaderBar";
-import { openModal, ModalRoot, ModalHeader, ModalContent, ModalFooter, ModalCloseButton } from "@utils/modal";
+import { t, useI18n } from "@utils/i18n";
+import { ModalCloseButton,ModalContent, ModalFooter, ModalHeader, ModalRoot, openModal } from "@utils/modal";
 import definePlugin from "@utils/types";
 import { findByPropsLazy, findStoreLazy } from "@webpack";
 import { Forms } from "@webpack/common";
-import { React, useState, useEffect, useMemo } from "@webpack/common";
-import { t, useTranslation } from "../autoTranslateMoggcord";
-import "./styles.css";
+import { React, useEffect, useMemo,useState } from "@webpack/common";
 
 const RelationshipStore = findStoreLazy("RelationshipStore");
 const UserStore = findStoreLazy("UserStore");
@@ -94,7 +95,7 @@ function loadFriends(): Friend[] {
 }
 
 function BulkFriendRemoveModal({ rootProps }: { rootProps: any; }) {
-    const { t } = useTranslation();
+    const { t } = useI18n();
     const [friends, setFriends] = useState<Friend[]>([]);
     const [search, setSearch] = useState("");
     const [removing, setRemoving] = useState(false);

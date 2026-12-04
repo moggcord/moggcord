@@ -4,17 +4,18 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import "./styles.css";
+
 import { addHeaderBarButton, HeaderBarButton, removeHeaderBarButton } from "@api/HeaderBar";
-import { showToast, Toasts } from "@webpack/common";
+import { DataStore } from "@api/index";
+import { t } from "@utils/i18n";
+import { ModalCloseButton,ModalContent, ModalHeader, ModalRoot, openModal } from "@utils/modal";
 import { PluginNative } from "@utils/types";
 import definePlugin from "@utils/types";
-import { t } from "../autoTranslateMoggcord";
-import { openModal, ModalRoot, ModalHeader, ModalContent, ModalCloseButton } from "@utils/modal";
-import { React, useState, useRef, useEffect, useCallback, useMemo } from "@webpack/common";
+import { filters,find } from "@webpack";
+import { showToast, Toasts } from "@webpack/common";
+import { React, useCallback, useEffect, useMemo,useRef, useState } from "@webpack/common";
 import { Forms } from "@webpack/common";
-import { DataStore } from "@api/index";
-import { find, filters } from "@webpack";
-import "./styles.css";
 
 const Native = VencordNative.pluginHelpers.TokenImporter as PluginNative<typeof import("./native")> | undefined;
 

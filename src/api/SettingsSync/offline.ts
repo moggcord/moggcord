@@ -6,6 +6,7 @@
 
 import { PlainSettings } from "@api/Settings";
 import { reviewPluginImport } from "@components/settings/tabs/sync/ImportPreview";
+import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
 import { chooseFile, saveFile } from "@utils/web";
 import { moment, Toasts } from "@webpack/common";
@@ -26,11 +27,13 @@ const toast = (type: string, message: string) =>
     });
 
 const toastSuccess = (type: BackupType) =>
-    toast(Toasts.Type.SUCCESS, type === "css" ? "QuickCSS imported successfully."
-        : `${type === "plugins" ? "Plugin settings" : type === "datastore" ? "Plugin data" : "Settings"} imported. Fully close Discord and reopen it to apply the changes.`);
+    toast(Toasts.Type.SUCCESS, type === "css" ? t("QuickCSS imported successfully.")
+        : type === "plugins" ? t("Plugin settings imported. Fully close Discord and reopen it to apply the changes.")
+            : type === "datastore" ? t("Plugin data imported. Fully close Discord and reopen it to apply the changes.")
+                : t("Settings imported. Fully close Discord and reopen it to apply the changes."));
 
 const toastFailure = () =>
-    toast(Toasts.Type.FAILURE, "Import failed. Choose a valid Vencord or Moggcord JSON backup and try again.");
+    toast(Toasts.Type.FAILURE, t("Import failed. Choose a valid Vencord or Moggcord JSON backup and try again."));
 
 const logger = new Logger("SettingsSync:Offline", "#39b7e0");
 
@@ -151,7 +154,7 @@ export async function exportSettings({ syncDataStore = true, type = "all", minif
 
             if (type === "all") {
                 logger.warn("Skipping DataStore in backup due to size. Export DataStore separately if needed.");
-                toast(Toasts.Type.MESSAGE, "DataStore too large - exported without it. Use 'Export DataStore' separately if needed.");
+                toast(Toasts.Type.MESSAGE, t("DataStore too large - exported without it. Use 'Export DataStore' separately if needed."));
                 dataStore = undefined;
             } else if (type === "datastore") {
                 throw new Error("DataStore is too large to export. Please clear some plugin data and try again.");
@@ -202,7 +205,7 @@ export async function downloadSettingsBackup(type: BackupType = "all", { minify 
         }
     } catch (err) {
         logger.error("Failed to export settings:", err);
-        toast(Toasts.Type.FAILURE, "Failed to export settings, check console");
+        toast(Toasts.Type.FAILURE, t("Failed to export settings, check console"));
         throw err;
     }
 }
@@ -222,7 +225,7 @@ export async function uploadSettingsBackup(type: BackupType = "all", showToast =
     if (IS_DISCORD_DESKTOP) {
         const [file] = await DiscordNative.fileManager.openFiles({
             filters: [
-                { name: "Moggcord Settings Backup", extensions: ["json"] },
+                { name: t("Moggcord Settings Backup"), extensions: ["json"] },
                 { name: "all", extensions: ["*"] }
             ]
         });

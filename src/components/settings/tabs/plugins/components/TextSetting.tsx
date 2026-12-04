@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
+import { t } from "@utils/i18n";
 import { PluginOptionString } from "@utils/types";
 import { React, TextArea, TextInput, useState } from "@webpack/common";
 
@@ -40,14 +41,14 @@ export function TextSetting({ option, pluginSettings, definedSettings, id, onCha
         <SettingsSection name={id} description={option.description} error={error}>
             {option.multiline
                 ? <TextArea
-                    placeholder={option.placeholder ?? "Enter a value"}
+                    placeholder={option.placeholder ?? t("Enter a value")}
                     value={state}
                     onChange={handleChange}
                     disabled={option.disabled?.call(definedSettings) ?? false}
                     {...option.componentProps} />
                 : <TextInput
                     type="text"
-                    placeholder={option.placeholder ?? "Enter a value"}
+                    placeholder={option.placeholder ?? t("Enter a value")}
                     value={state}
                     onChange={handleChange}
                     maxLength={null}

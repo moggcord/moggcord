@@ -11,6 +11,7 @@ import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Heading } from "@components/Heading";
 import { classNameFactory } from "@utils/css";
+import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
 import { closeModal, ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalProps, ModalRoot, ModalSize, openModal } from "@utils/modal";
 import { relaunch } from "@utils/native";
@@ -61,75 +62,75 @@ export function ImportPreview({ report, apply, ...props }: Props) {
     }
 
     return (
-        <ModalRoot {...props} size={ModalSize.LARGE} className={cl("root")} aria-label="Review settings import">
+        <ModalRoot {...props} size={ModalSize.LARGE} className={cl("root")} aria-label={t("Review settings import")}>
             <ModalHeader className={cl("header")}>
                 <div className={cl("heading")}>
                     <div className={cl("header-icon")}><ImportIcon kind={done ? "check" : "file"} /></div>
                     <div>
-                        <span className={cl("eyebrow")}>SETTINGS BACKUP</span>
-                        <Heading tag="h2">{done ? "Import complete" : "Review your import"}</Heading>
-                        <p>{done ? "Your settings are saved. Choose when to restart." : "See what carries over before you import."}</p>
+                        <span className={cl("eyebrow")}>{t("SETTINGS BACKUP")}</span>
+                        <Heading tag="h2">{done ? t("Import complete") : t("Review your import")}</Heading>
+                        <p>{done ? t("Your settings are saved. Choose when to restart.") : t("See what carries over before you import.")}</p>
                     </div>
                 </div>
                 {!busy && <ModalCloseButton onClick={props.onClose} />}
             </ModalHeader>
             <ModalContent className={cl("content")}>
                 <div className={cl("stats")}>
-                    <div><span>In this backup</span><strong>{report.configured}</strong><small>saved entries</small></div>
-                    <div><span>Switched on</span><strong>{report.enabledInBackup}</strong><small>enabled in backup</small></div>
-                    <div className={cl("stat-highlight")}><span>After restart</span><strong>{report.projectedEnabled.length}</strong><small>enabled after import</small></div>
+                    <div><span>{t("In this backup")}</span><strong>{report.configured}</strong><small>{t("saved entries")}</small></div>
+                    <div><span>{t("Switched on")}</span><strong>{report.enabledInBackup}</strong><small>{t("enabled in backup")}</small></div>
+                    <div className={cl("stat-highlight")}><span>{t("After restart")}</span><strong>{report.projectedEnabled.length}</strong><small>{t("enabled after import")}</small></div>
                 </div>
                 <div className={cl("status", done ? "success" : "info")} role="status" aria-live="polite">
                     <ImportIcon kind={done ? "check" : "file"} />
-                    <div><strong>{done ? "Settings saved" : busy ? "Importing your settings" : "Ready to import"}</strong>
-                        <p>{done ? "Fully restart Discord to load the available plugins."
-                            : busy ? "Keep Discord open while your settings are saved."
-                                : "The backup's on/off choices are preserved. Your other plugins stay as they are."}</p>
+                    <div><strong>{done ? t("Settings saved") : busy ? t("Importing your settings") : t("Ready to import")}</strong>
+                        <p>{done ? t("Fully restart Discord to load the available plugins.")
+                            : busy ? t("Keep Discord open while your settings are saved.")
+                                : t("The backup's on/off choices are preserved. Your other plugins stay as they are.")}</p>
                     </div>
                 </div>
-                {phase === "error" && <p className={cl("error")} role="alert">The import could not finish. Try again, or close this window and choose another backup. Discord has not been restarted.</p>}
+                {phase === "error" && <p className={cl("error")} role="alert">{t("The import could not finish. Try again, or close this window and choose another backup. Discord has not been restarted.")}</p>}
                 {missing > 0 && (
                     <section className={cl("section", "missing-section")}>
-                        <div className={cl("section-heading")}><ImportIcon kind="alert" /><h3>Not included in this build</h3><span className={cl("count")}>{missing}</span></div>
-                        <p>Their settings are kept. You can add compatible plugin files later. Restarting does not install them.</p>
+                        <div className={cl("section-heading")}><ImportIcon kind="alert" /><h3>{t("Not included in this build")}</h3><span className={cl("count")}>{missing}</span></div>
+                        <p>{t("Their settings are kept. You can add compatible plugin files later. Restarting does not install them.")}</p>
                         <PluginList names={report.missing} tone="missing" />
-                        {report.incompatible.map(({ name, target }) => <p key={name}><strong>{name}</strong> is unavailable on this client ({target}).</p>)}
+                        {report.incompatible.map(({ name, target }) => <p key={name}><strong>{name}</strong> {t("is unavailable on this client ({target}).", { target })}</p>)}
                     </section>
                 )}
                 <details className={cl("section", "accordion")}>
-                    <summary><span>Included and ready</span><span className={cl("count", "ready-count")}>{report.ready.length}</span></summary>
-                    <p>Already included in Moggcord. No separate download is needed.</p>
+                    <summary><span>{t("Included and ready")}</span><span className={cl("count", "ready-count")}>{report.ready.length}</span></summary>
+                    <p>{t("Already included in Moggcord. No separate download is needed.")}</p>
                     <PluginList names={report.ready} />
                 </details>
                 <details className={cl("section", "accordion")}>
-                    <summary><span>Internal helpers</span><span className={cl("count")}>{report.internal.length}</span></summary>
-                    <p>These APIs and helpers do not count as ordinary enabled plugins. Moggcord manages them and their dependencies.</p>
+                    <summary><span>{t("Internal helpers")}</span><span className={cl("count")}>{report.internal.length}</span></summary>
+                    <p>{t("These APIs and helpers do not count as ordinary enabled plugins. Moggcord manages them and their dependencies.")}</p>
                     <PluginList names={report.internal} tone="muted" />
                 </details>
                 <details className={cl("section", "accordion")}>
-                    <summary><span>Disabled in this backup</span><span className={cl("count")}>{report.disabled.length}</span></summary>
-                    <p>They remain disabled. {report.missingDisabled.length > 0 && `${report.missingDisabled.length} are also not included in this build.`}</p>
+                    <summary><span>{t("Disabled in this backup")}</span><span className={cl("count")}>{report.disabled.length}</span></summary>
+                    <p>{t("They remain disabled.")} {report.missingDisabled.length > 0 && t("{count} are also not included in this build.", { count: report.missingDisabled.length })}</p>
                     <PluginList names={report.disabled} tone="muted" />
                 </details>
                 {report.unchanged.length > 0 && <details className={cl("section", "accordion")}>
-                    <summary><span>Keep current on/off choice</span><span className={cl("count")}>{report.unchanged.length}</span></summary>
-                    <p>Their current enabled state is preserved.</p>
+                    <summary><span>{t("Keep current on/off choice")}</span><span className={cl("count")}>{report.unchanged.length}</span></summary>
+                    <p>{t("Their current enabled state is preserved.")}</p>
                     <PluginList names={report.unchanged} tone="muted" />
                 </details>}
                 <details className={cl("section", "accordion")}>
-                    <summary><span>Your plugins after restart</span><span className={cl("count", "active-count")}>{report.projectedEnabled.length}</span></summary>
+                    <summary><span>{t("Your plugins after restart")}</span><span className={cl("count", "active-count")}>{report.projectedEnabled.length}</span></summary>
                     <PluginList names={report.projectedEnabled} />
                 </details>
-                <p className={cl("footnote")}>Backups contain settings, not plugin files. Only available user plugins count toward the active total.</p>
+                <p className={cl("footnote")}>{t("Backups contain settings, not plugin files. Only available user plugins count toward the active total.")}</p>
             </ModalContent>
             <ModalFooter className={cl("footer")}>
-                <span className={cl("footer-note")}>{done ? "You can restart whenever you're ready." : "Nothing changes until you confirm."}</span>
+                <span className={cl("footer-note")}>{done ? t("You can restart whenever you're ready.") : t("Nothing changes until you confirm.")}</span>
                 {done ? <>
-                    <Button className={cl("primary-button")} onClick={() => { props.onClose(); relaunch(); }}>Restart Discord</Button>
-                    <Button className={cl("secondary-button")} variant="secondary" onClick={props.onClose}>Restart later</Button>
+                    <Button className={cl("primary-button")} onClick={() => { props.onClose(); relaunch(); }}>{t("Restart Discord")}</Button>
+                    <Button className={cl("secondary-button")} variant="secondary" onClick={props.onClose}>{t("Restart later")}</Button>
                 </> : <>
-                    <Button className={cl("primary-button")} onClick={confirm} disabled={busy}>{busy ? "Importing..." : "Import settings"}</Button>
-                    <Button className={cl("secondary-button")} variant="secondary" onClick={props.onClose} disabled={busy}>Cancel</Button>
+                    <Button className={cl("primary-button")} onClick={confirm} disabled={busy}>{busy ? t("Importing...") : t("Import settings")}</Button>
+                    <Button className={cl("secondary-button")} variant="secondary" onClick={props.onClose} disabled={busy}>{t("Cancel")}</Button>
                 </>}
             </ModalFooter>
         </ModalRoot>

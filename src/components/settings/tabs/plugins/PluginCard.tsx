@@ -5,18 +5,19 @@
  */
 
 import { showNotice } from "@api/Notices";
-import { hasAnyVisibleSettings, isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
+import { isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
 import { CogWheel, InfoIcon } from "@components/Icons";
 import { AddonCard } from "@components/settings/AddonCard";
 import { classNameFactory } from "@utils/css";
+import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
+import { ModalCloseButton, ModalContent, ModalHeader, ModalRoot, ModalSize,openModal } from "@utils/modal";
 import { OptionType, Plugin } from "@utils/types";
-import { openModal, ModalRoot, ModalHeader, ModalCloseButton, ModalContent, ModalSize } from "@utils/modal";
 import { React, showToast, Text, Toasts } from "@webpack/common";
 import { Settings } from "Vencord";
 
-import { openPluginModal } from "./PluginModal";
 import { TUTORIAL_CACHE } from "./components/Common";
+import { openPluginModal } from "./PluginModal";
 
 const logger = new Logger("PluginCard");
 const cl = classNameFactory("vc-plugins-");
@@ -85,7 +86,7 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
 
             if (failures.length) {
                 logger.error(`Failed to start dependencies for ${plugin.name}: ${failures.join(", ")}`);
-                showNotice("Failed to start dependencies: " + failures.join(", "), "Close", () => null);
+                showNotice(t("Failed to start dependencies: {failures}", { failures: failures.join(", ") }), t("Close"), () => null);
                 return;
             }
 
@@ -112,7 +113,9 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
         if (!result) {
             settings.enabled = false;
 
-            const msg = `Error while ${wasEnabled ? "stopping" : "starting"} plugin ${plugin.name}`;
+            const msg = wasEnabled
+                ? t("Error while stopping plugin {plugin}", { plugin: plugin.name })
+                : t("Error while starting plugin {plugin}", { plugin: plugin.name });
             showToast(msg, Toasts.Type.FAILURE, {
                 position: Toasts.Position.BOTTOM,
             });
@@ -130,7 +133,7 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
             <ModalRoot {...props} size={ModalSize.DYNAMIC} className="nc-tutorial-modal">
                 <ModalHeader separator={false}>
                     <Text variant="heading-xl/bold" style={{ flex: 1, color: "#fff" }}>
-                        {plugin.name} — Tutorial
+                        {t("{plugin} — Tutorial", { plugin: plugin.name })}
                     </Text>
                     <ModalCloseButton onClick={props.onClose} />
                 </ModalHeader>
@@ -167,7 +170,7 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
                             <svg width="48" height="48" viewBox="0 0 24 24" fill="none">
                                 <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" fill="var(--text-muted)" />
                             </svg>
-                            <Text variant="text-md/medium">No video tutorial available for this plugin.</Text>
+                            <Text variant="text-md/medium">{t("No video tutorial available for this plugin.")}</Text>
                         </div>
                     </div>
                 </ModalContent>
@@ -199,7 +202,7 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
         </button>
     );
 
-    const tooltip = "Show Tutorial";
+    const tooltip = t("Show Tutorial");
 
     return (
         <AddonCard

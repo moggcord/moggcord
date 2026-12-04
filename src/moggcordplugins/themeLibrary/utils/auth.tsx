@@ -7,6 +7,7 @@
 import * as DataStore from "@api/DataStore";
 import { showNotification } from "@api/Notifications";
 import { logger, themeRequest } from "@moggcordplugins/themeLibrary/components/ThemeTab";
+import { t } from "@utils/i18n";
 import { openModal } from "@utils/modal";
 import { OAuth2AuthorizeModal, Toasts, UserStore } from "@webpack/common";
 
@@ -38,20 +39,20 @@ export async function authorizeUser(triggerModal: boolean = true) {
                         await DataStore.set("ThemeLibrary_uniqueToken", token);
                         showNotification({
                             title: "ThemeLibrary",
-                            body: "Successfully authorized with ThemeLibrary!"
+                            body: t("Successfully authorized with ThemeLibrary!")
                         });
                     } else {
                         logger.debug("Tried to authorize via OAuth2, but no token returned");
                         showNotification({
                             title: "ThemeLibrary",
-                            body: "Failed to authorize, check console"
+                            body: t("Failed to authorize, check console")
                         });
                     }
                 } catch (e: any) {
                     logger.error("Failed to authorize", e);
                     showNotification({
                         title: "ThemeLibrary",
-                        body: "Failed to authorize, check console"
+                        body: t("Failed to authorize, check console")
                     });
                 }
             }
@@ -66,7 +67,7 @@ export async function deauthorizeUser() {
     const uniqueToken = await DataStore.get<Record<string, string>>("ThemeLibrary_uniqueToken");
 
     if (!uniqueToken) return Toasts.show({
-        message: "No uniqueToken present, try authorizing first!",
+        message: t("No uniqueToken present, try authorizing first!"),
         id: Toasts.genId(),
         type: Toasts.Type.FAILURE,
         options: {
@@ -88,7 +89,7 @@ export async function deauthorizeUser() {
         await DataStore.del("ThemeLibrary_uniqueToken");
         showNotification({
             title: "ThemeLibrary",
-            body: "Successfully deauthorized from ThemeLibrary!"
+            body: t("Successfully deauthorized from ThemeLibrary!")
         });
     } else {
         // try to delete anyway
@@ -98,7 +99,7 @@ export async function deauthorizeUser() {
             logger.error("Failed to delete token", e);
             showNotification({
                 title: "ThemeLibrary",
-                body: "Failed to deauthorize, check console"
+                body: t("Failed to deauthorize, check console")
             });
         }
     }

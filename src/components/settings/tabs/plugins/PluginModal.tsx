@@ -19,7 +19,7 @@
 import "./PluginModal.css";
 
 import { generateId } from "@api/Commands";
-import { hasAnyVisibleSettings, isSettingHidden } from "@api/PluginManager";
+import { hasAnyVisibleSettings } from "@api/PluginManager";
 import { useSettings } from "@api/Settings";
 import { BaseText } from "@components/BaseText";
 import { Button } from "@components/Button";
@@ -27,16 +27,15 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { Flex } from "@components/Flex";
 import { Paragraph } from "@components/Paragraph";
 import { debounce } from "@shared/debounce";
-
 import { classNameFactory } from "@utils/css";
+import { t } from "@utils/i18n";
 import { proxyLazy } from "@utils/lazy";
 import { Margins } from "@utils/margins";
 import { classes, isObjectEmpty } from "@utils/misc";
 import { ModalContent, ModalFooter, ModalHeader, ModalProps, ModalRoot, ModalSize, openModal } from "@utils/modal";
 import { OptionType, Plugin } from "@utils/types";
-
 import { findComponentByCodeLazy, findCssClassesLazy } from "@webpack";
-import { FluxDispatcher, React, Toasts, Tooltip, UserStore, useState } from "@webpack/common";
+import { FluxDispatcher, React, Toasts, Tooltip, UserStore } from "@webpack/common";
 import { Constructor } from "type-fest";
 
 import { PluginMeta } from "~plugins";
@@ -83,7 +82,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
     function renderSettings() {
         const { settings } = plugin;
         if (!hasSettings || !settings)
-            return <Paragraph>No settings available for this plugin.</Paragraph>;
+            return <Paragraph>{t("No settings available for this plugin.")}</Paragraph>;
 
         const options = Object.entries(settings.def).map(([key, option]) => {
             if (option.type === OptionType.CUSTOM || option.hidden) return null;
@@ -130,7 +129,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
                     <BaseText size="sm" className={cl("description")}>{plugin.description}</BaseText>
                     {!!plugin.settingsAboutComponent && (
                         <div className={Margins.top8}>
-                            <ErrorBoundary message="An error occurred while rendering this plugin's custom Info Component">
+                            <ErrorBoundary message={t("An error occurred while rendering this plugin's custom Info Component")}>
                                 <plugin.settingsAboutComponent />
                             </ErrorBoundary>
                         </div>
@@ -143,7 +142,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
 
             <ModalContent className={"vc-settings-modal-content"}>
                 <section>
-                    <BaseText size="lg" weight="semibold" color="text-strong" className={classes(Margins.bottom8)}>Settings</BaseText>
+                    <BaseText size="lg" weight="semibold" color="text-strong" className={classes(Margins.bottom8)}>{t("Settings")}</BaseText>
                     {renderSettings()}
                 </section>
             </ModalContent>
@@ -151,7 +150,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
                 <Flex flexDirection="column" style={{ width: "100%" }}>
                     <Flex style={{ justifyContent: "space-between", alignItems: "center" }}>
                         {hasSettings ? (
-                            <Tooltip text="Reset default settings" shouldShow={!isObjectEmpty(pluginSettings)}>
+                            <Tooltip text={t("Reset default settings")} shouldShow={!isObjectEmpty(pluginSettings)}>
                                 {({ onMouseEnter, onMouseLeave }) => (
                                     <Button
                                         className={cl("disable-warning")}
@@ -161,7 +160,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
                                         onMouseEnter={onMouseEnter}
                                         onMouseLeave={onMouseLeave}
                                     >
-                                        Reset
+                                        {t("Reset")}
                                     </Button>
                                 )}
                             </Tooltip>
@@ -219,7 +218,7 @@ function resetSettings(plugin: Plugin, onRestartNeeded?: (pluginName: string) =>
     }
 
     Toasts.show({
-        message: `${pluginName} settings reset.`,
+        message: t("{plugin} settings reset.", { plugin: pluginName }),
         id: Toasts.genId(),
         type: Toasts.Type.SUCCESS,
         options: {
@@ -233,9 +232,9 @@ export function openWarningModal(plugin?: Plugin | null, onRestartNeeded?: (plug
         <ConfirmModal
             {...props}
             className={cl("confirm")}
-            header={isPlugin ? "Reset" : "Disable plugins"}
-            confirmText={isPlugin ? "Reset" : "Disable all"}
-            cancelText="Cancel"
+            header={isPlugin ? t("Reset") : t("Disable plugins")}
+            confirmText={isPlugin ? t("Reset") : t("Disable all")}
+            cancelText={t("Cancel")}
             onConfirm={() => {
                 if (isPlugin && plugin) {
                     resetSettings(plugin, onRestartNeeded);
@@ -247,13 +246,13 @@ export function openWarningModal(plugin?: Plugin | null, onRestartNeeded?: (plug
         >
             <Paragraph>
                 {isPlugin
-                    ? <>Reset all settings for <strong>{plugin?.name}</strong>?</>
-                    : `Disable ${enabledPlugins} plugin(s)?`
+                    ? <>{t("Reset all settings for")} <strong>{plugin?.name}</strong>?</>
+                    : t("Disable {count} plugin(s)?", { count: enabledPlugins ?? 0 })
                 }
             </Paragraph>
             <div className={classes(Margins.top16, cl("warning"))}>
                 <WarningIcon color="var(--text-feedback-critical)" />
-                <span>This action cannot be undone.</span>
+                <span>{t("This action cannot be undone.")}</span>
             </div>
         </ConfirmModal>
     ));

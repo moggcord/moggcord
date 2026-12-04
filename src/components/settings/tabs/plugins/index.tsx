@@ -32,6 +32,7 @@ import { debounce } from "@shared/debounce";
 import { ChangeList } from "@utils/ChangeList";
 import { classNameFactory } from "@utils/css";
 import { isTruthy } from "@utils/guards";
+import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
 import { Margins } from "@utils/margins";
 import { classes } from "@utils/misc";
@@ -64,24 +65,24 @@ function showErrorToast(message: string) {
 function ReloadRequiredCard() {
     return (
         <Card className={classes(cl("info-card"), "vc-warning-card")}>
-            <HeadingTertiary>Restart required!</HeadingTertiary>
+            <HeadingTertiary>{t("Restart required!")}</HeadingTertiary>
             <Paragraph className={cl("dep-text")}>
-                Restart now to apply new plugins and their settings
+                {t("Restart now to apply new plugins and their settings")}
             </Paragraph>
             <Button variant="primary" className={cl("restart-button")} onClick={() => relaunch()}>
-                Restart
+                {t("Restart")}
             </Button>
         </Card>
     );
 }
 
 export const ExcludedReasons: Record<"web" | "discordDesktop" | "vesktop" | "equibop" | "desktop" | "dev", string> = {
-    desktop: "Discord Desktop app or Vesktop/Equibop",
-    discordDesktop: "Discord Desktop app",
-    vesktop: "Vesktop/Equibop apps",
-    equibop: "Vesktop/Equibop apps",
-    web: "Vesktop/Equibop apps & Discord web",
-    dev: "Developer version of Moggcord"
+    get desktop() { return t("Discord Desktop app or Vesktop/Equibop"); },
+    get discordDesktop() { return t("Discord Desktop app"); },
+    get vesktop() { return t("Vesktop/Equibop apps"); },
+    get equibop() { return t("Vesktop/Equibop apps"); },
+    get web() { return t("Vesktop/Equibop apps & Discord web"); },
+    get dev() { return t("Developer version of Moggcord"); }
 };
 
 function ExcludedPluginsList({ search }: { search: string; }) {
@@ -94,16 +95,16 @@ function ExcludedPluginsList({ search }: { search: string; }) {
         <Paragraph className={Margins.top16}>
             {matchingExcludedPlugins.length
                 ? <>
-                    <Paragraph>Are you looking for:</Paragraph>
+                    <Paragraph>{t("Are you looking for:")}</Paragraph>
                     <ul>
                         {matchingExcludedPlugins.map(([name, reason]) => (
                             <li key={name}>
-                                <b>{name}</b>: Only available on the {ExcludedReasons[reason]}
+                                <b>{name}</b>: {t("Only available on the {reason}", { reason: ExcludedReasons[reason] })}
                             </li>
                         ))}
                     </ul>
                 </>
-                : "No plugins meet the search criteria."
+                : t("No plugins meet the search criteria.")
             }
         </Paragraph>
     );
@@ -159,7 +160,7 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
             const remainingCount = pluginNames.length - displayed.length;
 
             Alerts.show({
-                title: "Restart required",
+                title: t("Restart required"),
                 body: (
                     <div>
                         {displayed.map((s, i) => (
@@ -168,11 +169,11 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
                                 {Parser.parse("`" + s + "`")}
                             </span>
                         ))}
-                        {remainingCount > 0 && <span> and {remainingCount} more</span>}
+                        {remainingCount > 0 && <span> {t("and {count} more", { count: remainingCount })}</span>}
                     </div>
                 ),
-                confirmText: "Restart now",
-                cancelText: "Later!",
+                confirmText: t("Restart now"),
+                cancelText: t("Later!"),
                 onConfirm: () => relaunch()
             });
         };
@@ -270,7 +271,7 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
         return (
             plugin.name.toLowerCase().includes(search.replace(/\s+/g, "")) ||
             plugin.description.toLowerCase().includes(search) ||
-            plugin.tags?.some(t => t.toLowerCase().includes(search))
+            plugin.tags?.some(tag => tag.toLowerCase().includes(search))
         );
     }, [searchValue, search]);
 
@@ -309,7 +310,7 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
 
             if (isRequired) {
                 const tooltipText = p.required || !depMap[p.name]
-                    ? "This plugin is required for Moggcord to function."
+                    ? t("This plugin is required for Moggcord to function.")
                     : <PluginDependencyList deps={depMap[p.name]?.filter(d => settings.plugins[d]?.enabled)} />;
 
                 requiredPlugins.push(
@@ -364,7 +365,7 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
 
             if (!result) {
                 logger.error(`Error while stopping plugin ${plugin}`);
-                showErrorToast(`Error while stopping plugin ${plugin}`);
+                showErrorToast(t("Error while stopping plugin {plugin}", { plugin }));
                 continue;
             }
 
@@ -373,15 +374,15 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
 
         if (restartNeeded) {
             Alerts.show({
-                title: "Restart Required",
+                title: t("Restart Required"),
                 body: (
                     <>
-                        <p style={{ textAlign: "center" }}>Some plugins require a restart to fully disable.</p>
-                        <p style={{ textAlign: "center" }}>Would you like to restart now?</p>
+                        <p style={{ textAlign: "center" }}>{t("Some plugins require a restart to fully disable.")}</p>
+                        <p style={{ textAlign: "center" }}>{t("Would you like to restart now?")}</p>
                     </>
                 ),
-                confirmText: "Restart Now",
-                cancelText: "Later",
+                confirmText: t("Restart Now"),
+                cancelText: t("Later"),
                 onConfirm: () => relaunch()
             });
         }
@@ -432,9 +433,9 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
             {!premiumOnly && (
                 <div className={cl("stats-container")} style={{ display: "grid", gridTemplateColumns: "1fr" }}>
                     <ManagementStatsCard
-                        title="Plugin Management"
-                        totalLabel="Total"
-                        progressLabel="Enabled plugins"
+                        title={t("Plugin Management")}
+                        totalLabel={t("Total")}
+                        progressLabel={t("Enabled plugins")}
                         total={totalStockPlugins + totalUserPlugins}
                         enabled={enabledStockPlugins + enabledUserPlugins}
                         onDisableAll={enabledPlugins.length > 0
@@ -446,24 +447,24 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
             )}
 
             <HeadingTertiary className={classes(Margins.top20, Margins.bottom8)}>
-                Filters
+                {t("Filters")}
             </HeadingTertiary>
 
             <div className={classes(Margins.bottom20, cl("filter-controls"))}>
                 <ErrorBoundary noop>
-                    <TextInput autoFocus value={searchInput} placeholder="Search for a plugin..." onChange={onSearch} />
+                    <TextInput autoFocus value={searchInput} placeholder={t("Search for a plugin...")} onChange={onSearch} />
                 </ErrorBoundary>
                 <div>
                     <ErrorBoundary noop>
                         <Select
                             options={[
-                                { label: "Show All", value: SearchStatus.ALL, default: true },
-                                { label: "Show Enabled", value: SearchStatus.ENABLED },
-                                { label: "Show Disabled", value: SearchStatus.DISABLED },
-                                { label: "Show Moggcord Plugins", value: SearchStatus.MOGGCORD },
-                                { label: "Show Vencord Plugins", value: SearchStatus.VENCORD },
-                                { label: "Show New", value: SearchStatus.NEW },
-                                hasUserPlugins && { label: "Show UserPlugins", value: SearchStatus.USER_PLUGINS },
+                                { label: t("Show All"), value: SearchStatus.ALL, default: true },
+                                { label: t("Show Enabled"), value: SearchStatus.ENABLED },
+                                { label: t("Show Disabled"), value: SearchStatus.DISABLED },
+                                { label: t("Show Moggcord Plugins"), value: SearchStatus.MOGGCORD },
+                                { label: t("Show Vencord Plugins"), value: SearchStatus.VENCORD },
+                                { label: t("Show New"), value: SearchStatus.NEW },
+                                hasUserPlugins && { label: t("Show UserPlugins"), value: SearchStatus.USER_PLUGINS },
                             ].filter(isTruthy)}
                             serialize={String}
                             select={status => onStatusChange(status)}
@@ -476,13 +477,13 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
 
             {premiumOnly ? (
                 <>
-                    <HeadingTertiary className={Margins.top20}>Premium Plugins</HeadingTertiary>
+                    <HeadingTertiary className={Margins.top20}>{t("Premium Plugins")}</HeadingTertiary>
                     {moggcordPlugins.length || othersPlugins.length
                         ? (
                             <div className={cl("grid")}>
                                 {[...moggcordVisible, ...othersVisible].length
                                     ? [...moggcordVisible, ...othersVisible]
-                                    : <Paragraph>No plugins meet the search criteria.</Paragraph>
+                                    : <Paragraph>{t("No plugins meet the search criteria.")}</Paragraph>
                                 }
                             </div>
                         )
@@ -493,7 +494,7 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
                 <>
                     {moggcordPlugins.length > 0 && (
                         <>
-                            <HeadingTertiary className={Margins.top20}>Moggcord Plugins</HeadingTertiary>
+                            <HeadingTertiary className={Margins.top20}>{t("Moggcord Plugins")}</HeadingTertiary>
                             <div className={cl("grid")}>
                                 {moggcordVisible}
                             </div>
@@ -503,7 +504,7 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
                     {othersPlugins.length > 0 && (
                         <>
                             <Divider className={Margins.top20} />
-                            <HeadingTertiary className={classes(Margins.top20, Margins.bottom8)}>Vencord &amp; Community Plugins</HeadingTertiary>
+                            <HeadingTertiary className={classes(Margins.top20, Margins.bottom8)}>{t("Vencord & Community Plugins")}</HeadingTertiary>
                             <div className={cl("grid")}>
                                 {othersVisible}
                             </div>
@@ -525,12 +526,12 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
                     <Divider className={Margins.top20} />
 
                     <HeadingTertiary className={classes(Margins.top20, Margins.bottom8)}>
-                        Required Plugins
+                        {t("Required Plugins")}
                     </HeadingTertiary>
                     <div className={cl("grid")}>
                         {requiredPlugins.length
                             ? requiredPlugins
-                            : <Paragraph>No plugins meet the search criteria.</Paragraph>
+                            : <Paragraph>{t("No plugins meet the search criteria.")}</Paragraph>
                         }
                     </div>
                 </>
@@ -542,7 +543,7 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
 export function PluginDependencyList({ deps }: { deps: string[]; }) {
     return (
         <>
-            <Paragraph>This plugin is required by:</Paragraph>
+            <Paragraph>{t("This plugin is required by:")}</Paragraph>
             {deps.map((dep: string) => <Paragraph key={dep} className={cl("dep-text")}>{dep}</Paragraph>)}
         </>
     );

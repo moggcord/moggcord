@@ -7,6 +7,7 @@
 import { ColorPaletteIcon } from "@components/Icons";
 import SettingsPlugin from "@plugins/_core/settings";
 import { EquicordDevs } from "@utils/constants";
+import { t } from "@utils/i18n";
 import { removeFromArray } from "@utils/misc";
 import definePlugin, { StartAt } from "@utils/types";
 import { SettingsRouter } from "@webpack/common";
@@ -30,7 +31,7 @@ export default definePlugin({
     start() {
         SettingsPlugin.customEntries.push({
             key: "equicord_theme_library",
-            title: "Theme Library",
+            get title() { return t("Theme Library"); },
             Component: require("./components/ThemeTab").default,
             Icon: ColorPaletteIcon
         });

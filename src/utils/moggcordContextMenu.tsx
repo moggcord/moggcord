@@ -1,3 +1,10 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import { t } from "@utils/i18n";
 import { Menu, React } from "@webpack/common";
 
 export function addCategorizedUserContextItem(children: any[], category: string, item: any) {
@@ -6,7 +13,7 @@ export function addCategorizedUserContextItem(children: any[], category: string,
     let moggcordGroup = children.find((c: any) => c?.props?.id === "moggcord-user-context-group");
 
     if (!moggcordGroup) {
-        const rootItem = <Menu.MenuItem id="moggcord-user-root" label="Moggcord Tools">{[]}</Menu.MenuItem>;
+        const rootItem = <Menu.MenuItem id="moggcord-user-root" label={t("Moggcord Tools")}>{[]}</Menu.MenuItem>;
         moggcordGroup = <Menu.MenuGroup id="moggcord-user-context-group">{rootItem}</Menu.MenuGroup>;
         children.push(moggcordGroup);
     }

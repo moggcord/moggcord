@@ -35,6 +35,7 @@ import { ManagementStatsCard } from "@components/settings/tabs/plugins/PluginSta
 import { CspBlockedUrls, useCspErrors } from "@utils/cspViolations";
 import { classNameFactory } from "@utils/css";
 import { copyWithToast, openInviteModal } from "@utils/discord";
+import { t } from "@utils/i18n";
 import { Margins } from "@utils/margins";
 import { classes } from "@utils/misc";
 import { openModal } from "@utils/modal";
@@ -79,12 +80,12 @@ enum ThemeFilter {
     Disabled = "disabled"
 }
 
-const filterOptions = [
-    { label: "Show All", value: ThemeFilter.All },
-    { label: "Online Themes", value: ThemeFilter.Online },
-    { label: "Local Themes", value: ThemeFilter.Local },
-    { label: "Enabled", value: ThemeFilter.Enabled },
-    { label: "Disabled", value: ThemeFilter.Disabled }
+const getFilterOptions = () => [
+    { label: t("Show All"), value: ThemeFilter.All },
+    { label: t("Online Themes"), value: ThemeFilter.Online },
+    { label: t("Local Themes"), value: ThemeFilter.Local },
+    { label: t("Enabled"), value: ThemeFilter.Enabled },
+    { label: t("Disabled"), value: ThemeFilter.Disabled }
 ];
 
 function Validator({ link, onValidate }: { link: string; onValidate: (valid: boolean) => void; }) {
@@ -92,15 +93,15 @@ function Validator({ link, onValidate }: { link: string; onValidate: (valid: boo
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
         const contentType = res.headers.get("Content-Type");
         if (!contentType?.startsWith("text/css") && !contentType?.startsWith("text/plain")) {
-            throw new Error("Use a direct link to a CSS file.");
+            throw new Error(t("Use a direct link to a CSS file."));
         }
     }), { fallbackValue: undefined, deps: [link], onSuccess: () => onValidate(true) });
 
     const text = pending
-        ? "Checking..."
+        ? t("Checking...")
         : err
-            ? `Error: ${err instanceof Error ? err.message : String(err)}`
-            : "Valid!";
+            ? t("Error: {message}", { message: err instanceof Error ? err.message : String(err) })
+            : t("Valid!");
 
     return <Paragraph style={{
         color: pending ? "var(--text-muted)" : err ? "var(--text-feedback-critical)" : "var(--status-positive)"
@@ -145,14 +146,14 @@ function UserCSSThemeCard({ theme, enabled, onChange, onDelete, onSettingsReset 
             enabled={enabled}
             setEnabled={onChange}
             disabled={missingPlugins && missingPlugins.length > 0}
-            sourceBadge={<span className={cl("source")}>Local</span>}
-            tooltip="Local CSS file"
+            sourceBadge={<span className={cl("source")}>{t("Local")}</span>}
+            tooltip={t("Local CSS file")}
             infoButton={
                 <>
                     {missingPlugins && missingPlugins.length > 0 && (
-                        <Tooltip text={"Enable these plugins to use this theme: " + missingPlugins.join(", ")}>
+                        <Tooltip text={t("Enable these plugins to use this theme: {plugins}", { plugins: missingPlugins.join(", ") })}>
                             {tooltipProps => (
-                                <span className={classes(cl("source"), cl("warning"))} {...tooltipProps}>Needs plugins</span>
+                                <span className={classes(cl("source"), cl("warning"))} {...tooltipProps}>{t("Needs plugins")}</span>
                             )}
                         </Tooltip>
                     )}
@@ -164,21 +165,21 @@ function UserCSSThemeCard({ theme, enabled, onChange, onDelete, onSettingsReset 
                                 <UserCSSSettingsModal modalProps={modalProps} theme={theme} onSettingsReset={onSettingsReset} />
                             ))}
                         >
-                            Settings
+                            {t("Settings")}
                         </Button>
                     )}
                     {IS_WEB && (
-                        <Button variant="dangerSecondary" size="xs" onClick={onDelete}>Delete</Button>
+                        <Button variant="dangerSecondary" size="xs" onClick={onDelete}>{t("Delete")}</Button>
                     )}
                 </>
             }
             footer={
                 <Flex flexDirection="row" gap="0.4em" style={{ alignItems: "center" }}>
-                    {!!theme.homepageURL && <Link href={theme.homepageURL}>Homepage</Link>}
+                    {!!theme.homepageURL && <Link href={theme.homepageURL}>{t("Homepage")}</Link>}
                     {!!(theme.homepageURL && theme.supportURL) && (
                         <span style={{ color: "var(--text-muted)" }}>•</span>
                     )}
-                    {!!theme.supportURL && <Link href={theme.supportURL}>Support</Link>}
+                    {!!theme.supportURL && <Link href={theme.supportURL}>{t("Support")}</Link>}
                 </Flex>
             }
         />
@@ -192,7 +193,7 @@ function OtherThemeCard({ theme, enabled, onChange, onDelete, showDeleteButton, 
                 {onPin && (
                     <Menu.MenuItem
                         id="pin-theme"
-                        label={isPinned ? "Unpin" : "Pin"}
+                        label={isPinned ? t("Unpin") : t("Pin")}
                         icon={PinIcon}
                         action={onPin}
                     />
@@ -200,7 +201,7 @@ function OtherThemeCard({ theme, enabled, onChange, onDelete, showDeleteButton, 
                 {theme.website && (
                     <Menu.MenuItem
                         id="open-website"
-                        label="Open Website"
+                        label={t("Open Website")}
                         icon={HomeIcon}
                         action={() => window.open(theme.website, "_blank")}
                     />
@@ -208,11 +209,11 @@ function OtherThemeCard({ theme, enabled, onChange, onDelete, showDeleteButton, 
                 {theme.invite && (
                     <Menu.MenuItem
                         id="join-discord"
-                        label="Join Discord"
+                        label={t("Join Discord")}
                         icon={DiscordIcon}
                         action={() => {
                             openInviteModal(theme.invite!).catch(() =>
-                                showToast("Invalid or expired invite")
+                                showToast(t("Invalid or expired invite"))
                             );
                         }}
                     />
@@ -220,7 +221,7 @@ function OtherThemeCard({ theme, enabled, onChange, onDelete, showDeleteButton, 
                 {onCopyUrl && themeLink && (
                     <Menu.MenuItem
                         id="copy-url"
-                        label="Copy URL"
+                        label={t("Copy URL")}
                         icon={LinkIcon}
                         action={onCopyUrl}
                     />
@@ -228,7 +229,7 @@ function OtherThemeCard({ theme, enabled, onChange, onDelete, showDeleteButton, 
                 {onDownload && (
                     <Menu.MenuItem
                         id="download-theme"
-                        label="Download"
+                        label={t("Download")}
                         icon={DownloadIcon}
                         action={onDownload}
                     />
@@ -236,7 +237,7 @@ function OtherThemeCard({ theme, enabled, onChange, onDelete, showDeleteButton, 
                 {onOpenFolder && (
                     <Menu.MenuItem
                         id="open-folder"
-                        label="Open in Folder"
+                        label={t("Open in Folder")}
                         icon={FolderIcon}
                         action={onOpenFolder}
                     />
@@ -244,7 +245,7 @@ function OtherThemeCard({ theme, enabled, onChange, onDelete, showDeleteButton, 
                 {onRefresh && (
                     <Menu.MenuItem
                         id="refresh-theme"
-                        label="Refresh"
+                        label={t("Refresh")}
                         icon={RefreshIcon}
                         action={onRefresh}
                     />
@@ -254,7 +255,7 @@ function OtherThemeCard({ theme, enabled, onChange, onDelete, showDeleteButton, 
                         <Menu.MenuSeparator />
                         <Menu.MenuItem
                             id="delete-theme"
-                            label="Delete"
+                            label={t("Delete")}
                             color="danger"
                             icon={DeleteIcon}
                             action={() => onDelete()}
@@ -274,18 +275,18 @@ function OtherThemeCard({ theme, enabled, onChange, onDelete, showDeleteButton, 
             enabled={enabled}
             setEnabled={onChange}
             disabled={disabled}
-            sourceBadge={<span className={cl("source")}>{isLocal ? "Local" : "Online"}</span>}
+            sourceBadge={<span className={cl("source")}>{isLocal ? t("Local") : t("Online")}</span>}
             infoButton={
                 (IS_WEB || showDeleteButton || onPin) && (
                     <Button variant="secondary" size="xs" aria-haspopup="menu" onClick={openThemeMenu}>
-                        Manage
+                        {t("Manage")}
                     </Button>
                 )
             }
             footer={(isPinned || theme.website || theme.invite) && (
                 <Flex flexDirection="row" gap="0.4em" alignItems="center">
-                    {isPinned && <span className={cl("source")}>Pinned</span>}
-                    {!!theme.website && <Link href={theme.website}>Website</Link>}
+                    {isPinned && <span className={cl("source")}>{t("Pinned")}</span>}
+                    {!!theme.website && <Link href={theme.website}>{t("Website")}</Link>}
                     {!!(theme.website && theme.invite) && (
                         <span style={{ color: "var(--text-muted)" }}>•</span>
                     )}
@@ -296,11 +297,11 @@ function OtherThemeCard({ theme, enabled, onChange, onDelete, showDeleteButton, 
                                 e.preventDefault();
                                 theme.invite != null &&
                                     openInviteModal(theme.invite).catch(() =>
-                                        showToast("Invalid or expired invite")
+                                        showToast(t("Invalid or expired invite"))
                                     );
                             }}
                         >
-                            Discord Server
+                            {t("Discord Server")}
                         </Link>
                     )}
                 </Flex>
@@ -498,9 +499,9 @@ function ThemesTab() {
             setOnlineThemes(prev =>
                 prev?.map(t => t.link === link ? updatedTheme : t) ?? null
             );
-            showToast("Theme refreshed!", Toasts.Type.SUCCESS);
+            showToast(t("Theme refreshed!"), Toasts.Type.SUCCESS);
         } catch {
-            showToast("Failed to refresh theme", Toasts.Type.FAILURE);
+            showToast(t("Failed to refresh theme"), Toasts.Type.FAILURE);
         }
     }
 
@@ -523,7 +524,7 @@ function ThemesTab() {
                 URL.revokeObjectURL(url);
             }
         } catch {
-            showToast("Failed to download theme", Toasts.Type.FAILURE);
+            showToast(t("Failed to download theme"), Toasts.Type.FAILURE);
         }
     }
 
@@ -608,9 +609,9 @@ function ThemesTab() {
             <CspErrorCard />
 
             <ManagementStatsCard
-                title="Theme Management"
-                totalLabel="Installed"
-                progressLabel="Enabled themes"
+                title={t("Theme Management")}
+                totalLabel={t("Installed")}
+                progressLabel={t("Enabled themes")}
                 total={allThemes.length}
                 enabled={enabledCount}
                 settingsButton={
@@ -618,20 +619,20 @@ function ThemesTab() {
                         className={cl("options-toggle")}
                         variant="secondary"
                         size="iconOnly"
-                        aria-label="Theme settings"
+                        aria-label={t("Theme settings")}
                         aria-expanded={showOptions}
                         onClick={() => setShowOptions(value => !value)}
-                        title="Theme settings"
+                        title={t("Theme settings")}
                     >
                         <CogWheel width={20} height={20} />
                     </Button>
                 }
                 disableAllDisabled={!hasEnabledThemes}
                 onDisableAll={() => Alerts.show({
-                    title: "Disable all themes?",
-                    body: "Your themes will stay in the list so you can turn them on again.",
-                    confirmText: "Disable All",
-                    cancelText: "Cancel",
+                    title: t("Disable all themes?"),
+                    body: t("Your themes will stay in the list so you can turn them on again."),
+                    confirmText: t("Disable All"),
+                    cancelText: t("Cancel"),
                     onConfirm() {
                         Settings.enabledThemes = [];
                         Settings.enabledThemeLinks = [];
@@ -641,13 +642,13 @@ function ThemesTab() {
 
             {showOptions && (
                 <div className={cl("options")}>
-                    <HeadingTertiary className={Margins.bottom8}>Quick Actions</HeadingTertiary>
+                    <HeadingTertiary className={Margins.bottom8}>{t("Quick Actions")}</HeadingTertiary>
                     <QuickActionCard>
                         {IS_WEB ? (
                             <QuickAction
                                 text={
                                     <span style={{ position: "relative" }}>
-                                        Upload Theme
+                                        {t("Upload Theme")}
                                         <FileInput
                                             ref={fileInputRef}
                                             onChange={onFileUpload}
@@ -660,24 +661,24 @@ function ThemesTab() {
                             />
                         ) : (
                             <QuickAction
-                                text="Open Themes Folder"
+                                text={t("Open Themes Folder")}
                                 action={() => VencordNative.themes.openFolder()}
                                 Icon={FolderIcon}
                             />
                         )}
                         <QuickAction
-                            text="Load missing Themes"
+                            text={t("Load missing Themes")}
                             action={refreshLocalThemes}
                             Icon={RestartIcon}
                         />
                         <QuickAction
-                            text="Edit QuickCSS"
+                            text={t("Edit QuickCSS")}
                             action={() => VencordNative.quickCss.openEditor()}
                             Icon={PaintbrushIcon}
                         />
                         {Settings.plugins.ClientTheme?.enabled && (
                             <QuickAction
-                                text="Edit ClientTheme"
+                                text={t("Edit ClientTheme")}
                                 action={() => openPluginModal(Plugins.ClientTheme)}
                                 Icon={PencilIcon}
                             />
@@ -686,8 +687,8 @@ function ThemesTab() {
                     <Divider className={Margins.top20} />
 
                     <FormSwitch
-                        title="Enable Online Themes"
-                        description="Allow themes to load directly from CSS links."
+                        title={t("Enable Online Themes")}
+                        description={t("Allow themes to load directly from CSS links.")}
                         value={settings.enableOnlineThemes ?? true}
                         onChange={value => {
                             settings.enableOnlineThemes = value;
@@ -698,7 +699,7 @@ function ThemesTab() {
                     <div className={cl("link-row")}>
                         <TextInput
                             placeholder="https://example.com/theme.css"
-                            aria-label="Theme CSS URL"
+                            aria-label={t("Theme CSS URL")}
                             value={currentThemeLink}
                             onChange={value => {
                                 setThemeLinkValid(false);
@@ -710,7 +711,7 @@ function ThemesTab() {
                             onClick={() => addThemeLink(currentThemeLink)}
                             disabled={!currentThemeLink || !themeLinkValid || !settings.enableOnlineThemes}
                         >
-                            Add Theme
+                            {t("Add Theme")}
                         </Button>
                     </div>
                     {currentThemeLink && settings.enableOnlineThemes && (
@@ -719,23 +720,23 @@ function ThemesTab() {
                         </div>
                     )}
                     <Paragraph color="text-subtle" className={Margins.top8}>
-                        Browse <Link href="https://moggcord.cc/themes">Moggcord Themes</Link> or use a direct link to a CSS file.
+                        {t("Browse")} <Link href="https://moggcord.cc/themes">{t("Moggcord Themes")}</Link> {t("or use a direct link to a CSS file.")}
                     </Paragraph>
                 </div>
             )}
 
-            <HeadingTertiary className={classes(Margins.top20, Margins.bottom8)}>Filters</HeadingTertiary>
+            <HeadingTertiary className={classes(Margins.top20, Margins.bottom8)}>{t("Filters")}</HeadingTertiary>
 
             <div className={cl("filter-row")}>
                 <TextInput
-                    placeholder="Search for a theme..."
-                    aria-label="Search themes"
+                    placeholder={t("Search for a theme...")}
+                    aria-label={t("Search themes")}
                     value={searchQuery}
                     onChange={setSearchQuery}
                 />
                 <div>
                     <Select
-                        options={filterOptions}
+                        options={getFilterOptions()}
                         select={setFilter}
                         isSelected={v => v === filter}
                         serialize={v => v}
@@ -743,15 +744,15 @@ function ThemesTab() {
                 </div>
             </div>
 
-            <HeadingTertiary className={classes(Margins.top20, Margins.bottom8)}>Installed Themes</HeadingTertiary>
+            <HeadingTertiary className={classes(Margins.top20, Margins.bottom8)}>{t("Installed Themes")}</HeadingTertiary>
 
             {userThemes === null || onlineThemes === null ? (
-                <Paragraph color="text-muted" className={Margins.top16}>Loading themes...</Paragraph>
+                <Paragraph color="text-muted" className={Margins.top16}>{t("Loading themes...")}</Paragraph>
             ) : filteredThemes.length === 0 ? (
                 <Paragraph color="text-muted" className={Margins.top16}>
                     {allThemes.length === 0
-                        ? "No themes installed yet. Add theme files to your themes folder or add an online theme above to get started."
-                        : "No themes match your search or filter criteria."
+                        ? t("No themes installed yet. Add theme files to your themes folder or add an online theme above to get started.")
+                        : t("No themes match your search or filter criteria.")
                     }
                 </Paragraph>
             ) : (
@@ -775,7 +776,7 @@ function ThemesTab() {
                                     onPin={() => togglePinTheme(onlineTheme.link)}
                                     isPinned={settings.pinnedThemes.includes(onlineTheme.link)}
                                     themeLink={onlineTheme.link}
-                                    onCopyUrl={() => copyWithToast(onlineTheme.link, "Theme URL copied!")}
+                                    onCopyUrl={() => copyWithToast(onlineTheme.link, t("Theme URL copied!"))}
                                     onRefresh={() => refreshOnlineTheme(onlineTheme.link)}
                                     onDownload={() => downloadTheme(onlineTheme.link, onlineTheme.name ?? "theme")}
                                     isLocal={false}
@@ -861,10 +862,10 @@ export function CspErrorCard() {
         forceUpdate();
 
         Alerts.show({
-            title: "Restart Required",
-            body: "A restart is required to apply this change",
-            confirmText: "Restart now",
-            cancelText: "Later!",
+            title: t("Restart Required"),
+            body: t("A restart is required to apply this change"),
+            confirmText: t("Restart now"),
+            cancelText: t("Later!"),
             onConfirm: relaunch
         });
     };
@@ -873,23 +874,23 @@ export function CspErrorCard() {
 
     return (
         <ErrorCard className={classes(cl("error-card"), Margins.top16)}>
-            <Heading className={Margins.bottom8}>Blocked Resources</Heading>
+            <Heading className={Margins.bottom8}>{t("Blocked Resources")}</Heading>
             <Paragraph className={Margins.bottom8}>
-                Some resources were blocked from disallowed domains. Move them to GitHub or Imgur, or allow trusted domains below.
+                {t("Some resources were blocked from disallowed domains. Move them to GitHub or Imgur, or allow trusted domains below.")}
             </Paragraph>
 
             {errors.map(url => (
                 <div key={url} className={cl("csp-row")}>
                     <Link href={url}>{url}</Link>
                     <Button size="small" variant="secondary" onClick={() => allowUrl(url)} disabled={isImgurHtmlDomain(url)}>
-                        Allow
+                        {t("Allow")}
                     </Button>
                 </div>
             ))}
 
             {hasImgurHtmlDomain && (
                 <Paragraph color="text-subtle" className={Margins.top8}>
-                    Imgur links should be direct links like <code>https://i.imgur.com/...</code>
+                    {t("Imgur links should be direct links like")} <code>https://i.imgur.com/...</code>
                 </Paragraph>
             )}
         </ErrorCard>
@@ -899,12 +900,12 @@ export function CspErrorCard() {
 function UserscriptThemesTab() {
     return (
         <SettingsTab>
-            <Heading className={Margins.top16}>Themes Not Supported</Heading>
+            <Heading className={Margins.top16}>{t("Themes Not Supported")}</Heading>
             <Paragraph className={Margins.bottom8}>
-                Themes are not available on the Userscript version.
+                {t("Themes are not available on the Userscript version.")}
             </Paragraph>
             <Paragraph color="text-subtle">
-                You can install themes using the <Link href={getStylusWebStoreUrl()}>Stylus extension</Link> instead.
+                {t("You can install themes using the")} <Link href={getStylusWebStoreUrl()}>{t("Stylus extension")}</Link> {t("instead.")}
             </Paragraph>
         </SettingsTab>
     );

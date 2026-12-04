@@ -1,6 +1,12 @@
-import { openModal, ModalRoot, ModalContent, ModalFooter, ModalSize, type ModalProps } from "@utils/modal";
-import { React } from "@webpack/common";
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
+import { t } from "@utils/i18n";
+import { ModalContent, ModalFooter, type ModalProps,ModalRoot, ModalSize, openModal } from "@utils/modal";
+import { React } from "@webpack/common";
 
 function ApiKeyWarningModal({ pluginName, onClose, transitionState }: { pluginName: string; onClose: () => void; transitionState: ModalProps["transitionState"]; }) {
     return (
@@ -11,12 +17,12 @@ function ApiKeyWarningModal({ pluginName, onClose, transitionState }: { pluginNa
                         <path fill="var(--status-warning)" d="M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2Zm1 15h-2v-2h2v2Zm0-4h-2V7h2v6Z" />
                     </svg>
                     <div style={{ fontSize: 16, fontWeight: 700, color: "#fff" }}>
-                        API key required
+                        {t("API key required")}
                     </div>
                     <div style={{ fontSize: 14, color: "#fff", lineHeight: 1.5 }}>
-                        <strong style={{ color: "#fff" }}>{pluginName}</strong> needs a Groq API key to work.
+                        <strong style={{ color: "#fff" }}>{pluginName}</strong> {t("needs a Groq API key to work.")}
                         <br /><br />
-                        Add a Groq API key before using this feature.
+                        {t("Add a Groq API key before using this feature.")}
                     </div>
                 </div>
             </ModalContent>
@@ -35,7 +41,7 @@ function ApiKeyWarningModal({ pluginName, onClose, transitionState }: { pluginNa
                     }}
                     onClick={onClose}
                     >
-                        OK
+                        {t("OK")}
                     </button>
                 </div>
             </ModalFooter>

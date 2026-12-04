@@ -7,6 +7,7 @@
 import * as DataStore from "@api/DataStore";
 import { showNotification } from "@api/Notifications";
 import { PlainSettings, Settings } from "@api/Settings";
+import { t } from "@utils/i18n";
 import { localStorage } from "@utils/localStorage";
 import { Logger } from "@utils/Logger";
 import { relaunch } from "@utils/native";
@@ -107,8 +108,8 @@ async function applyDownloads(downloads: SyncResponse["downloads"]) {
 
 function handleAuthFailure() {
     showNotification({
-        title: "Cloud Settings",
-        body: "Cloud sync was disabled because this account isn't connected. Reconnect in Cloud Settings.",
+        title: t("Cloud Settings"),
+        body: t("Cloud sync was disabled because this account isn't connected. Reconnect in Cloud Settings."),
         color: "var(--yellow-360)",
         onClick: () => SettingsRouter.openUserSettings("equicord_cloud_panel"),
     });
@@ -146,8 +147,8 @@ async function doSyncV2(uploads: SyncRequest["uploads"], clientManifest: Manifes
     if (!res.ok) {
         logger.error(`Sync failed, API returned ${res.status}`);
         showNotification({
-            title: "Cloud Settings",
-            body: `Could not synchronize settings (API returned ${res.status}).`,
+            title: t("Cloud Settings"),
+            body: t("Could not synchronize settings (API returned {status}).", { status: res.status }),
             color: "var(--red-360)",
         });
         return null;
@@ -193,10 +194,10 @@ async function putV2(manual?: boolean) {
 
     if (manual) {
         showNotification({
-            title: "Cloud Settings",
+            title: t("Cloud Settings"),
             body: hadDownloads
-                ? "Settings synced! Click here to restart to fully apply changes."
-                : "Settings synchronized to the cloud!",
+                ? t("Settings synced! Click here to restart to fully apply changes.")
+                : t("Settings synchronized to the cloud!"),
             color: "var(--green-360)",
             onClick: hadDownloads ? (IS_WEB ? () => location.reload() : relaunch) : undefined,
             noPersist: true,
@@ -219,8 +220,8 @@ async function getV2(shouldNotify: boolean, force: boolean) {
         logger.info("Settings up to date");
         if (shouldNotify)
             showNotification({
-                title: "Cloud Settings",
-                body: "Your settings are up to date.",
+                title: t("Cloud Settings"),
+                body: t("Your settings are up to date."),
                 noPersist: true,
             });
         return false;
@@ -236,10 +237,10 @@ async function getV2(shouldNotify: boolean, force: boolean) {
 
     if (shouldNotify)
         showNotification({
-            title: "Cloud Settings",
+            title: t("Cloud Settings"),
             body: settingsChanged
-                ? "Your settings have been updated! Click here to restart to fully apply changes!"
-                : "Cloud data synchronized.",
+                ? t("Your settings have been updated! Click here to restart to fully apply changes!")
+                : t("Cloud data synchronized."),
             color: "var(--green-360)",
             onClick: settingsChanged ? (IS_WEB ? () => location.reload() : relaunch) : undefined,
             noPersist: true,
@@ -258,8 +259,8 @@ async function deleteV2() {
 
     if (!manifestRes.ok) {
         showNotification({
-            title: "Cloud Settings",
-            body: `Could not fetch manifest for deletion (API returned ${manifestRes.status}).`,
+            title: t("Cloud Settings"),
+            body: t("Could not fetch manifest for deletion (API returned {status}).", { status: manifestRes.status }),
             color: "var(--red-360)",
         });
         return;
@@ -283,8 +284,8 @@ async function deleteV2() {
 
     logger.info("Settings deleted from cloud successfully");
     showNotification({
-        title: "Cloud Settings",
-        body: "Settings deleted from cloud!",
+        title: t("Cloud Settings"),
+        body: t("Settings deleted from cloud!"),
         color: "var(--green-360)",
     });
 }
@@ -304,8 +305,8 @@ async function putV1(manual?: boolean) {
     if (!res.ok) {
         logger.error(`Failed to sync up, API returned ${res.status}`);
         showNotification({
-            title: "Cloud Settings",
-            body: `Could not synchronize settings to cloud (API returned ${res.status}).`,
+            title: t("Cloud Settings"),
+            body: t("Could not synchronize settings to cloud (API returned {status}).", { status: res.status }),
             color: "var(--red-360)",
         });
         return;
@@ -319,8 +320,8 @@ async function putV1(manual?: boolean) {
 
     if (manual) {
         showNotification({
-            title: "Cloud Settings",
-            body: "Synchronized settings to the cloud!",
+            title: t("Cloud Settings"),
+            body: t("Synchronized settings to the cloud!"),
             noPersist: true,
         });
     }
@@ -347,8 +348,8 @@ async function getV1(shouldNotify: boolean, force: boolean) {
         logger.info("No settings on the cloud");
         if (shouldNotify)
             showNotification({
-                title: "Cloud Settings",
-                body: "There are no settings in the cloud.",
+                title: t("Cloud Settings"),
+                body: t("There are no settings in the cloud."),
                 noPersist: true,
             });
         return false;
@@ -358,8 +359,8 @@ async function getV1(shouldNotify: boolean, force: boolean) {
         logger.info("Settings up to date");
         if (shouldNotify)
             showNotification({
-                title: "Cloud Settings",
-                body: "Your settings are up to date.",
+                title: t("Cloud Settings"),
+                body: t("Your settings are up to date."),
                 noPersist: true,
             });
         return false;
@@ -368,8 +369,8 @@ async function getV1(shouldNotify: boolean, force: boolean) {
     if (!res.ok) {
         logger.error(`Failed to sync down, API returned ${res.status}`);
         showNotification({
-            title: "Cloud Settings",
-            body: `Could not synchronize settings from the cloud (API returned ${res.status}).`,
+            title: t("Cloud Settings"),
+            body: t("Could not synchronize settings from the cloud (API returned {status}).", { status: res.status }),
             color: "var(--red-360)",
         });
         return false;
@@ -381,8 +382,8 @@ async function getV1(shouldNotify: boolean, force: boolean) {
     if (!force && written < localWritten) {
         if (shouldNotify)
             showNotification({
-                title: "Cloud Settings",
-                body: "Your local settings are newer than the cloud ones.",
+                title: t("Cloud Settings"),
+                body: t("Your local settings are newer than the cloud ones."),
                 noPersist: true,
             });
         return false;
@@ -398,8 +399,8 @@ async function getV1(shouldNotify: boolean, force: boolean) {
     logger.info("Settings loaded from cloud successfully");
     if (shouldNotify)
         showNotification({
-            title: "Cloud Settings",
-            body: "Your settings have been updated! Click here to restart to fully apply changes!",
+            title: t("Cloud Settings"),
+            body: t("Your settings have been updated! Click here to restart to fully apply changes!"),
             color: "var(--green-360)",
             onClick: IS_WEB ? () => location.reload() : relaunch,
             noPersist: true,
@@ -418,8 +419,8 @@ async function deleteV1() {
     if (!res.ok) {
         logger.error(`Failed to delete, API returned ${res.status}`);
         showNotification({
-            title: "Cloud Settings",
-            body: `Could not delete settings (API returned ${res.status}).`,
+            title: t("Cloud Settings"),
+            body: t("Could not delete settings (API returned {status}).", { status: res.status }),
             color: "var(--red-360)",
         });
         return;
@@ -427,8 +428,8 @@ async function deleteV1() {
 
     logger.info("Settings deleted from cloud successfully");
     showNotification({
-        title: "Cloud Settings",
-        body: "Settings deleted from cloud!",
+        title: t("Cloud Settings"),
+        body: t("Settings deleted from cloud!"),
         color: "var(--green-360)",
     });
 }
@@ -451,8 +452,8 @@ export async function putCloudSettings(manual?: boolean) {
     } catch (e: any) {
         logger.error("Failed to sync up", e);
         showNotification({
-            title: "Cloud Settings",
-            body: `Could not synchronize settings to the cloud (${e.toString()}).`,
+            title: t("Cloud Settings"),
+            body: t("Could not synchronize settings to the cloud ({error}).", { error: e.toString() }),
             color: "var(--red-360)",
         });
     }
@@ -471,8 +472,8 @@ export async function getCloudSettings(shouldNotify = true, force = false) {
     } catch (e: any) {
         logger.error("Failed to sync down", e);
         showNotification({
-            title: "Cloud Settings",
-            body: `Could not synchronize settings from the cloud (${e.toString()}).`,
+            title: t("Cloud Settings"),
+            body: t("Could not synchronize settings from the cloud ({error}).", { error: e.toString() }),
             color: "var(--red-360)",
         });
         return false;
@@ -489,8 +490,8 @@ export async function deleteCloudSettings() {
     } catch (e: any) {
         logger.error("Failed to delete", e);
         showNotification({
-            title: "Cloud Settings",
-            body: `Could not delete settings (${e.toString()}).`,
+            title: t("Cloud Settings"),
+            body: t("Could not delete settings ({error}).", { error: e.toString() }),
             color: "var(--red-360)",
         });
     }
@@ -505,8 +506,8 @@ export async function eraseAllCloudData() {
     if (!res.ok) {
         logger.error(`Failed to erase data, API returned ${res.status}`);
         showNotification({
-            title: "Cloud Integrations",
-            body: `Could not erase all data (API returned ${res.status}), please contact support.`,
+            title: t("Cloud Integrations"),
+            body: t("Could not erase all data (API returned {status}), please contact support.", { status: res.status }),
             color: "var(--red-360)",
         });
         return;
@@ -517,8 +518,8 @@ export async function eraseAllCloudData() {
     await saveLocalManifest([]);
 
     showNotification({
-        title: "Cloud Integrations",
-        body: "Successfully erased all data.",
+        title: t("Cloud Integrations"),
+        body: t("Successfully erased all data."),
         color: "var(--green-360)",
     });
 }

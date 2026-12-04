@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
+import { t } from "@utils/i18n";
 import { LazyComponent, LazyComponentWrapper } from "@utils/lazyReact";
 import { Logger } from "@utils/Logger";
 import { Margins } from "@utils/margins";
@@ -32,7 +33,7 @@ interface Props<T = any> {
     /** called when an error occurs. The props property is only available if using .wrap */
     onError?(data: { error: Error, errorInfo: React.ErrorInfo, props: T; }): void;
     /** Custom error message */
-    message?: string;
+    message?: string | (() => string);
 
     /** The props passed to the wrapped component. Only used by wrap */
     wrappedProps?: T;
@@ -73,7 +74,12 @@ const ErrorBoundary = LazyComponent(() => {
 
         componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
             this.props.onError?.({ error, errorInfo, props: this.props.wrappedProps });
-            logger.error(`${this.props.message || "A component threw an Error"}\n`, error, errorInfo.componentStack);
+            logger.error(`${this.message || "A component threw an Error"}\n`, error, errorInfo.componentStack);
+        }
+
+        get message() {
+            const { message } = this.props;
+            return typeof message === "function" ? message() : message;
         }
 
         get isNoop() {
@@ -96,11 +102,11 @@ const ErrorBoundary = LazyComponent(() => {
                     </this.props.fallback>
                 );
 
-            const msg = this.props.message || "An error occurred while rendering this Component. More info can be found below and in your console.";
+            const msg = this.message || t("An error occurred while rendering this Component. More info can be found below and in your console.");
 
             return (
                 <ErrorCard style={{ overflow: "hidden" }}>
-                    <h1>Oh no!</h1>
+                    <h1>{t("Oh no!")}</h1>
                     <p>{msg}</p>
                     <code>
                         {this.state.message}

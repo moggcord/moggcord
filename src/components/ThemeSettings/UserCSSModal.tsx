@@ -9,6 +9,7 @@ import { BaseText } from "@components/BaseText";
 import { Flex } from "@components/Flex";
 import { CopyIcon, PasteIcon, ResetIcon } from "@components/Icons";
 import { copyWithToast } from "@utils/discord";
+import { t } from "@utils/i18n";
 import { ModalCloseButton, ModalContent, ModalHeader, ModalProps, ModalRoot } from "@utils/modal";
 import { showToast, Toasts, Tooltip } from "@webpack/common";
 import { type ReactNode } from "react";
@@ -23,7 +24,7 @@ interface UserCSSSettingsModalProps {
 }
 
 function ExportButton({ themeSettings }: { themeSettings: Settings["userCssVars"][""]; }) {
-    return <Tooltip text={"Copy theme settings"}>
+    return <Tooltip text={t("Copy theme settings")}>
         {({ onMouseLeave, onMouseEnter }) => (
             <div
                 style={{ cursor: "pointer" }}
@@ -31,7 +32,7 @@ function ExportButton({ themeSettings }: { themeSettings: Settings["userCssVars"
                 onMouseLeave={onMouseLeave}
 
                 onClick={() => {
-                    copyWithToast(JSON.stringify(themeSettings), "Copied theme settings to clipboard.");
+                    copyWithToast(JSON.stringify(themeSettings), t("Copied theme settings to clipboard."));
                 }}>
                 <CopyIcon />
             </div>
@@ -40,7 +41,7 @@ function ExportButton({ themeSettings }: { themeSettings: Settings["userCssVars"
 }
 
 function ImportButton({ themeSettings }: { themeSettings: Settings["userCssVars"][""]; }) {
-    return <Tooltip text={"Paste theme settings"}>
+    return <Tooltip text={t("Paste theme settings")}>
         {({ onMouseLeave, onMouseEnter }) => (
             <div
                 style={{ cursor: "pointer" }}
@@ -50,16 +51,16 @@ function ImportButton({ themeSettings }: { themeSettings: Settings["userCssVars"
                 onClick={async () => {
                     const clip = (await navigator.clipboard.read())[0];
 
-                    if (!clip) return showToast("Your clipboard is empty.", Toasts.Type.FAILURE);
+                    if (!clip) return showToast(t("Your clipboard is empty."), Toasts.Type.FAILURE);
 
                     if (!clip.types.includes("text/plain"))
-                        return showToast("Your clipboard doesn't have valid settings data.", Toasts.Type.FAILURE);
+                        return showToast(t("Your clipboard doesn't have valid settings data."), Toasts.Type.FAILURE);
 
                     try {
                         var potentialSettings: Record<string, string> =
                             JSON.parse(await clip.getType("text/plain").then(b => b.text()));
                     } catch (e) {
-                        return showToast("Your clipboard doesn't have valid settings data.", Toasts.Type.FAILURE);
+                        return showToast(t("Your clipboard doesn't have valid settings data."), Toasts.Type.FAILURE);
                     }
 
                     for (const [key, value] of Object.entries(potentialSettings)) {
@@ -67,7 +68,7 @@ function ImportButton({ themeSettings }: { themeSettings: Settings["userCssVars"
                             themeSettings[key] = value;
                     }
 
-                    showToast("Pasted theme settings from clipboard.", Toasts.Type.SUCCESS);
+                    showToast(t("Pasted theme settings from clipboard."), Toasts.Type.SUCCESS);
                 }}>
                 <PasteIcon />
             </div>
@@ -83,7 +84,7 @@ interface ResetButtonProps {
 }
 
 function ResetButton({ themeSettings, themeId, close, onReset }: ResetButtonProps) {
-    return <Tooltip text={"Reset settings to default"}>
+    return <Tooltip text={t("Reset settings to default")}>
         {({ onMouseLeave, onMouseEnter }) => (
             <div
                 style={{ cursor: "pointer" }}
@@ -188,7 +189,7 @@ export function UserCSSSettingsModal({ modalProps, theme, onSettingsReset }: Use
     return (
         <ModalRoot {...modalProps}>
             <ModalHeader separator={false}>
-                <BaseText size="lg" weight="semibold" style={{ flexGrow: 1 }}>Settings for {theme.name}</BaseText>
+                <BaseText size="lg" weight="semibold" style={{ flexGrow: 1 }}>{t("Settings for {name}", { name: theme.name })}</BaseText>
                 <Flex style={{ gap: 4, marginRight: 4 }} className="vc-settings-usercss-ie-buttons">
                     <ExportButton themeSettings={themeVars} />
                     <ImportButton themeSettings={themeVars} />

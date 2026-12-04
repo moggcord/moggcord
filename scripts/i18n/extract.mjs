@@ -7,12 +7,12 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 
-const roots = ["src/plugins", "src/moggcordplugins"];
 const stringsFile = "src/moggcord/i18n/strings.json";
 
-const files = roots.flatMap(root => readdirSync(root, { recursive: true, withFileTypes: true })
+const files = readdirSync("src", { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile() && /\.tsx?$/.test(entry.name) && !entry.name.endsWith(".d.ts"))
-    .map(entry => join(entry.parentPath, entry.name)));
+    .map(entry => join(entry.parentPath, entry.name));
+const isPluginFile = file => /^src[\\/](plugins|moggcordplugins)[\\/]/.test(file);
 
 const strings = new Set();
 
@@ -38,7 +38,9 @@ for (const file of files) {
     const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
 
     const visit = node => {
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ts.isObjectLiteralExpression(node.arguments[0] ?? {})) {
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "t") {
+            add(text(node.arguments[0]));
+        } else if (isPluginFile(file) && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ts.isObjectLiteralExpression(node.arguments[0] ?? {})) {
             const [object] = node.arguments;
             if (node.expression.text === "definePlugin") {
                 add(text(property(object, "description")));

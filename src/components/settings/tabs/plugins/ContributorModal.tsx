@@ -14,7 +14,7 @@ import { Paragraph } from "@components/Paragraph";
 import { EquicordDevsById, VencordDevsById } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { fetchUserProfile } from "@utils/discord";
-import { pluralise } from "@utils/misc";
+import { t } from "@utils/i18n";
 import { ModalContent, ModalFooter, ModalRoot, openModal } from "@utils/modal";
 import { User } from "@vencord/discord-types";
 import { showToast, useEffect, useMemo, UserProfileStore, useStateFromStores } from "@webpack/common";
@@ -63,7 +63,7 @@ function ContributorModal({ user }: { user: User; }) {
             .sort((a, b) => Number(a.required ?? false) - Number(b.required ?? false));
     }, [user.id, user.username]);
 
-    const ContributedHyperLink = <Link href="https://github.com/caedesdev/moggcord">contributed</Link>;
+    const ContributedHyperLink = <Link href="https://github.com/caedesdev/moggcord">{t("contributed")}</Link>;
 
     const hasLinks = website || githubName;
 
@@ -81,11 +81,11 @@ function ContributorModal({ user }: { user: User; }) {
 
                 {plugins.length ? (
                     <Paragraph>
-                        {user.username} has {ContributedHyperLink} to {pluralise(plugins.length, "plugin")}!
+                        {user.username} {t("has")} {ContributedHyperLink} {t("to {plugins}!", { plugins: plugins.length === 1 ? t("1 plugin") : t("{count} plugins", { count: plugins.length }) })}
                     </Paragraph>
                 ) : (
                     <Paragraph>
-                        {user.username} has not made any plugins. They likely {ContributedHyperLink} in other ways!
+                        {user.username} {t("has not made any plugins. They likely")} {ContributedHyperLink} {t("in other ways!")}
                     </Paragraph>
                 )}
 
@@ -96,7 +96,7 @@ function ContributorModal({ user }: { user: User; }) {
                                 key={p.name}
                                 plugin={p}
                                 disabled={p.required ?? false}
-                                onRestartNeeded={() => showToast("Restart to apply changes!")}
+                                onRestartNeeded={() => showToast(t("Restart to apply changes!"))}
                             />
                         )}
                     </div>

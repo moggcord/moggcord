@@ -18,6 +18,8 @@
 
 // DO NOT REMOVE UNLESS YOU WISH TO FACE THE WRATH OF THE CIRCULAR DEPENDENCY DEMON!!!!!!!
 import "~plugins";
+
+import { t } from "@utils/i18n";
 console.log("%c[Moggcord]", "color: #5865f2; font-weight: bold;", "Injection successful! Starting services...");
 
 export * as Api from "./api";
@@ -66,8 +68,8 @@ async function syncSettings() {
         if (Settings.cloud.authenticated) {
             // User switched to an account that isn't connected to cloud
             showNotification({
-                title: "Cloud Settings",
-                body: "Cloud sync was disabled because this account isn't connected to the cloud App. You can enable it again by connecting this account in Cloud Settings. (note: it will store your preferences separately)",
+                title: t("Cloud Settings"),
+                body: t("Cloud sync was disabled because this account isn't connected to the cloud App. You can enable it again by connecting this account in Cloud Settings. (note: it will store your preferences separately)"),
                 color: "var(--yellow-360)",
                 onClick: () => SettingsRouter.openUserSettings("equicord_cloud_panel")
             });
@@ -84,9 +86,8 @@ async function syncSettings() {
     ) {
         // show a notification letting them know and tell them how to fix it
         showNotification({
-            title: "Cloud Integrations",
-            body: "We've noticed you have cloud integrations enabled in another client! Due to limitations, you will " +
-                "need to re-authenticate to continue using them. Click here to go to the settings page to do so!",
+            title: t("Cloud Integrations"),
+            body: t("We've noticed you have cloud integrations enabled in another client! Due to limitations, you will need to re-authenticate to continue using them. Click here to go to the settings page to do so!"),
             color: "var(--yellow-360)",
             onClick: () => SettingsRouter.openUserSettings("equicord_cloud_panel")
         });
@@ -106,8 +107,8 @@ async function syncSettings() {
             // there was an error to notify the user, but besides that we only want to show one notification instead of all
             // of the possible ones it has (such as when your settings are newer).
             showNotification({
-                title: "Cloud Settings",
-                body: "Your settings have been updated! Click here to restart to fully apply changes!",
+                title: t("Cloud Settings"),
+                body: t("Your settings have been updated! Click here to restart to fully apply changes!"),
                 color: "var(--green-360)",
                 onClick: relaunch
             });
@@ -141,8 +142,8 @@ async function runUpdateCheck() {
 
         if (!isPluginEnabled("MoggcordUpdater")) {
             showNotification({
-                title: "Moggcord Update Available",
-                body: "Open Moggcord Settings to install the latest update.",
+                title: t("Moggcord Update Available"),
+                body: t("Open Moggcord Settings to install the latest update."),
                 color: "var(--green-360)",
                 onClick: () => openSettingsTabModal(UpdaterTab!)
             });
@@ -161,13 +162,13 @@ function initTrayIpc() {
             VencordNative.tray.setUpdateState(isOutdated);
 
             if (isOutdated) {
-                showNotice("A Moggcord update is available!", "View Update", () => openSettingsTabModal(UpdaterTab!));
+                showNotice(t("A Moggcord update is available!"), t("View Update"), () => openSettingsTabModal(UpdaterTab!));
             } else {
-                showNotice("No updates available, you're on the latest version!", "OK", popNotice);
+                showNotice(t("No updates available, you're on the latest version!"), t("OK"), popNotice);
             }
         } catch (err) {
             UpdateLogger.error("Failed to check for updates from tray", err);
-            showNotice("Failed to check for updates, check the console for more info", "OK", popNotice);
+            showNotice(t("Failed to check for updates, check the console for more info"), t("OK"), popNotice);
         }
     });
 
@@ -195,8 +196,10 @@ async function notifyBrokenPatches() {
     await dsSet(BROKEN_PATCH_NOTICE_KEY, key);
 
     showNotice(
-        `${humanFriendlyJoin(broken)} ${broken.length === 1 ? "doesn't" : "don't"} fully work with this Discord version yet.`,
-        "Disable and restart",
+        broken.length === 1
+            ? t("{plugins} doesn't fully work with this Discord version yet.", { plugins: humanFriendlyJoin(broken) })
+            : t("{plugins} don't fully work with this Discord version yet.", { plugins: humanFriendlyJoin(broken) }),
+        t("Disable and restart"),
         () => {
             for (const name of broken) Settings.plugins[name].enabled = false;
             relaunch();

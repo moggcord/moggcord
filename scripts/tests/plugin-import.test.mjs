@@ -72,6 +72,7 @@ async function previewHarness() {
     imports["@components/ErrorBoundary"] = { wrap: value => value };
     imports["@components/Heading"] = { Heading: "heading" };
     imports["@utils/css"] = { classNameFactory: prefix => (...names) => names.map(name => prefix + name).join(" ") };
+    imports["@utils/i18n"] = { t: (text, vars) => Object.entries(vars ?? {}).reduce((out, [name, value]) => out.replaceAll("{" + name + "}", String(value)), text) };
     imports["@utils/Logger"] = { Logger: class { error() {} } };
     imports["@utils/native"] = { relaunch: () => restarts++ };
     imports["@utils/modal"] = {

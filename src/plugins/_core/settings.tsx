@@ -8,12 +8,10 @@ import "./settings.css";
 
 import { definePluginSettings } from "@api/Settings";
 import { BackupRestoreIcon, MainSettingsIcon, PaintbrushIcon, PatchHelperIcon, PluginsIcon, UpdaterIcon } from "@components/Icons";
-
 import {
     BackupAndRestoreTab,
     PatchHelperTab,
     PluginsTab,
-
     ThemesTab,
     UpdaterTab,
     VencordTab,
@@ -22,9 +20,9 @@ import { gitHashShort } from "@shared/vencordUserAgent";
 import { Devs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { isTruthy } from "@utils/guards";
+import { t } from "@utils/i18n";
 import definePlugin, { IconProps, OptionType } from "@utils/types";
-import Plugins from "~plugins";
-import { findByPropsLazy, waitFor } from "@webpack";
+import { waitFor } from "@webpack";
 import { React } from "@webpack/common";
 import type { ComponentType, PropsWithChildren, ReactNode } from "react";
 
@@ -223,7 +221,7 @@ export default definePlugin({
         const mainEntry = buildEntry({
             key: "equicord_main",
             title: "Moggcord",
-            panelTitle: "Moggcord Settings",
+            panelTitle: t("Moggcord Settings"),
             Component: VencordTab,
             Icon: MainSettingsIcon
         });
@@ -234,33 +232,33 @@ export default definePlugin({
 
             buildEntry({
                 key: "equicord_plugins",
-                title: "Plugins",
+                title: t("Plugins"),
                 Component: PluginsTab,
                 Icon: PluginsIcon
             }),
             buildEntry({
                 key: "equicord_themes",
-                title: "Themes",
+                title: t("Themes"),
                 Component: ThemesTab,
                 Icon: PaintbrushIcon
             }),
             themeLibraryEntry && buildEntry(themeLibraryEntry),
             !IS_UPDATER_DISABLED && UpdaterTab && buildEntry({
                 key: "equicord_updater",
-                title: "Updater",
-                panelTitle: "Moggcord Updater",
+                title: t("Updater"),
+                panelTitle: t("Moggcord Updater"),
                 Component: UpdaterTab,
                 Icon: UpdaterIcon
             }),
             buildEntry({
                 key: "equicord_backup_restore",
-                title: "Backup & Restore",
+                title: t("Backup & Restore"),
                 Component: BackupAndRestoreTab,
                 Icon: BackupRestoreIcon
             }),
             IS_DEV && PatchHelperTab && buildEntry({
                 key: "equicord_patch_helper",
-                title: "Patch Helper",
+                title: t("Patch Helper"),
                 Component: PatchHelperTab,
                 Icon: PatchHelperIcon
             }),
@@ -272,7 +270,7 @@ export default definePlugin({
             type: LayoutTypes.SECTION,
             useTitle: () => {
                 try { if (localStorage.getItem("Moggcord_stealthMode") === "1") return ""; } catch { }
-                return <span className={cl("brand")}>Moggcord Settings</span>;
+                return <span className={cl("brand")}>{t("Moggcord Settings")}</span>;
             },
             buildLayout: () => {
                 try { if (localStorage.getItem("Moggcord_stealthMode") === "1") return [mainEntry]; } catch { }

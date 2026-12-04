@@ -94,6 +94,7 @@ async function loadImport({ file, type = "all", notify = true, rejectWrite = fal
             await apply();
             return true;
         } },
+        "@utils/i18n": { t: (text, vars) => Object.entries(vars ?? {}).reduce((out, [name, value]) => out.replaceAll("{" + name + "}", String(value)), text) },
         "@utils/Logger": { Logger: class { error(...values) { errors.push(values); } } },
         "@utils/web": {},
         "@webpack/common": { Toasts: toastApi.Toasts },
@@ -164,7 +165,7 @@ async function loadUpdater({ download = true, installed = true, failure, availab
         cancelUpdate: async () => { calls.push("cancel"); return true; },
         rebuild: async () => { calls.push("install"); if (failure === "install") throw new Error("Fixture install failed"); return installed; },
         relaunch: () => calls.push("restart"), setTimeout: (fn, delay) => timers.push({ fn, delay }),
-        Toasts: toastApi.Toasts, UpdateLogger: { error() {} }
+        Toasts: toastApi.Toasts, UpdateLogger: { error() {} }, t: (text, vars) => Object.entries(vars ?? {}).reduce((out, [name, value]) => out.replaceAll("{" + name + "}", String(value)), text)
     })();
     return { ...toastApi, updater, states, timers, calls };
 }

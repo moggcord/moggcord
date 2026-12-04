@@ -7,6 +7,7 @@
 import * as DataStore from "@api/DataStore";
 import { showNotification } from "@api/Notifications";
 import { Settings } from "@api/Settings";
+import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
 import { openModal } from "@utils/modal";
 import { OAuth2AuthorizeModal, UserStore } from "@webpack/common";
@@ -71,8 +72,8 @@ export async function authorizeCloud() {
         var { clientId, redirectUri } = await oauthConfiguration.json();
     } catch {
         showNotification({
-            title: "Cloud Integration",
-            body: "Setup failed (couldn't retrieve OAuth configuration)."
+            title: t("Cloud Integration"),
+            body: t("Setup failed (couldn't retrieve OAuth configuration).")
         });
         Settings.cloud.authenticated = false;
         return;
@@ -101,25 +102,25 @@ export async function authorizeCloud() {
                     logger.info("Authorized with cloud");
                     await setAuthorization(data.secret);
                     showNotification({
-                        title: "Cloud Integration",
-                        body: "Cloud integrations enabled!"
+                        title: t("Cloud Integration"),
+                        body: t("Cloud integrations enabled!")
                     });
                     Settings.cloud.authenticated = true;
                 } else {
                     logger.error("OAuth callback returned no secret", data);
                     showNotification({
-                        title: "Cloud Integration",
+                        title: t("Cloud Integration"),
                         body: data.error
-                            ? `Setup failed: ${data.error}`
-                            : "Setup failed (no secret returned)."
+                            ? t("Setup failed: {error}", { error: data.error })
+                            : t("Setup failed (no secret returned).")
                     });
                     Settings.cloud.authenticated = false;
                 }
             } catch (e: any) {
                 logger.error("Failed to authorize", e);
                 showNotification({
-                    title: "Cloud Integration",
-                    body: `Setup failed (${e.toString()}).`
+                    title: t("Cloud Integration"),
+                    body: t("Setup failed ({error}).", { error: e.toString() })
                 });
                 Settings.cloud.authenticated = false;
             }

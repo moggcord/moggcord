@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { safeStorage } from "electron";
-import { request } from "https";
-import { readFileSync, existsSync, readdirSync } from "fs";
-import { join } from "path";
 import { execFileSync } from "child_process";
 import * as crypto from "crypto";
+import { safeStorage } from "electron";
+import { existsSync, readdirSync,readFileSync } from "fs";
+import { request } from "https";
+import { join } from "path";
 
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) discord/1.0.9239 Chrome/134.0.6998.205 Electron/35.3.0 Safari/537.36";
 const X_SUPER_PROPERTIES = "eyJvcyI6IldpbmRvd3MiLCJicm93c2VyIjoiRGlzY29yZCBDbGllbnQiLCJyZWxlYXNlX2NoYW5uZWwiOiJzdGFibGUiLCJjbGllbnRfdmVyc2lvbiI6IjEuMC45MjM5IiwiaGFzX2NsaWVudF9tb2RzIjpmYWxzZX0=";

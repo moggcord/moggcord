@@ -17,6 +17,7 @@
 */
 
 import { Settings } from "@api/Settings";
+import { t } from "@utils/i18n";
 import { Queue } from "@utils/Queue";
 import { createRoot, WindowStore } from "@webpack/common";
 import type { ReactNode } from "react";
@@ -36,8 +37,8 @@ window.addEventListener("focus", () => {
     if (!missed) return;
     if (missedCount > 0 && timeout > 0 && useNative === "never") {
         showNotification({
-            title: "While you were away",
-            body: `${missedCount} notifications received`,
+            title: t("While you were away"),
+            body: t("{count} notifications received", { count: missedCount }),
             onClick: () => openNotificationLogModal(),
         });
         missedCount = 0;

@@ -11,6 +11,7 @@ import { Card } from "@components/Card";
 import { HeadingPrimary, HeadingTertiary } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
 import type { Theme, ThemeLikeProps } from "@moggcordplugins/themeLibrary/types";
+import { t } from "@utils/i18n";
 import { proxyLazy } from "@utils/lazy";
 import { Margins } from "@utils/margins";
 import { ModalContent, ModalFooter, ModalHeader, ModalRoot, ModalSize, openModal } from "@utils/modal";
@@ -80,12 +81,12 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({ theme, enabledThemeLinks, 
             openModal(modalProps => (
                 <ModalRoot {...modalProps} size={ModalSize.SMALL}>
                     <ModalHeader>
-                        <HeadingTertiary>Hold on!</HeadingTertiary>
+                        <HeadingTertiary>{t("Hold on!")}</HeadingTertiary>
                     </ModalHeader>
                     <ModalContent>
                         <Paragraph style={{ padding: "8px" }}>
-                            <p>This theme requires the <b>ThemeAttributes</b> plugin to work properly!</p>
-                            <p>Do you want to enable it?</p>
+                            <p>{t("This theme requires the")} <b>ThemeAttributes</b> {t("plugin to work properly!")}</p>
+                            <p>{t("Do you want to enable it?")}</p>
                         </Paragraph>
                     </ModalContent>
                     <ModalFooter>
@@ -101,14 +102,14 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({ theme, enabledThemeLinks, 
                                 handleAddRemoveTheme();
                             }}
                         >
-                            Enable Plugin
+                            {t("Enable Plugin")}
                         </Button>
                         <Button
                             variant="dangerPrimary"
                             className={Margins.right8}
                             onClick={() => modalProps.onClose()}
                         >
-                            Cancel
+                            {t("Cancel")}
                         </Button>
                     </ModalFooter>
                 </ModalRoot>
@@ -157,7 +158,7 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({ theme, enabledThemeLinks, 
                                 className={Margins.right8}
                                 disabled={theme.id === "preview"}
                             >
-                                {enabledThemeLinks.includes(`${apiUrl}/${theme.id}`) ? "Remove Theme" : "Add Theme"}
+                                {enabledThemeLinks.includes(`${apiUrl}/${theme.id}`) ? t("Remove Theme") : t("Add Theme")}
                             </Button>
                             <Button
                                 onClick={async () => {
@@ -170,7 +171,7 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({ theme, enabledThemeLinks, 
                                 size="medium"
                                 className={Margins.right8}
                             >
-                                Theme Info
+                                {t("Theme Info")}
                             </Button>
                             <LikesComponent themeId={theme.id} likedThemes={likedThemes} />
                             <Button
@@ -180,7 +181,7 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({ theme, enabledThemeLinks, 
                                 disabled={theme.id === "preview"}
                                 style={{ display: "flex", alignItems: "center", justifyContent: "center" }}
                             >
-                                View Source
+                                {t("View Source")}
                             </Button>
                         </div>
                     )}

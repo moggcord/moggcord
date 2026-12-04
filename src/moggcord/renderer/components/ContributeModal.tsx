@@ -4,14 +4,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { Card } from "@components/Card";
 import { Flex } from "@components/Flex";
 import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
-import { ModalContent, ModalFooter, ModalHeader, ModalRoot, ModalProps } from "@utils/modal";
-import { React, Button } from "@webpack/common";
-import { Margins } from "@utils/margins";
-import { Card } from "@components/Card";
 import { copyWithToast } from "@utils/discord";
+import { t } from "@utils/i18n";
+import { Margins } from "@utils/margins";
+import { ModalContent, ModalFooter, ModalHeader, ModalProps,ModalRoot } from "@utils/modal";
+import { Button,React } from "@webpack/common";
 
 interface ContributeModalProps {
     onClose: () => void;
@@ -31,7 +32,7 @@ function CryptoAddress({ label, address, symbol }: { label: string, address: str
                 transition: "all 0.2s ease",
                 backgroundColor: "rgba(0,0,0,0.1)"
             }}
-            onClick={() => copyWithToast(address, `Successfully copied ${label} address!`)}
+            onClick={() => copyWithToast(address, t("Successfully copied {label} address!", { label }))}
         >
             <Flex direction={Flex.Direction.VERTICAL}>
                 <Flex justify={Flex.Justify.BETWEEN} align={Flex.Align.CENTER} style={{ marginBottom: "8px" }}>
@@ -39,7 +40,7 @@ function CryptoAddress({ label, address, symbol }: { label: string, address: str
                         {label} ({symbol})
                     </Heading>
                     <Paragraph size="xs" color="text-brand" style={{ fontSize: "11px", textTransform: "uppercase", fontWeight: "bold" }}>
-                        click to copy
+                        {t("click to copy")}
                     </Paragraph>
                 </Flex>
                 <code style={{
@@ -67,13 +68,13 @@ export function ContributeModal(props: ModalProps) {
             <ModalHeader separator={false} style={{ paddingTop: "24px", paddingBottom: "8px" }}>
                 <Flex direction={Flex.Direction.VERTICAL} align={Flex.Align.CENTER} style={{ width: "100%" }}>
                     <Heading level={2} variant="heading-xl/bold" style={{ color: "#fff", textShadow: "0 0 10px rgba(88, 101, 242, 0.5)" }}>
-                        Support Moggcord ❤️
+                        {t("Support Moggcord ❤️")}
                     </Heading>
                 </Flex>
             </ModalHeader>
             <ModalContent style={{ padding: "0 24px" }}>
                 <Paragraph className={Margins.bottom24} style={{ textAlign: "center", fontStyle: "italic", opacity: 0.9, lineHeight: "1.4" }}>
-                    Moggcord is a solo project — built from scratch over many days. If it saves you time or brings you joy, any contribution helps me keep updating it.
+                    {t("Moggcord is a solo project — built from scratch over many days. If it saves you time or brings you joy, any contribution helps me keep updating it.")}
                 </Paragraph>
 
                 <CryptoAddress
@@ -95,7 +96,7 @@ export function ContributeModal(props: ModalProps) {
                 />
 
                 <Paragraph size="xs" color="text-muted" style={{ textAlign: "center", marginTop: "20px", marginBottom: "10px" }}>
-                    Thank you for your support! Every donation helps keep the project alive.
+                    {t("Thank you for your support! Every donation helps keep the project alive.")}
                 </Paragraph>
             </ModalContent>
             <ModalFooter style={{ backgroundColor: "rgba(0,0,0,0.1)", borderTop: "1px solid rgba(255,255,255,0.05)" }}>
@@ -106,7 +107,7 @@ export function ContributeModal(props: ModalProps) {
                         look={Button.Looks.FILLED}
                         style={{ padding: "0 32px" }}
                     >
-                        Close
+                        {t("Close")}
                     </Button>
                 </Flex>
             </ModalFooter>

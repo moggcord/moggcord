@@ -22,6 +22,7 @@ import { Badge } from "@components/Badge";
 import { BaseText } from "@components/BaseText";
 import { Switch } from "@components/Switch";
 import { classNameFactory } from "@utils/css";
+import { t } from "@utils/i18n";
 import { Tooltip, useRef } from "@webpack/common";
 import type { MouseEventHandler, ReactNode } from "react";
 
@@ -72,9 +73,8 @@ export function AddonCard({ disabled, isNew, sourceBadge, tooltip, name, infoBut
                                 {name}
                             </div>
                         </div>
-                        {isNew && <Badge text="NEW" variant="danger" />}
+                        {isNew && <Badge text={t("NEW")} variant="danger" />}
                     </BaseText>
-
 
                 </div>
 

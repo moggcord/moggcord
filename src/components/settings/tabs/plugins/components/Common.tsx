@@ -5,13 +5,13 @@
  */
 
 import { BaseText } from "@components/BaseText";
+import { Link } from "@components/Link";
 import { classNameFactory } from "@utils/css";
+import { t } from "@utils/i18n";
 import { classes } from "@utils/misc";
 import { wordsFromCamel, wordsToTitle } from "@utils/text";
 import { DefinedSettings, PluginOptionBase } from "@utils/types";
-import { Link } from "@components/Link";
-import { PropsWithChildren } from "react";
-import React from "react";
+import React, { PropsWithChildren } from "react";
 
 export const cl = classNameFactory("vc-plugins-setting-");
 
@@ -47,7 +47,7 @@ export type ComponentSettingProps<T extends Omit<PluginOptionBase, "description"
 export function resolveError(isValidResult: boolean | string) {
     if (typeof isValidResult === "string") return isValidResult;
 
-    return isValidResult ? null : "Invalid input provided";
+    return isValidResult ? null : t("Invalid input provided");
 }
 
 interface SettingsSectionProps extends PropsWithChildren {

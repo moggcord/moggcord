@@ -5,6 +5,7 @@
  */
 
 import { DataStore } from "@api/index";
+import { t } from "@utils/i18n";
 import { OptionType } from "@utils/types";
 const DS_API_KEY = "groq-shared-api-key";
 
@@ -105,7 +106,7 @@ async function _groqChat(opts: GroqCallOptions, attempt = 0): Promise<string> {
     const { messages, temperature = 0.7, maxTokens = 1000, forceModel, maxRetries = 3 } = opts;
 
     const apiKey = await getGroqKey();
-    if (!apiKey) throw new Error("Groq API key missing.");
+    if (!apiKey) throw new Error(t("Groq API key missing."));
 
     const model = forceModel ?? getAvailableModel();
 
@@ -124,7 +125,7 @@ async function _groqChat(opts: GroqCallOptions, attempt = 0): Promise<string> {
     });
 
     if (res.status === 429) {
-        if (attempt >= maxRetries) throw new Error("Groq rate limit. Try again in a few moments.");
+        if (attempt >= maxRetries) throw new Error(t("Groq rate limit. Try again in a few moments."));
 
         const retryAfterSec = parseInt(res.headers.get("retry-after") ?? "60", 10);
         const retryAfterMs = (isNaN(retryAfterSec) ? 60 : retryAfterSec) * 1000;

@@ -2,6 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { t } from "@utils/i18n";
+
 import { Logger } from "./Logger";
 import { IpcRes } from "./types";
 
@@ -71,6 +73,6 @@ export async function maybePromptToUpdate(confirmMessage: string, checkForDev = 
         }
     } catch (err) {
         UpdateLogger.error(err);
-        alert("The update check failed. Check your connection or reinstall Moggcord.");
+        alert(t("The update check failed. Check your connection or reinstall Moggcord."));
     }
 }

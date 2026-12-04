@@ -1,27 +1,18 @@
 /*
- * Moggcord — MultiInstance plugin
- *
- * Clic gauche sur un account :
- *   → Si token disponible : choisit directement "New window" ou "Split" via le ctx menu
- *   → Si pas de token : switch rapide uniquement
- *
- * Clic droit sur un account : context menu (New window | Split screen | Close)
- *
- * La logique est :
- *   - Clic GAUCHE avec token → ouvre le context menu (même que clic droit)
- *     (on ne fait PLUS location.reload sur clic gauche si le account a un token)
- *   - Clic GAUCHE sans token → switch rapide classique
- *   - Clic DROIT avec token → context menu
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
+import "./styles.css";
 
 import { HeaderBarButton } from "@api/HeaderBar";
 import { DataStore } from "@api/index";
-import definePlugin, { PluginNative } from "@utils/types";
+import { t } from "@utils/i18n";
 import { ModalCloseButton, ModalContent, ModalHeader, ModalRoot, openModal } from "@utils/modal";
+import definePlugin, { PluginNative } from "@utils/types";
 import { findByProps, findStoreLazy } from "@webpack";
 import { FluxDispatcher, Forms, React, ReactDOM, Toasts, UserStore } from "@webpack/common";
-import { t } from "../autoTranslateMoggcord";
-import "./styles.css";
 
 const Native = VencordNative.pluginHelpers.MultiInstance as PluginNative<typeof import("./native")>;
 const STORE_KEY = "TokenImporter_accounts";

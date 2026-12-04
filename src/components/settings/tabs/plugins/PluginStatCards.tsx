@@ -8,6 +8,7 @@ import "./styles.css";
 
 import { BaseText } from "@components/BaseText";
 import { classNameFactory } from "@utils/css";
+import { t } from "@utils/i18n";
 import { classes } from "@utils/misc";
 import { Tooltip } from "@webpack/common";
 import type { ReactNode } from "react";
@@ -36,7 +37,7 @@ export function ManagementStatsCard({ title, totalLabel, progressLabel, total, e
                     {settingsButton}
                     {onDisableAll && (
                         <button type="button" className={cl("disable-all")} disabled={disableAllDisabled} onClick={onDisableAll}>
-                            Disable All
+                            {t("Disable All")}
                         </button>
                     )}
                 </div>
@@ -44,7 +45,7 @@ export function ManagementStatsCard({ title, totalLabel, progressLabel, total, e
             <div className="vc-plugin-stats-card-container">
                 <div className="vc-plugin-stats-card-section">
                     <BaseText size="xl" weight="bold">{enabled}</BaseText>
-                    <BaseText size="md" weight="semibold">Enabled</BaseText>
+                    <BaseText size="md" weight="semibold">{t("Enabled")}</BaseText>
                 </div>
                 <div className="vc-plugin-stats-card-divider"></div>
                 <div className="vc-plugin-stats-card-section">
@@ -75,7 +76,7 @@ export function UserPluginsCard({ totalUserPlugins, enabledUserPlugins }) {
             <div className="vc-plugin-stats vc-stockplugins-stats-card">
                 <div className="vc-plugin-stats-card-container ">
                     <div className="vc-plugin-stats-card-section">
-                        <BaseText size="md" weight="semibold">Total Userplugins</BaseText>
+                        <BaseText size="md" weight="semibold">{t("Total Userplugins")}</BaseText>
                         <Tooltip
                             text={
                                 <img
@@ -101,12 +102,12 @@ export function UserPluginsCard({ totalUserPlugins, enabledUserPlugins }) {
             <div className="vc-plugin-stats vc-stockplugins-stats-card">
                 <div className="vc-plugin-stats-card-container">
                     <div className="vc-plugin-stats-card-section">
-                        <BaseText size="md" weight="semibold">Enabled Userplugins</BaseText>
+                        <BaseText size="md" weight="semibold">{t("Enabled Userplugins")}</BaseText>
                         <BaseText size="xl" weight="bold">{enabledUserPlugins}</BaseText>
                     </div>
                     <div className="vc-plugin-stats-card-divider"></div>
                     <div className="vc-plugin-stats-card-section">
-                        <BaseText size="md" weight="semibold">Total Userplugins</BaseText>
+                        <BaseText size="md" weight="semibold">{t("Total Userplugins")}</BaseText>
                         <BaseText size="xl" weight="bold">{totalUserPlugins}</BaseText>
                     </div>
                 </div>

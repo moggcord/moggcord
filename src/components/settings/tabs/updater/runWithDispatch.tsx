@@ -5,21 +5,22 @@
  */
 
 import { ErrorCard } from "@components/ErrorCard";
+import { t } from "@utils/i18n";
 import { UpdateLogger } from "@utils/updater";
 import { Alerts, Parser } from "@webpack/common";
 
 function getErrorMessage(e: any) {
     if (!e?.code || !e.cmd)
-        return "An unknown error occurred.\nPlease try again or see the console for more info.";
+        return t("An unknown error occurred.\nPlease try again or see the console for more info.");
 
     const { code, path, cmd, stderr } = e;
 
     if (code === "ENOENT")
-        return `Command \`${path}\` not found.\nPlease install it and try again.`;
+        return t("Command `{path}` not found.\nPlease install it and try again.", { path });
 
-    const extra = stderr || `Code \`${code}\`. See the console for more info.`;
+    const extra = stderr || t("Code `{code}`. See the console for more info.", { code });
 
-    return `An error occurred while running \`${cmd}\`:\n${extra}`;
+    return t("An error occurred while running `{cmd}`:\n{extra}", { cmd, extra });
 }
 
 export function runWithDispatch(dispatch: React.Dispatch<React.SetStateAction<boolean>>, action: () => any) {
@@ -34,7 +35,7 @@ export function runWithDispatch(dispatch: React.Dispatch<React.SetStateAction<bo
             const err = getErrorMessage(e);
 
             Alerts.show({
-                title: "Oops!",
+                title: t("Oops!"),
                 body: (
                     <ErrorCard>
                         {err.split("\n").map((line, idx) =>

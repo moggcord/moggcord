@@ -23,6 +23,7 @@ function loadSidebar({ stealth = false } = {}) {
         "@utils/constants": { Devs: { Ven: {}, Megu: {} } },
         "@utils/css": { classNameFactory: prefix => name => prefix + name },
         "@utils/guards": { isTruthy: Boolean },
+        "@utils/i18n": { t: (text, vars) => Object.entries(vars ?? {}).reduce((out, [name, value]) => out.replaceAll("{" + name + "}", String(value)), text) },
         "@utils/types": { __esModule: true, default: plugin => plugin, OptionType: { SELECT: 0 } },
         "~plugins": { default: {} },
         "@webpack": { findByPropsLazy: () => ({}), waitFor() {} },

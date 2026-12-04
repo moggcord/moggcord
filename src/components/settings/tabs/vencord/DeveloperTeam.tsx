@@ -13,6 +13,7 @@ import { OwnerCrownIcon } from "@components/Icons";
 import { Paragraph } from "@components/Paragraph";
 import { classNameFactory } from "@utils/css";
 import { fetchUserProfile } from "@utils/discord";
+import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
 import { Avatar, React, UserStore, useStateFromStores } from "@webpack/common";
 
@@ -57,15 +58,15 @@ export default ErrorBoundary.wrap(function DeveloperTeam() {
         <div className={cl("grid")}>
             {OWNER_IDS.map((id, index) => {
                 const user = users[index];
-                const name = user?.globalName ?? user?.username ?? (loaded ? "Discord profile unavailable" : "Loading profile…");
+                const name = user?.globalName ?? user?.username ?? (loaded ? t("Discord profile unavailable") : t("Loading profile…"));
                 return (
-                    <Card key={id} className={cl("member")} variant="primary" outline title={`Discord ID: ${id}`}>
+                    <Card key={id} className={cl("member")} variant="primary" outline title={t("Discord ID: {id}", { id })}>
                         <Avatar src={user?.getAvatarURL(undefined, 128, true)} size="SIZE_48" aria-label={name} />
                         <div className={cl("details")}>
                             <Heading tag="h3" className={cl("name")}>{name}</Heading>
-                            <Heading tag="h4" className={cl("role")}><OwnerCrownIcon />Owner</Heading>
+                            <Heading tag="h4" className={cl("role")}><OwnerCrownIcon />{t("Owner")}</Heading>
                             <Paragraph size="xs" className={cl("username")}>{user ? `@${user.username}` : id}</Paragraph>
-                            {user && failed.includes(id) && <Paragraph size="xs">Couldn’t refresh profile.</Paragraph>}
+                            {user && failed.includes(id) && <Paragraph size="xs">{t("Couldn’t refresh profile.")}</Paragraph>}
                         </div>
                     </Card>
                 );

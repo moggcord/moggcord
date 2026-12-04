@@ -12,6 +12,7 @@ import { Theme, ThemeInfoModalProps } from "@moggcordplugins/themeLibrary/types"
 import { ClockIcon, DownloadIcon, WarningIcon } from "@moggcordplugins/themeLibrary/utils/Icons";
 import { copyToClipboard } from "@utils/clipboard";
 import { openInviteModal } from "@utils/discord";
+import { t } from "@utils/i18n";
 import { Margins } from "@utils/margins";
 import { classes } from "@utils/misc";
 import { ModalContent, ModalFooter, ModalHeader, ModalRoot, ModalSize, openModal } from "@utils/modal";
@@ -27,10 +28,10 @@ const UserSummaryItem = findComponentByCodeLazy("defaultRenderUser", "showDefaul
 async function downloadTheme(themesDir: string, theme: Theme) {
     try {
         await Native.downloadTheme(themesDir, theme);
-        showToast(`Downloaded ${theme.name}!`, Toasts.Type.SUCCESS);
+        showToast(t("Downloaded {name}!", { name: theme.name }), Toasts.Type.SUCCESS);
     } catch (err: unknown) {
         logger.error(err);
-        showToast(`Failed to download ${theme.name}! (check console)`, Toasts.Type.FAILURE);
+        showToast(t("Failed to download {name}! (check console)", { name: theme.name }), Toasts.Type.FAILURE);
     }
 }
 
@@ -50,10 +51,10 @@ export const ThemeInfoModal: React.FC<ThemeInfoModalProps> = ({ author, theme, .
     return (
         <ModalRoot {...props}>
             <ModalHeader>
-                <HeadingTertiary>{type} Details</HeadingTertiary>
+                <HeadingTertiary>{t("{type} Details", { type })}</HeadingTertiary>
             </ModalHeader>
             <ModalContent>
-                <Heading style={{ marginTop: "10px" }}>{authors.length > 1 ? "Authors" : "Author"}</Heading>
+                <Heading style={{ marginTop: "10px" }}>{authors.length > 1 ? t("Authors") : t("Author")}</Heading>
                 <div style={{ display: "flex", alignItems: "center", marginBottom: "10px" }}>
                     <div>
                         <div style={{ display: "flex", alignItems: "center" }}>
@@ -74,33 +75,33 @@ export const ThemeInfoModal: React.FC<ThemeInfoModalProps> = ({ author, theme, .
                         </div>
                         {version && (
                             <>
-                                <Heading style={{ marginTop: "10px" }}>Version</Heading>
+                                <Heading style={{ marginTop: "10px" }}>{t("Version")}</Heading>
                                 <Paragraph>
                                     {version}
                                 </Paragraph>
                             </>
                         )}
-                        <Heading style={{ marginTop: "10px" }}>Likes</Heading>
+                        <Heading style={{ marginTop: "10px" }}>{t("Likes")}</Heading>
                         <Paragraph>
-                            {likes === 0 ? `Nobody liked this ${type} yet.` : `${likes} users liked this ${type}!`}
+                            {likes === 0 ? t("Nobody liked this {type} yet.", { type }) : t("{likes} users liked this {type}!", { likes, type })}
                         </Paragraph>
                         {donate && (
                             <>
-                                <Heading style={{ marginTop: "10px" }}>Donate</Heading>
+                                <Heading style={{ marginTop: "10px" }}>{t("Donate")}</Heading>
                                 <Paragraph>
-                                    You can support the author by donating below!
+                                    {t("You can support the author by donating below!")}
                                 </Paragraph>
                                 <Paragraph style={{ marginTop: "10px" }}>
                                     <Button onClick={() => VencordNative.native.openExternal(donate)}>
                                         <Heart />
-                                        Donate
+                                        {t("Donate")}
                                     </Button>
                                 </Paragraph>
                             </>
                         )}
                         {(guild || invite) && (
                             <>
-                                <Heading style={{ marginTop: "10px" }}>Support Server</Heading>
+                                <Heading style={{ marginTop: "10px" }}>{t("Support Server")}</Heading>
                                 {guild && (
                                     <Paragraph>
                                         {guild.name}
@@ -114,22 +115,22 @@ export const ThemeInfoModal: React.FC<ThemeInfoModalProps> = ({ author, theme, .
                                         onClick={async e => {
                                             e.preventDefault();
                                             const useInvite = guild ? guild.invite_link?.split("discord.gg/")[1] : invite;
-                                            useInvite != null && openInviteModal(useInvite).catch(() => showToast("Invalid or expired invite!", Toasts.Type.FAILURE));
+                                            useInvite != null && openInviteModal(useInvite).catch(() => showToast(t("Invalid or expired invite!"), Toasts.Type.FAILURE));
                                         }}
                                     >
-                                        Join Discord Server
+                                        {t("Join Discord Server")}
                                     </Button>
                                 </Paragraph>
                             </>
                         )}
-                        <Heading style={{ marginTop: "10px" }}>Source</Heading>
+                        <Heading style={{ marginTop: "10px" }}>{t("Source")}</Heading>
                         <Paragraph>
                             <Button
                                 disabled={!theme.content || theme.id === "preview"}
                                 onClick={() => openModal(modalProps => (
                                     <ModalRoot {...modalProps} size={ModalSize.LARGE}>
                                         <ModalHeader>
-                                            <HeadingTertiary>Theme Source</HeadingTertiary>
+                                            <HeadingTertiary>{t("Theme Source")}</HeadingTertiary>
                                         </ModalHeader>
                                         <ModalContent>
                                             <Paragraph style={{
@@ -144,23 +145,23 @@ export const ThemeInfoModal: React.FC<ThemeInfoModalProps> = ({ author, theme, .
                                                 look={Button.Looks.FILLED}
                                                 onClick={() => modalProps.onClose()}
                                             >
-                                                Close
+                                                {t("Close")}
                                             </Button>
                                             <Button className={Margins.right8}
                                                 onClick={() => {
                                                     copyToClipboard(themeContent);
-                                                    showToast("Copied to Clipboard", Toasts.Type.SUCCESS);
-                                                }}>Copy to Clipboard</Button>
+                                                    showToast(t("Copied to Clipboard"), Toasts.Type.SUCCESS);
+                                                }}>{t("Copy to Clipboard")}</Button>
                                         </ModalFooter>
                                     </ModalRoot>
                                 ))}
                             >
-                                View Theme Source
+                                {t("View Theme Source")}
                             </Button>
                         </Paragraph>
                         {tags && (
                             <>
-                                <Heading style={{ marginTop: "10px" }}>Tags</Heading>
+                                <Heading style={{ marginTop: "10px" }}>{t("Tags")}</Heading>
                                 <Paragraph>
                                     {tags.map(tag => (
                                         <span className="vce-theme-info-tag" key={"vce-theme-info-tag"}>
@@ -172,12 +173,12 @@ export const ThemeInfoModal: React.FC<ThemeInfoModalProps> = ({ author, theme, .
                         )}
                         {requiresThemeAttributes && (
                             <Paragraph style={{ marginTop: "10px" }}>
-                                <WarningIcon /> This theme requires the <b>ThemeAttributes</b> plugin!
+                                <WarningIcon /> {t("This theme requires the")} <b>ThemeAttributes</b> {t("plugin!")}
                             </Paragraph>
                         )}
                         {last_updated && (
                             <Paragraph style={{ marginTop: "10px" }}>
-                                <ClockIcon /> This theme was last updated {Parser.parse("<t:" + lastUpdated + ":F>")} ({Parser.parse("<t:" + lastUpdated + ":R>")})
+                                <ClockIcon /> {t("This theme was last updated")} {Parser.parse("<t:" + lastUpdated + ":F>")} ({Parser.parse("<t:" + lastUpdated + ":R>")})
                             </Paragraph>
                         )}
                     </div>
@@ -189,7 +190,7 @@ export const ThemeInfoModal: React.FC<ThemeInfoModalProps> = ({ author, theme, .
                     look={Button.Looks.FILLED}
                     onClick={() => props.onClose()}
                 >
-                    Close
+                    {t("Close")}
                 </Button>
                 <Button
                     color={Button.Colors.GREEN}
@@ -207,14 +208,14 @@ export const ThemeInfoModal: React.FC<ThemeInfoModalProps> = ({ author, theme, .
                             openModal(modalProps => (
                                 <ModalRoot {...modalProps} size={ModalSize.SMALL}>
                                     <ModalHeader>
-                                        <HeadingTertiary>Conflict!</HeadingTertiary>
+                                        <HeadingTertiary>{t("Conflict!")}</HeadingTertiary>
                                     </ModalHeader>
                                     <ModalContent>
                                         <Paragraph style={{
                                             padding: "8px",
                                         }}>
                                             <div style={{ display: "flex", flexDirection: "column" }}>
-                                                <p>A theme with the same name <b>already exist</b> in your themes directory! Do you want to overwrite it?</p>
+                                                <p>{t("A theme with the same name")} <b>{t("already exist")}</b> {t("in your themes directory! Do you want to overwrite it?")}</p>
                                                 <div className="vce-overwrite-modal">
                                                     <code style={{ wordWrap: "break-word" }}>
                                                         {validThemesDir}
@@ -232,14 +233,14 @@ export const ThemeInfoModal: React.FC<ThemeInfoModalProps> = ({ author, theme, .
                                                 modalProps.onClose();
                                             }}
                                         >
-                                            Overwrite
+                                            {t("Overwrite")}
                                         </Button>
                                         <Button
                                             color={Button.Colors.GREEN}
                                             look={Button.Looks.FILLED}
                                             className={Margins.right8} onClick={() => modalProps.onClose()}
                                         >
-                                            Keep my file
+                                            {t("Keep my file")}
                                         </Button>
                                     </ModalFooter>
                                 </ModalRoot>
@@ -250,7 +251,7 @@ export const ThemeInfoModal: React.FC<ThemeInfoModalProps> = ({ author, theme, .
                     }}
                 >
                     <div style={{ display: "flex", alignItems: "center" }}>
-                        Download <DownloadIcon style={{ marginLeft: "5px" }} />
+                        {t("Download")} <DownloadIcon style={{ marginLeft: "5px" }} />
                     </div>
                 </Button>
             </ModalFooter>

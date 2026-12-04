@@ -4,14 +4,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import "./styles.css";
+
 import { addHeaderBarButton, HeaderBarButton, removeHeaderBarButton } from "@api/HeaderBar";
-import { openModal, ModalRoot, ModalHeader, ModalContent, ModalCloseButton } from "@utils/modal";
+import { t, useI18n } from "@utils/i18n";
+import { ModalCloseButton,ModalContent, ModalHeader, ModalRoot, openModal } from "@utils/modal";
 import definePlugin from "@utils/types";
 import { findByPropsLazy, findStoreLazy } from "@webpack";
-import { Forms, Menu, ContextMenuApi, showToast, Toasts, Select } from "@webpack/common";
-import { React, useState, useEffect, useMemo, useCallback } from "@webpack/common";
-import { t, useTranslation } from "../autoTranslateMoggcord";
-import "./styles.css";
+import { ContextMenuApi, Forms, Menu, Select,showToast, Toasts } from "@webpack/common";
+import { React, useCallback,useEffect, useMemo, useState } from "@webpack/common";
 
 const Dispatcher = findByPropsLazy("dispatch", "subscribe", "unsubscribe");
 const UserStore = findStoreLazy("UserStore");
@@ -412,7 +413,7 @@ function applyFilter(entries: LogEntry[], f: string, q: string, guildId: string)
 }
 
 function LogsModal({ rootProps }: { rootProps: any; }) {
-    const { t } = useTranslation();
+    const { t } = useI18n();
     const [version, setVersion] = useState(globalVersion);
     const [filter, setFilter] = useState("all");
     const [selectedGuild, setSelectedGuild] = useState("all");
