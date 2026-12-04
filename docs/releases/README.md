@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.69](1.18.69.md) | Warn about plugins broken by Discord updates and keep one broken menu entry from crashing Discord | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.69) |
 | [1.18.68](1.18.68.md) | Fix the image right-click crash and make profile banners clickable again | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.68) |
 | [1.18.67](1.18.67.md) | Remove ten plugins, add ChannelStats and WSK Uploader, shared Groq key setting | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.67) |
 | [1.18.66](1.18.66.md) | Reliable Discord restart and installer redesign with installer log | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.66) |
