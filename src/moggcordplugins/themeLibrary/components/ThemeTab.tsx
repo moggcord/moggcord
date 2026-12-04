@@ -29,6 +29,7 @@ export const logger = new Logger("ThemeLibrary", "#e5c890");
 
 export async function fetchAllThemes(): Promise<Theme[]> {
     const response = await themeRequest("/themes");
+    if (!response.ok) throw new Error(`Theme server answered with ${response.status}`);
     const data = await response.json();
     const themes: Theme[] = Object.values(data);
     themes.forEach(theme => {
@@ -64,6 +65,7 @@ function ThemeTab() {
     const [searchValue, setSearchValue] = useState({ value: "", status: SearchStatus.ALL });
     const [hideWarningCard, setHideWarningCard] = useState(Settings.plugins.ThemeLibrary.hideWarningCard);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
 
     const onSearch = (query: string) => setSearchValue(prev => ({ ...prev, value: query }));
     const onStatusChange = (status: SearchStatus) => setSearchValue(prev => ({ ...prev, status }));
@@ -115,6 +117,7 @@ function ThemeTab() {
                 setFilteredThemes(themes);
             } catch (err) {
                 logger.error(err);
+                setFailed(true);
             } finally {
                 setLoading(false);
             }
@@ -248,11 +251,11 @@ function ThemeTab() {
                                 <p style={{
                                     fontSize: "1em",
                                     color: "var(--text-default)"
-                                }}> No theme found. </p>
+                                }}> {failed ? "Themes couldn't be loaded." : "No theme found."} </p>
                                 <p style={{
                                     fontSize: ".75em",
                                     color: "var(--text-muted)"
-                                }}> Try narrowing your search down. </p>
+                                }}> {failed ? "The theme server isn't responding right now. Try again later." : "Try narrowing your search down."} </p>
                             </div>
                             }
                         </div>
