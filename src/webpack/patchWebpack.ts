@@ -16,6 +16,7 @@ import { AnyModuleFactory, AnyWebpackRequire, MaybePatchedModuleFactory, Patched
 import { _blacklistBadModules, _initWebpack, factoryListeners, findModuleFactory, moduleListeners, waitForSubscriptions, wreq } from "./webpack";
 
 export const patches = [] as Patch[];
+export const brokenPatchPlugins = new Set<string>();
 
 export const SYM_ORIGINAL_MODULE_FACTORIES = Symbol("WebpackPatcher.originalModuleFactories");
 export const SYM_IS_PROXIED_FACTORY = Symbol("WebpackPatcher.isProxiedFactory");
@@ -581,6 +582,7 @@ function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory):
 
                 if (newCode === code) {
                     if (!(patch.noWarn || replacement.noWarn)) {
+                        brokenPatchPlugins.add(patch.plugin);
                         logger.warn(`Patch by ${patch.plugin} had no effect (Module id is ${String(moduleId)}): ${replacement.match}`);
                         if (IS_DEV) {
                             logger.debug("Function Source:\n", code);
@@ -619,6 +621,7 @@ function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory):
                 // FIXME: Maybe fix this properly
                 const shouldSuppressError = patch.plugin === "ContextMenuAPI" && err instanceof SyntaxError && err.message.includes("arguments");
                 if (!shouldSuppressError) {
+                    brokenPatchPlugins.add(patch.plugin);
                     logger.error(`Patch by ${patch.plugin} errored (Module id is ${String(moduleId)}): ${replacement.match}\n`, err);
 
                     if (IS_DEV) {

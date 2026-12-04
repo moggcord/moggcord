@@ -16,9 +16,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
+import ErrorBoundary from "@components/ErrorBoundary";
 import { Logger } from "@utils/Logger";
 import { Menu, React } from "@webpack/common";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 /**
  * @param children The rendered context menu elements
@@ -167,7 +168,63 @@ export function _usePatchContextMenu(props: ContextMenuProps) {
         }
     }
 
+    guardMenuChildren(props.children);
+
     return props;
+}
+
+type MenuRender = (...args: Array<any>) => ReactNode;
+
+const guardedRenders = new WeakSet<MenuRender>();
+
+function guardRender(render: MenuRender, id?: string) {
+    if (guardedRenders.has(render)) return render;
+
+    const guarded: MenuRender = (...args) => {
+        try {
+            const element = render(...args);
+            if (element != null && typeof element === "object" && "type" in element && element.type == null)
+                throw new Error("Element type is undefined");
+
+            return React.createElement(ErrorBoundary, { noop: true }, element);
+        } catch (err) {
+            ContextMenuLogger.error(`Context menu item ${id} failed to render and was hidden,`, err);
+            return null;
+        }
+    };
+
+    guardedRenders.add(guarded);
+    return guarded;
+}
+
+function guardMenuChildren(children: Array<any>) {
+    for (let i = children.length - 1; i >= 0; i--) {
+        const child = children[i];
+
+        if (Array.isArray(child)) {
+            guardMenuChildren(child);
+            continue;
+        }
+
+        if (child == null || typeof child !== "object") continue;
+
+        if (child.type == null) {
+            ContextMenuLogger.error(`Removed context menu item ${child.props?.id} because its component is missing`);
+            children.splice(i, 1);
+            continue;
+        }
+
+        const { props } = child;
+        if (!props) continue;
+
+        if (typeof props.control === "function") props.control = guardRender(props.control, props.id);
+        if (typeof props.render === "function") props.render = guardRender(props.render, props.id);
+
+        if (props.children != null && typeof props.children === "object") {
+            if (!Array.isArray(props.children)) props.children = [props.children];
+            guardMenuChildren(props.children);
+        }
+    }
 }
 
 function cloneMenuChildren(obj: ReactElement<any> | Array<ReactElement<any> | null> | null) {

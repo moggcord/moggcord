@@ -34,20 +34,21 @@ import { openSettingsTabModal, UpdaterTab } from "@components/settings";
 import { debounce } from "@shared/debounce";
 import { IS_WINDOWS } from "@utils/constants";
 import { createAndAppendStyle } from "@utils/css";
+import { humanFriendlyJoin } from "@utils/text";
 import { StartAt } from "@utils/types";
 import { SettingsRouter } from "@webpack/common";
 
-import { get as dsGet } from "./api/DataStore";
+import { get as dsGet, set as dsSet } from "./api/DataStore";
 import { popNotice, showNotice } from "./api/Notices";
 import { showNotification } from "./api/Notifications";
-import { initPluginManager, isPluginEnabled, PMLogger, startAllPlugins } from "./api/PluginManager";
+import { initPluginManager, isPluginEnabled, isPluginRequired, PMLogger, startAllPlugins } from "./api/PluginManager";
 import { PlainSettings, Settings, SettingsStore } from "./api/Settings";
 import { getCloudSettings, putCloudSettings, shouldCloudSync } from "./api/SettingsSync/cloudSync";
 import { localStorage } from "./utils/localStorage";
 import { relaunch } from "./utils/native";
 import { checkForUpdates, isOutdated as getIsOutdated, update, UpdateLogger } from "./utils/updater";
 import { onceReady } from "./webpack";
-import { patches } from "./webpack/patchWebpack";
+import { brokenPatchPlugins, patches } from "./webpack/patchWebpack";
 
 if (IS_REPORTER) {
     require("./debug/runReporter");
@@ -181,8 +182,31 @@ function initTrayIpc() {
     VencordNative.tray.setUpdateState(getIsOutdated);
 }
 
+const BROKEN_PATCH_NOTICE_DELAY = 30_000;
+const BROKEN_PATCH_NOTICE_KEY = "Moggcord_brokenPatchNotice";
+
+async function notifyBrokenPatches() {
+    const broken = [...brokenPatchPlugins].filter(name => !isPluginRequired(name)).sort();
+    if (!broken.length) return;
+
+    const key = broken.join(",");
+    if (await dsGet(BROKEN_PATCH_NOTICE_KEY) === key) return;
+    await dsSet(BROKEN_PATCH_NOTICE_KEY, key);
+
+    showNotice(
+        `${humanFriendlyJoin(broken)} ${broken.length === 1 ? "doesn't" : "don't"} fully work with this Discord version yet.`,
+        "Disable and restart",
+        () => {
+            for (const name of broken) Settings.plugins[name].enabled = false;
+            relaunch();
+        }
+    );
+}
+
 async function init() {
     await onceReady;
+
+    setTimeout(notifyBrokenPatches, BROKEN_PATCH_NOTICE_DELAY);
 
     startAllPlugins(StartAt.WebpackReady);
 
