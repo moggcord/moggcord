@@ -805,7 +805,7 @@ function subscribeToEvents() {
 
 export default definePlugin({
     name: "EventLogs",
-    enabledByDefault: true,
+    enabledByDefault: false,
     description: "Logs: deleted/edited messages, voice, friends, servers.",
     authors: [{ name: "Moggcord", id: 0n }],
     dependencies: ["HeaderBarAPI"],

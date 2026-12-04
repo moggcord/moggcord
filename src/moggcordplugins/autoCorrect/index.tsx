@@ -8,12 +8,13 @@ import { ChatBarButton, ChatBarButtonFactory } from "@api/ChatButtons";
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import { React } from "@webpack/common";
-import { groqChat, getGroqKey } from "../moggcordAI/groqManager";
+import { getGroqKey, groqApiKeySetting, groqChat } from "@utils/groqManager";
 import { showApiKeyWarning } from "@utils/apiKeyWarning";
 
 // ── Settings ───────────────────────────────────────────────────────────────────
 
 const settings = definePluginSettings({
+    groqApiKey: groqApiKeySetting,
     isActive: {
         type: OptionType.BOOLEAN,
         description: "Enable automatic correction",
@@ -160,8 +161,8 @@ const AutoCorrectChatBarButton: ChatBarButtonFactory = ({ type }) => {
 
 export default definePlugin({
     name: "AutoCorrect",
-    enabledByDefault: true,
-    description: "Automatically corrects spelling and grammar before sending. Requires a free Groq API key configured in MoggcordAI.",
+    enabledByDefault: false,
+    description: "Automatically corrects spelling and grammar before sending. Requires a Groq API key.",
     authors: [{ name: "Moggcord", id: 0n }],
     settings,
 

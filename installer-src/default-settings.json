@@ -65,12 +65,6 @@
         "ContextMenuAPI": {
             "enabled": true
         },
-        "ExportDM": {
-            "enabled": true
-        },
-        "FakeDeafen": {
-            "enabled": true
-        },
         "UserAreaAPI": {
             "enabled": true
         },

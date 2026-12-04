@@ -1,16 +1,10 @@
-/*
- * Moggcord — Utilitaire pop-up clé API manquante
- */
-
-import { openPluginModal } from "@components/settings/tabs/plugins/PluginModal";
-import { openModal, ModalRoot, ModalContent, ModalFooter } from "@utils/modal";
+import { openModal, ModalRoot, ModalContent, ModalFooter, ModalSize, type ModalProps } from "@utils/modal";
 import { React } from "@webpack/common";
 
-import Plugins from "~plugins";
 
-function ApiKeyWarningModal({ pluginName, onClose }: { pluginName: string; onClose: () => void; }) {
+function ApiKeyWarningModal({ pluginName, onClose, transitionState }: { pluginName: string; onClose: () => void; transitionState: ModalProps["transitionState"]; }) {
     return (
-        <ModalRoot transitionState={1 as any} size="small">
+        <ModalRoot transitionState={transitionState} size={ModalSize.SMALL}>
             <ModalContent style={{ padding: "24px 20px 8px" }}>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, textAlign: "center" }}>
                     <svg width={40} height={40} viewBox="0 0 24 24" fill="none">
@@ -22,12 +16,13 @@ function ApiKeyWarningModal({ pluginName, onClose }: { pluginName: string; onClo
                     <div style={{ fontSize: 14, color: "#fff", lineHeight: 1.5 }}>
                         <strong style={{ color: "#fff" }}>{pluginName}</strong> needs a Groq API key to work.
                         <br /><br />
-                        Configure it once in the <strong style={{ color: "#fff" }}>MoggcordAI</strong> settings.
+                        Add a Groq API key before using this feature.
                     </div>
                 </div>
             </ModalContent>
-            <ModalFooter style={{ display: "flex", justifyContent: "center", gap: 8, padding: "12px 20px 20px" }}>
-                <button
+            <ModalFooter>
+                <div style={{ display: "flex", justifyContent: "center", gap: 8, padding: "12px 20px 20px", width: "100%" }}>
+                    <button
                     style={{
                         background: "var(--brand-experiment)",
                         color: "#fff",
@@ -38,28 +33,11 @@ function ApiKeyWarningModal({ pluginName, onClose }: { pluginName: string; onClo
                         fontWeight: 600,
                         cursor: "pointer",
                     }}
-                    onClick={() => {
-                        onClose();
-                        const plugin = Plugins["MoggcordAI"];
-                        if (plugin) openPluginModal(plugin);
-                    }}
-                >
-                    Configure MoggcordAI
-                </button>
-                <button
-                    style={{
-                        background: "var(--background-modifier-hover)",
-                        color: "#fff",
-                        border: "none",
-                        borderRadius: 4,
-                        padding: "8px 16px",
-                        fontSize: 14,
-                        cursor: "pointer",
-                    }}
                     onClick={onClose}
-                >
-                    Cancel
-                </button>
+                    >
+                        OK
+                    </button>
+                </div>
             </ModalFooter>
         </ModalRoot>
     );
@@ -67,6 +45,6 @@ function ApiKeyWarningModal({ pluginName, onClose }: { pluginName: string; onClo
 
 export function showApiKeyWarning(pluginName: string) {
     openModal(props => (
-        <ApiKeyWarningModal pluginName={pluginName} onClose={props.onClose} />
+        <ApiKeyWarningModal pluginName={pluginName} onClose={props.onClose} transitionState={props.transitionState} />
     ));
 }

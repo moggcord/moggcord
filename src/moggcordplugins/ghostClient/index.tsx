@@ -770,7 +770,7 @@ const GhostUserAreaButton: UserAreaButtonFactory = ({ iconForeground, hideToolti
 
 export default definePlugin({
     name: "GhostClient",
-    enabledByDefault: true,
+    enabledByDefault: false,
     description: "Discord ghost accounts — left-click to enable/disable, right-click to configure.",
     authors: [{ name: "Moggcord", id: 0n }],
     userAreaButton: { icon: GhostIcon, render: GhostUserAreaButton, priority: 1 },

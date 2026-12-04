@@ -346,7 +346,7 @@ function MassDMButton() {
 /* ── Plugin definition ── */
 export default definePlugin({
     name: "MassDM",
-    enabledByDefault: true,
+    enabledByDefault: false,
     description: "Sends a message to all your friends with an anti-rate-limit delay.",
     authors: [{ name: "Moggcord", id: 0n }],
     headerBarButton: { icon: MassDMIcon, render: MassDMButton },

@@ -17,7 +17,7 @@ import { bundledPlugins, internalPlugins, pluginBundleKind } from "../lib/plugin
 import { catalogCounts, generateCatalogStats } from "../lib/plugin-catalog.mjs";
 
 const root = process.cwd();
-const wanted = ["CustomProfile", "ExportDM", "FakeDeafen", "TokenImporter"];
+const wanted = ["CustomProfile", "TokenImporter"];
 
 test("public catalog statistics follow the desktop registry without personal plugins", async () => {
     const source = await loadGenerated(globPlugins("discordDesktop", { includeUserPlugins: false }));
@@ -25,7 +25,7 @@ test("public catalog statistics follow the desktop registry without personal plu
     const counts = await generateCatalogStats();
     assert(counts.total > 350);
     assert(counts.vencord > 250);
-    assert(counts.moggcord > 100);
+    assert(counts.moggcord > 90);
     assert.equal(counts.total, counts.vencord + counts.moggcord);
     assert.deepEqual(counts, await catalogCounts(source));
 });
@@ -118,7 +118,7 @@ function nativeGenerator() {
     });
 }
 
-test("the bundle policy includes the full catalog with four default plugins and preserves community sources", () => {
+test("the bundle policy includes the full catalog with the default plugins and preserves community sources", () => {
     assert.deepEqual(Object.values(bundledPlugins).sort(), wanted);
     for (const folder of Object.keys(bundledPlugins)) assert.equal(pluginBundleKind("moggcordplugins", folder), "standard");
     for (const folder of Object.keys(internalPlugins)) assert.equal(pluginBundleKind("moggcordplugins", folder), "internal");
@@ -134,7 +134,7 @@ test("the bundle policy includes the full catalog with four default plugins and 
         assert.equal(pluginBundleKind("userplugins", name), "user");
 });
 
-test("the full renderer catalog exposes both desktop plugin collections with only four enabled defaults", async t => {
+test("the full renderer catalog exposes both desktop plugin collections with only the bundled defaults enabled", async t => {
     const result = await registry(await loadGenerated(globPlugins("discordDesktop")));
     const plugins = result.default;
     const visible = Object.values(plugins).filter(plugin => !plugin.hidden && !result.PluginMeta[plugin.name].userPlugin);
@@ -168,10 +168,10 @@ test("the full renderer catalog exposes both desktop plugin collections with onl
     for (const name of wanted) assert.equal(settings.plugins[name].enabled, true);
 });
 
-test("the full native registry includes the optional plugin helpers and all four default plugin requirements", async () => {
+test("the full native registry includes the optional plugin helpers and the default plugin requirements", async () => {
     const result = await registry(await loadGenerated(nativeGenerator()), true);
     const names = Object.keys(result.default).filter(name => Object.values(bundledPlugins).includes(name));
-    assert.deepEqual(names.sort(), ["ExportDM", "TokenImporter"]);
+    assert.deepEqual(names.sort(), ["TokenImporter"]);
     for (const name of ["ConsoleShortcuts", "OpenInApp", "ZipPreview", "GhostClient", "VoiceMessages", "ThemeLibrary"])
         assert(result.default[name], name + " native helpers must be included");
 });

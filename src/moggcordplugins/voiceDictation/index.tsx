@@ -8,12 +8,13 @@ import { ChatBarButton, ChatBarButtonFactory } from "@api/ChatButtons";
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import { ComponentDispatch, React, useEffect, useRef, useState, MediaEngineStore, showToast, Toasts } from "@webpack/common";
-import { getGroqKey } from "../moggcordAI/groqManager";
+import { getGroqKey, groqApiKeySetting } from "@utils/groqManager";
 import { showApiKeyWarning } from "@utils/apiKeyWarning";
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 
 const settings = definePluginSettings({
+    groqApiKey: groqApiKeySetting,
     language: {
         type: OptionType.SELECT,
         description: "Transcription language. Auto-detect may occasionally hallucinate English.",
@@ -72,7 +73,7 @@ async function transcribe(blob: Blob): Promise<string> {
     const apiKey = await getGroqKey();
 
     if (!apiKey) {
-        throw new Error("API key missing — Configure your key in Settings → MoggcordAI");
+        throw new Error("API key missing. Add a Groq API key before using voice dictation.");
     }
 
     const form = new FormData();
@@ -356,8 +357,8 @@ const VoiceDictationButton: ChatBarButtonFactory = ({ isMainChat }) => {
 
 export default definePlugin({
     name: "VoiceDictation",
-    enabledByDefault: true,
-    description: "Real-time voice dictation via Groq Whisper (free). API key shared with MoggcordAI.",
+    enabledByDefault: false,
+    description: "Real-time voice dictation via Groq Whisper. Requires a Groq API key.",
     authors: [{ name: "User", id: 0n }],
     dependencies: ["ChatInputButtonAPI"],
     settings,

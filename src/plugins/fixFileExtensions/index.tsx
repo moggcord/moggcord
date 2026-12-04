@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { isPluginEnabled } from "@api/PluginManager";
-import anonymiseFileNames, { tarExtMatcher } from "@moggcordplugins/antiMoveDeco/antiGroup/anonymiseFileNames";
 import { Devs } from "@utils/constants";
 import definePlugin, { ReporterTestable } from "@utils/types";
 import { CloudUpload } from "@vencord/discord-types";
+
+const tarExtMatcher = /\.tar\.\w+$/;
 
 const extensionMap = {
     "ogg": [".ogv", ".oga", ".ogx", ".ogm", ".spx", ".aac", ".wma"],
@@ -41,7 +41,6 @@ export default definePlugin({
                     replace: "$&$1.forEach($self.fixExt);"
                 }
             ],
-            predicate: () => !isPluginEnabled(anonymiseFileNames.name),
         },
     ],
     fixExt(upload: CloudUpload) {

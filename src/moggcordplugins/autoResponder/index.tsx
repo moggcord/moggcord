@@ -2,13 +2,14 @@ import definePlugin, { OptionType } from "@utils/types";
 import { definePluginSettings } from "@api/Settings";
 import { UserStore, ChannelStore, RestAPI, FluxDispatcher, React } from "@webpack/common";
 import { DataStore } from "@api/index";
-import { groqChat, getGroqKey } from "../moggcordAI/groqManager";
+import { getGroqKey, groqApiKeySetting, groqChat } from "@utils/groqManager";
 import { ChatBarButton } from "@api/ChatButtons";
 import { findByPropsLazy } from "@webpack";
 
 const MessageStore = findByPropsLazy("getMessages");
 
 const settings = definePluginSettings({
+    groqApiKey: groqApiKeySetting,
     warning: {
         type: OptionType.COMPONENT,
         component: () => (
@@ -28,7 +29,7 @@ const settings = definePluginSettings({
                     <div style={{ fontWeight: "bold", color: "var(--status-warning)" }}>API Key Required</div>
                     <div style={{ fontSize: "13px", marginTop: "4px" }}>
                         AutoResponder requires a Groq API Key to function.
-                        Please configure it once in the <strong>MoggcordAI</strong> settings.
+                        Add a Groq API Key before using this feature.
                     </div>
                 </div>
             </div>
@@ -117,12 +118,11 @@ async function handleMessage(message: any) {
                 const { openConfirmationModal } = findByPropsLazy("openConfirmationModal");
                 openConfirmationModal({
                     header: "API Key Required",
-                    content: "AutoResponder requires a Groq API Key to function. Please configure it once in the MoggcordAI settings.",
-                    confirmText: "Configure MoggcordAI",
+                    content: "AutoResponder requires a Groq API Key to function.",
+                    confirmText: "OK",
                     cancelText: "Cancel",
                     onConfirm: () => {
                         const { openModal } = findByPropsLazy("openModal");
-                        // Logique pour ouvrir les settings MoggcordAI si possible
                     }
                 });
             } catch (e) {
@@ -256,7 +256,7 @@ const AutoResponderButton = () => {
                     const { openConfirmationModal } = findByPropsLazy("openConfirmationModal");
                     openConfirmationModal({
                         header: "API Key Required",
-                        content: "AutoResponder requires a Groq API Key to function. Please configure it once in the MoggcordAI settings.",
+                        content: "AutoResponder requires a Groq API Key to function.",
                         confirmText: "Close",
                         confirmColor: "brand"
                     });
@@ -284,7 +284,7 @@ export default definePlugin({
     description: "Automatically reply to DMs using AI to match your writing style.",
     authors: [{ name: "Moggcord", id: 0n }],
     settings,
-    enabledByDefault: true,
+    enabledByDefault: false,
     chatBarButton: {
         icon: KeyboardIcon,
         render: AutoResponderButton,
