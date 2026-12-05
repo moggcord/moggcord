@@ -23,7 +23,7 @@ import virtualMerge from "virtual-merge";
 
 import { BADGES, BOOST_ICONS, BOOST_MONTHS, boostLabels, buildBadges, GIFT_IDS, giftTierNames, NITRO_LEVEL_MONTHS, NITRO_LEVELS, nitroSinceDate, OLD_NAME_BADGE_ICON, SPECIAL_BADGES, TIERED_BADGES } from "./badgeData";
 import { profileBadgeId, reloadBadgeLayout, setManagedBadges, startBadgeManagement, stopBadgeManagement } from "./badgeManagement";
-import { AVATAR_DECORATIONS, CloseIcon, DisplayNameStylePicker, getDecorationUrl } from "./collectibles";
+import { avatarDecoration, CloseIcon, DisplayNameStylePicker } from "./collectibles";
 import { type CustomProfileData, hasAnyCustomData } from "./data";
 import { hideProfileMessage, ProfileCard, readSharedProfileMessage } from "./profileCard";
 import { getSharedProfile, PROFILES_INVITE, publishProfile, sharingRetryAt, startSharing, stopSharing } from "./sharing";
@@ -1605,19 +1605,14 @@ export default definePlugin({
                 decoMod.getAvatarDecorationURL = (opts: any) => {
                     try {
                         const shared = opts?.userId && !isMe(opts.userId) ? getOthersProfile(opts.userId) : null;
-                        if (shared?.decorationAsset) return getDecorationUrl(shared.decorationAsset);
+                        if (shared?.decorationAsset) return origDeco({ ...opts, avatarDecoration: avatarDecoration(shared.decorationAsset) });
                         if (isEnabled && storedData.decorationAsset) {
-                            const { avatarDecoration, userId, canAnimate } = opts ?? {};
+                            const { userId } = opts ?? {};
                             const myId = UserStore.getCurrentUser()?.id;
-                            const isOurs = (avatarDecoration?.skuId === "__fake__")
-                                || (avatarDecoration?.asset === storedData.decorationAsset)
+                            const isOurs = (opts?.avatarDecoration?.skuId === "__fake__")
+                                || (opts?.avatarDecoration?.asset === storedData.decorationAsset)
                                 || (userId && userId === myId);
-                            if (isOurs) {
-                                const asset = storedData.decorationAsset;
-                                const dec = AVATAR_DECORATIONS.find(d => d.id === asset);
-                                const passthrough = dec ? dec.passthrough : asset.startsWith("a_");
-                                return getDecorationUrl(asset, passthrough);
-                            }
+                            if (isOurs) return origDeco({ ...opts, avatarDecoration: avatarDecoration(storedData.decorationAsset) });
                         }
                     } catch { }
                     return origDeco(opts);

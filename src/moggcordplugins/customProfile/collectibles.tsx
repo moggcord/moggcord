@@ -18,64 +18,15 @@ import type { DisplayNameStyles } from "./data";
 const cl = classNameFactory("cp-");
 const logger = new Logger("CustomProfile");
 
-export const AVATAR_DECORATIONS = [
-    { id: "1144307957425778779", label: "Hearts" },
-    { id: "1144308196723408958", label: "Hearts Animated" },
-    { id: "1212569433839636530", label: "Lofi Cafe" },
-    { id: "1481387347642810480", label: "Winter" },
-    { id: "1343751617362661526", label: "Magic Orb" },
-    { id: "1373015260465987705", label: "Dragon" },
-    { id: "1333866045303423026", label: "Ghost" },
-    { id: "1144308439720394944", label: "Sakura Drift" },
-    { id: "1432550258126229565", label: "Neon" },
-    { id: "1462116613632426014", label: "Cyber City" },
-    { id: "1462116613682757888", label: "Retro" },
-    { id: "1144307629225672846", label: "Fire" },
-    { id: "1341506443718688768", label: "Void" },
-    { id: "1447654090640330763", label: "Celestial" },
-    { id: "1483857762890022923", label: "Snowy" },
-    { id: "1479561706672885811", label: "Ice" },
-    { id: "1212569856189407352", label: "Cozy" },
-    { id: "1485784028710830242", label: "New Year" },
-    { id: "1341506444150702080", label: "Abyss" },
-    { id: "1232071712695386162", label: "Spring" },
-    { id: "1220514048068812901", label: "Summer" },
-    { id: "1427463138634109026", label: "Autumn" },
-    { id: "1341506443865489408", label: "Darkness" },
-    { id: "1144003752978829455", label: "Flaming Sword" },
-    { id: "1144006094134456352", label: "Magical Potion" },
-    { id: "1144046002110738634", label: "Fairy Sprites" },
-    { id: "1144048390594908212", label: "Wizard's Staff" },
-    { id: "1144048977138946230", label: "Glowing Runes" },
-    { id: "1144049316009353338", label: "Defensive Shield" },
-    { id: "1144049603109470370", label: "Skull Medallion" },
-    { id: "1144049924397334651", label: "Treasure and Key" },
-    { id: "1207047014769234001", label: "Fire Element" },
-    { id: "1207047597294886923", label: "Water" },
-    { id: "1207047808838799410", label: "Air" },
-    { id: "1207048049571139584", label: "Earth" },
-    { id: "1207048289610899526", label: "Lightning" },
-    { id: "1207048656289534022", label: "Balance" },
-    { id: "1232070870093008937", label: "Stardust" },
-    { id: "1232071157746765906", label: "Black Hole" },
-    { id: "1232071712695386162", label: "Constellations" },
-    { id: "1232072121950146560", label: "Solar Orbit" },
-    { id: "1232072520249643028", label: "UFO" },
-    { id: "1232072859485208687", label: "Astronaut Helmet" },
-    { id: "1197344326133502032", label: "Glitch" },
-    { id: "1197344396983664670", label: "Cybernetic" },
-    { id: "1197344575832981605", label: "Digital Sunrise" },
-    { id: "1197344636558114986", label: "Implant" },
-];
-
-export function getDecorationUrl(assetId: string, animated = false): string {
-    return `https://cdn.discordapp.com/media/v1/collectibles-shop/${assetId}/${animated ? "animated" : "static"}`;
+function getShopImageUrl(skuId: string) {
+    return `https://cdn.discordapp.com/media/v1/collectibles-shop/${skuId}/static`;
 }
 
 // Discord draws a profile effect, frame or nameplate only when its skuId is a shop product it can look up, so the
 // choices come from its own shop catalog: every one it sells, always current, in the user's language, with previews
 const CollectiblesCategoryStore = findStoreLazy("CollectiblesCategoryStore");
 const fetchCollectiblesCategories = findByCodeLazy('type:"COLLECTIBLES_CATEGORIES_FETCH"');
+const AvatarDecorationUtils = findByPropsLazy("getAvatarDecorationURL");
 
 export const enum CollectibleType {
     AVATAR_DECORATION = 0,
@@ -106,6 +57,17 @@ interface ShopProduct {
     items?: CollectibleItem[];
     bundledProducts?: ShopProduct[];
     variants?: ShopProduct[];
+}
+
+// Discord's own avatar decoration for a saved pick. Picks made in 1.18.72 saved the shop product instead of the
+// decoration, so those are looked up in the shop
+export function avatarDecoration(id: string) {
+    const product: ShopProduct | undefined = CollectiblesCategoryStore.products?.get(id);
+    return { asset: product?.items?.find(item => item.type === CollectibleType.AVATAR_DECORATION)?.asset ?? id, skuId: id };
+}
+
+export function getAvatarDecorationUrl(id: string) {
+    return AvatarDecorationUtils.getAvatarDecorationURL({ avatarDecoration: avatarDecoration(id), size: 96, canAnimate: false });
 }
 
 export interface ShopCollectible {
@@ -223,7 +185,7 @@ export function ShopImage({ skuId, name }: { skuId: string; name: string; }) {
 
     return failed
         ? <span>{name}</span>
-        : <img src={getDecorationUrl(skuId)} alt={name} loading="lazy" onError={() => setFailed(true)} />;
+        : <img src={getShopImageUrl(skuId)} alt={name} loading="lazy" onError={() => setFailed(true)} />;
 }
 
 // A profile frame has no single picture in the shop: Discord draws it from layers around the profile card, each its

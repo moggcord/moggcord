@@ -11,7 +11,7 @@ import type { Message } from "@vencord/discord-types";
 import { IconUtils, Tooltip } from "@webpack/common";
 
 import { buildBadges } from "./badgeData";
-import { getDecorationUrl, StyledName } from "./collectibles";
+import { getAvatarDecorationUrl, StyledName } from "./collectibles";
 import type { CustomProfileData } from "./data";
 import { isSharingConfigured, PROFILES_CHANNEL_ID, readProfileMessage } from "./sharing";
 
@@ -62,7 +62,7 @@ export const ProfileCard = ErrorBoundary.wrap(function ProfileCard({ message }: 
             </div>
             <div className={cl("avatar")}>
                 <img className={cl("avatar-image")} src={data.avatar || IconUtils.getUserAvatarURL(author, true, AVATAR_SIZE)} alt="" />
-                {data.decorationAsset && <img className={cl("decoration")} src={getDecorationUrl(data.decorationAsset)} alt="" />}
+                {data.decorationAsset && <img className={cl("decoration")} src={getAvatarDecorationUrl(data.decorationAsset)} alt="" />}
             </div>
             <div className={cl("body")}>
                 <div className={cl("name")}>

@@ -11,7 +11,7 @@ import { classes } from "@utils/misc";
 import { useMemo, useState } from "@webpack/common";
 import type { ReactNode } from "react";
 
-import { AVATAR_DECORATIONS, CollectibleType, FramePreview, getDecorationUrl, ShopImage, useShopCollectibles } from "./collectibles";
+import { CollectibleType, FramePreview, getAvatarDecorationUrl, ShopImage, useShopCollectibles } from "./collectibles";
 import type { CustomProfileData } from "./data";
 
 const cl = classNameFactory("cp-");
@@ -51,15 +51,12 @@ export const ShopShelves = ErrorBoundary.wrap(function ShopShelves({ picks, onPi
     const search = query.trim().toLowerCase();
 
     const shelves = useMemo(() => {
-        const seen = new Set<string>();
-        const decorations = [...shop.byType[CollectibleType.AVATAR_DECORATION].map(dec => ({ id: dec.skuId, label: dec.name })), ...AVATAR_DECORATIONS]
-            .filter(dec => !seen.has(dec.id) && !!seen.add(dec.id));
         return {
-            decorations: decorations.map(dec => ({
-                id: dec.id,
-                label: dec.label,
-                art: <img src={getDecorationUrl(dec.id)} alt={dec.label} loading="lazy" decoding="async" draggable={false} />
-            })),
+            decorations: shop.byType[CollectibleType.AVATAR_DECORATION].flatMap(({ name, item: { asset } }) => asset ? [{
+                id: asset,
+                label: name,
+                art: <img src={getAvatarDecorationUrl(asset)} alt={name} loading="lazy" decoding="async" draggable={false} />
+            }] : []),
             effects: shop.byType[CollectibleType.PROFILE_EFFECT].map(eff => ({
                 id: eff.skuId,
                 label: eff.name,
