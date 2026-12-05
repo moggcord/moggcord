@@ -27,6 +27,7 @@ function getShopImageUrl(skuId: string) {
 const CollectiblesCategoryStore = findStoreLazy("CollectiblesCategoryStore");
 const fetchCollectiblesCategories = findByCodeLazy('type:"COLLECTIBLES_CATEGORIES_FETCH"');
 const AvatarDecorationUtils = findByPropsLazy("getAvatarDecorationURL");
+const fetchCollectiblesProduct = findByCodeLazy("isProductFetchBackedOff(");
 
 export const enum CollectibleType {
     AVATAR_DECORATION = 0,
@@ -47,6 +48,8 @@ interface CollectibleItem {
     label?: string;
     palette?: unknown;
     thumbnailPreviewSrc?: string;
+    staticFrameSrc?: string;
+    reducedMotionSrc?: string;
     layers?: FrameLayer[];
 }
 
@@ -68,6 +71,15 @@ export function avatarDecoration(id: string) {
 
 export function getAvatarDecorationUrl(id: string) {
     return AvatarDecorationUtils.getAvatarDecorationURL({ avatarDecoration: avatarDecoration(id), size: 96, canAnimate: false });
+}
+
+// The shop item behind a skuId, as Discord has it. Discord looks up a single product the same way when a profile shows it
+export function useShopItem(skuId: string | undefined): CollectibleItem | undefined {
+    const item = useStateFromStores([CollectiblesCategoryStore], () => skuId ? CollectiblesCategoryStore.getProduct(skuId)?.items?.[0] : undefined);
+    useEffect(() => {
+        if (skuId && !item) Promise.resolve().then(() => fetchCollectiblesProduct(skuId)).catch(err => logger.error("Couldn't load a shop product", err));
+    }, [skuId]);
+    return item;
 }
 
 export interface ShopCollectible {
