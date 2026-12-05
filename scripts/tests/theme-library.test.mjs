@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 
 import { transformSync } from "esbuild";
 
@@ -17,7 +18,7 @@ const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const source = join(repository, "src/moggcordplugins/themeLibrary");
 const compiled = mkdtempSync(join(tmpdir(), "moggcord-theme-library-"));
 mkdirSync(join(compiled, "utils"));
-for (const name of ["utils/catalog.ts", "native.ts"]) {
+for (const name of ["utils/catalog.ts", "native.ts", "types.ts"]) {
     const code = transformSync(readFileSync(join(source, name), "utf8"), { loader: "ts", format: "cjs", target: "node24" }).code;
     writeFileSync(join(compiled, name.replace(/\.ts$/, ".js")), code);
 }
@@ -27,7 +28,8 @@ after(() => {
     rmSync(compiled, { recursive: true, force: true });
 });
 const require = createRequire(import.meta.url);
-const { fetchThemeCatalog, getThemeUrl, matchesThemeUrl, validThemeContent, apiUrl, snapshotUrl } = require(join(compiled, "utils/catalog.js"));
+const catalog = require(join(compiled, "utils/catalog.js"));
+const { fetchThemeCatalog, getThemeUrl, matchesThemeUrl, validThemeContent, apiUrl, snapshotUrl } = catalog;
 const Native = require(join(compiled, "native.js"));
 const fixture = (id = 91) => ({
     id, name: "Example", description: "A theme fixture.",
@@ -96,6 +98,64 @@ test("saved API links and older snapshot contents retain the same theme identity
     assert(!matchesThemeUrl(theme, apiUrl + "/191"));
     assert(!matchesThemeUrl(theme, "https://other.example/91"));
     assert(!matchesThemeUrl(theme, getThemeUrl({ ...theme, id: 191 })));
+});
+
+test("loading a fallback catalog preserves enabled selections, pins and custom names", async () => {
+    const theme = { ...fixture(), snapshot: true };
+    const legacy = apiUrl + "/91";
+    const olderSnapshot = getThemeUrl({ ...theme, content: Buffer.from("old css").toString("base64") });
+    const replacement = getThemeUrl(theme);
+    const external = "https://example.com/personal.css";
+    const settings = {
+        enabledThemeLinks: [legacy, external],
+        themeLinks: [legacy, external],
+        pinnedThemes: [olderSnapshot, external, "local.theme.css"],
+        themeNames: { [legacy]: "My library theme", [external]: "My personal theme", "local.theme.css": "My local theme" },
+        plugins: { ThemeLibrary: { hideWarningCard: true } }
+    };
+    const effects = [];
+    let stateIndex = 0;
+    let loaded;
+    const loadedPromise = new Promise(resolve => { loaded = resolve; });
+    const common = {
+        React: { createElement: component => component?.name === "ThemeTab" ? component() : null },
+        useState: initial => {
+            const index = stateIndex++;
+            return [initial, () => { if (index === 0) loaded(); }];
+        },
+        useEffect: effect => effects.push(effect)
+    };
+    const fetcher = async url => url === snapshotUrl ? response([fixture()]) : response({}, false);
+    const module = { exports: {} };
+    const code = transformSync(readFileSync(join(source, "components/ThemeTab.tsx"), "utf8"), {
+        loader: "tsx", format: "cjs", target: "node24"
+    }).code;
+    runInNewContext(code, {
+        module, exports: module.exports, AbortSignal, fetch: fetcher,
+        require: name => {
+            if (name === "@api/Settings") return { Settings: settings };
+            if (name === "@api/DataStore") return { get: async () => undefined };
+            if (name === "@webpack/common") return common;
+            if (name === "@moggcordplugins/themeLibrary/types") return require(join(compiled, "types.js"));
+            if (name === "@components/settings") return { wrapTab: component => component };
+            if (name === "@utils/Logger") return { Logger: class { error(error) { throw error; } } };
+            if (name === "@utils/i18n") return { t: value => value };
+            if (name === "@webpack") return { findCssClassesLazy: () => ({}) };
+            if (name === "../utils/catalog") return { ...catalog, fetchThemeCatalog: () => fetchThemeCatalog(fetcher) };
+            return {};
+        }
+    });
+    module.exports.default();
+    const cleanup = effects[0]();
+    await loadedPromise;
+    cleanup();
+    assert.deepEqual(settings.enabledThemeLinks, [replacement, external]);
+    assert.deepEqual(settings.themeLinks, [replacement, external]);
+    assert.deepEqual(settings.pinnedThemes, [replacement, external, "local.theme.css"]);
+    assert.equal(settings.themeNames[replacement], "My library theme");
+    assert.equal(settings.themeNames[external], "My personal theme");
+    assert.equal(settings.themeNames["local.theme.css"], "My local theme");
+    assert(!Object.hasOwn(settings.themeNames, legacy));
 });
 
 test("invalid documents, malformed base64 and oversized CSS cannot become themes", async () => {
