@@ -14,15 +14,15 @@ import { useEffect, useRef, useState } from "@webpack/common";
 
 import { logger, themeRequest } from "./ThemeTab";
 
-export const LikesComponent = ({ themeId, likedThemes: initialLikedThemes }: { themeId: Theme["id"], likedThemes: ThemeLikeProps | undefined; }) => {
+export const LikesComponent = ({ themeId, likedThemes: initialLikedThemes, disabled = false, fallbackLikes = 0 }: { themeId: Theme["id"], likedThemes: ThemeLikeProps | undefined; disabled?: boolean; fallbackLikes?: number; }) => {
     const [likesCount, setLikesCount] = useState(0);
     const [likedThemes, setLikedThemes] = useState(initialLikedThemes);
     const debounce = useRef(false);
 
     useEffect(() => {
-        const likes = getThemeLikes(themeId);
+        const likes = disabled ? fallbackLikes : getThemeLikes(themeId);
         setLikesCount(likes);
-    }, [likedThemes, themeId]);
+    }, [likedThemes, themeId, disabled, fallbackLikes]);
 
     function getThemeLikes(themeId: Theme["id"]): number {
         const themeLike = likedThemes?.likes.find(like => like.themeId === themeId as unknown as Number);
@@ -83,7 +83,7 @@ export const LikesComponent = ({ themeId, likedThemes: initialLikedThemes }: { t
         <Button onClick={() => handleLikeClick(themeId)}
             variant="secondary"
             size="medium"
-            disabled={themeId === "preview"}
+            disabled={disabled || themeId === "preview"}
             className={Margins.right8}
         >
             {LikeIcon(hasLiked || themeId === "preview")} {themeId === "preview" ? 143 : likesCount}

@@ -33,6 +33,7 @@ export interface Theme {
     };
     source?: string;
     requiresThemeAttributes?: boolean;
+    snapshot?: boolean;
 }
 
 export interface ThemeInfoModalProps extends ModalProps {

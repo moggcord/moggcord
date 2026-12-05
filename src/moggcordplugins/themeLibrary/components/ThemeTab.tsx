@@ -22,27 +22,18 @@ import { findCssClassesLazy } from "@webpack";
 import { Button, React, SearchableSelect, TextInput, useEffect, useState } from "@webpack/common";
 
 import { ThemeCard } from "./ThemeCard";
+import { apiUrl, fetchThemeCatalog, getThemeUrl, matchesThemeUrl } from "../utils/catalog";
 
 const InputStyles = findCssClassesLazy("inputWrapper", "inputError", "error");
 
-export const apiUrl = "https://themes.equicord.org/api";
+export { apiUrl } from "../utils/catalog";
 export const logger = new Logger("ThemeLibrary", "#e5c890");
 
-export async function fetchAllThemes(): Promise<Theme[]> {
-    const response = await themeRequest("/themes");
-    if (!response.ok) throw new Error(`Theme server answered with ${response.status}`);
-    const data = await response.json();
-    const themes: Theme[] = Object.values(data);
-    themes.forEach(theme => {
-        if (!theme.source) {
-            theme.source = `${apiUrl}/${theme.id}`;
-        }
-    });
-    return themes.sort((a, b) => new Date(b.release_date).getTime() - new Date(a.release_date).getTime());
-}
+export const fetchAllThemes = fetchThemeCatalog;
 
 export async function themeRequest(path: string, options: RequestInit = {}) {
     return fetch(apiUrl + path, {
+        signal: AbortSignal.timeout(15000),
         ...options,
         headers: {
             ...options.headers,
@@ -67,12 +58,13 @@ function ThemeTab() {
     const [hideWarningCard, setHideWarningCard] = useState(Settings.plugins.ThemeLibrary.hideWarningCard);
     const [loading, setLoading] = useState(true);
     const [failed, setFailed] = useState(false);
+    const [reload, setReload] = useState(0);
 
     const onSearch = (query: string) => setSearchValue(prev => ({ ...prev, value: query }));
     const onStatusChange = (status: SearchStatus) => setSearchValue(prev => ({ ...prev, status }));
 
     const themeFilter = (theme: Theme) => {
-        const enabled = enabledThemeLinks.includes(`${apiUrl}/${theme.id}`);
+        const enabled = enabledThemeLinks.some(link => matchesThemeUrl(theme, link));
 
         const tags = new Set(theme.tags.map(tag => tag?.toLowerCase()));
 
@@ -102,29 +94,45 @@ function ThemeTab() {
                     "Authorization": `Bearer ${token}`,
                 },
             });
+            if (!response.ok) return;
             const data = await response.json();
-            return data;
+            return Array.isArray(data?.likes) ? data : undefined;
         } catch (err) {
             logger.error(err);
         }
     };
 
     useEffect(() => {
+        let active = true;
         const fetchData = async () => {
             try {
                 const [themes, likes] = await Promise.all([fetchAllThemes(), fetchLikes()]);
+                if (!active) return;
+                if (themes.some(theme => theme.snapshot)) {
+                    const replace = (link: string) => {
+                        const theme = themes.find(theme => matchesThemeUrl(theme, link));
+                        return theme?.snapshot ? getThemeUrl(theme) : link;
+                    };
+                    Settings.enabledThemeLinks = Settings.enabledThemeLinks.map(replace);
+                    Settings.themeLinks = Settings.themeLinks.map(replace);
+                    Settings.pinnedThemes = Settings.pinnedThemes.map(replace);
+                    Settings.themeNames = Object.fromEntries(Object.entries(Settings.themeNames).map(([link, name]) => [replace(link), name]));
+                    setEnabledThemeLinks(Settings.enabledThemeLinks);
+                }
                 setThemes(themes);
                 setLikedThemes(likes);
                 setFilteredThemes(themes);
             } catch (err) {
+                if (!active) return;
                 logger.error(err);
                 setFailed(true);
             } finally {
-                setLoading(false);
+                if (active) setLoading(false);
             }
         };
         fetchData();
-    }, []);
+        return () => { active = false; };
+    }, [reload]);
 
     useEffect(() => {
         setEnabledThemeLinks(Settings.enabledThemeLinks);
@@ -167,6 +175,7 @@ function ThemeTab() {
                     </div>
                 ) : (
                     <>
+                        {themes.some(theme => theme.snapshot) && <Paragraph>{t("The theme service is unavailable. Showing its last published catalogue. Likes are temporarily unavailable.")}</Paragraph>}
                         {hideWarningCard ? null : (
                             <ErrorCard>
                                 <HeadingTertiary>{t("Want your theme removed?")}</HeadingTertiary>
@@ -257,6 +266,7 @@ function ThemeTab() {
                                     fontSize: ".75em",
                                     color: "var(--text-muted)"
                                 }}> {failed ? t("The theme server isn't responding right now. Try again later.") : t("Try narrowing your search down.")} </p>
+                                {failed && <Button onClick={() => { setFailed(false); setLoading(true); setReload(value => value + 1); }}>{t("Try Again")}</Button>}
                             </div>
                             }
                         </div>
