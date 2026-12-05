@@ -109,12 +109,14 @@ function ThemeTab() {
                 const [themes, likes] = await Promise.all([fetchAllThemes(), fetchLikes()]);
                 if (!active) return;
                 if (themes.some(theme => theme.snapshot)) {
-                    const replace = (links: string[]) => links.map(link => {
+                    const replace = (link: string) => {
                         const theme = themes.find(theme => matchesThemeUrl(theme, link));
                         return theme?.snapshot ? getThemeUrl(theme) : link;
-                    });
-                    Settings.enabledThemeLinks = replace(Settings.enabledThemeLinks);
-                    Settings.themeLinks = replace(Settings.themeLinks);
+                    };
+                    Settings.enabledThemeLinks = Settings.enabledThemeLinks.map(replace);
+                    Settings.themeLinks = Settings.themeLinks.map(replace);
+                    Settings.pinnedThemes = Settings.pinnedThemes.map(replace);
+                    Settings.themeNames = Object.fromEntries(Object.entries(Settings.themeNames).map(([link, name]) => [replace(link), name]));
                     setEnabledThemeLinks(Settings.enabledThemeLinks);
                 }
                 setThemes(themes);
