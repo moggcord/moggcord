@@ -22,6 +22,7 @@ import { Constructor } from "type-fest";
 import { LikesComponent } from "./LikesComponent";
 import { ThemeInfoModal } from "./ThemeInfoModal";
 import { apiUrl } from "./ThemeTab";
+import { getThemeUrl, matchesThemeUrl } from "../utils/catalog";
 
 interface ThemeCardProps {
     theme: Theme;
@@ -53,14 +54,14 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({ theme, enabledThemeLinks, 
     const getUser = (id: string, username: string) => UserUtils.getUser(id) ?? makeDummyUser({ username, id });
 
     const handleAddRemoveTheme = () => {
-        const themeUrl = `${apiUrl}/${theme.id}`;
-        const isEnabled = enabledThemeLinks.includes(themeUrl);
+        const themeUrl = getThemeUrl(theme);
+        const isEnabled = enabledThemeLinks.some(link => matchesThemeUrl(theme, link));
 
         if (isEnabled) {
-            const nextEnabled = enabledThemeLinks.filter(link => link !== themeUrl);
+            const nextEnabled = enabledThemeLinks.filter(link => !matchesThemeUrl(theme, link));
             setEnabledThemeLinks(nextEnabled);
             Settings.enabledThemeLinks = nextEnabled;
-            Settings.themeLinks = Settings.themeLinks.filter(link => link !== themeUrl);
+            Settings.themeLinks = Settings.themeLinks.filter(link => !matchesThemeUrl(theme, link));
             return;
         }
 
@@ -154,11 +155,11 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({ theme, enabledThemeLinks, 
                             <Button
                                 onClick={handleThemeAttributesCheck}
                                 size="medium"
-                                variant={enabledThemeLinks.includes(`${apiUrl}/${theme.id}`) ? "dangerPrimary" : "positive"}
+                                variant={enabledThemeLinks.some(link => matchesThemeUrl(theme, link)) ? "dangerPrimary" : "positive"}
                                 className={Margins.right8}
                                 disabled={theme.id === "preview"}
                             >
-                                {enabledThemeLinks.includes(`${apiUrl}/${theme.id}`) ? t("Remove Theme") : t("Add Theme")}
+                                {enabledThemeLinks.some(link => matchesThemeUrl(theme, link)) ? t("Remove Theme") : t("Add Theme")}
                             </Button>
                             <Button
                                 onClick={async () => {
@@ -173,7 +174,7 @@ export const ThemeCard: React.FC<ThemeCardProps> = ({ theme, enabledThemeLinks, 
                             >
                                 {t("Theme Info")}
                             </Button>
-                            <LikesComponent themeId={theme.id} likedThemes={likedThemes} />
+                            <LikesComponent themeId={theme.id} likedThemes={likedThemes} disabled={theme.snapshot} fallbackLikes={theme.likes} />
                             <Button
                                 onClick={handleViewSource}
                                 size="medium"
