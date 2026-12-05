@@ -388,21 +388,32 @@ async function copyUserProfile(userId: string) {
 }
 
 function applyCopiedProfile(userId: string, newData: CustomProfileData) {
-    newData.copiedUserId = userId;
-    storedData = newData;
+    const myId = AuthenticationStore.getId();
+    if (!myId) return false;
+
+    const copiedData = { ...newData, copiedUserId: userId };
+    allAccountsData[myId] = copiedData;
+    allAccountsEnabled[myId] = true;
+    storedData = copiedData;
     isEnabled = true;
-    saveDataSync(newData, true);
+    saveDataSync(copiedData, true);
+    saveAllDataSync();
     DataStore.set(DS_ALL_DATA, allAccountsData).catch(() => { });
     DataStore.set(DS_ALL_ENABLED, allAccountsEnabled).catch(() => { });
 
+    cachedFakeUser = null;
+    cachedOriginalUser = null;
+    _trueOriginalUser = null;
+    _dataVersion++;
+    updateCachedRealData();
     forceAccountPanelRerender();
+    return true;
 }
 
 function copySharedProfile(message: Message) {
     const data = readSharedProfileMessage(message);
     if (!data) return;
-    applyCopiedProfile(message.author.id, { ...data });
-    showToast(t("Profile copied"), Toasts.Type.SUCCESS);
+    if (applyCopiedProfile(message.author.id, data)) showToast(t("Profile copied"), Toasts.Type.SUCCESS);
 }
 
 const messageContextMenuPatch: NavContextMenuPatchCallback = (children, { message }: { message?: Message; }) => {

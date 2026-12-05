@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.78](1.18.78.md) | Copy shared profiles into the active account and refresh their appearance | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.78) |
 | [1.18.77](1.18.77.md) | Compact badges beside usernames in shared profile cards | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.77) |
 | [1.18.76](1.18.76.md) | Theme Library loads from the maintained catalog when its API is unavailable | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.76) |
 | [1.18.75](1.18.75.md) | Shared profile cards animate their effect and frame, and avatar decorations show again | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.75) |
