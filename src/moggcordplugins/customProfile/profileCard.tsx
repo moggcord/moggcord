@@ -59,6 +59,7 @@ export const ProfileCard = ErrorBoundary.wrap(function ProfileCard({ message }: 
     const frameItem = useShopItem(data?.profileFrameId);
     if (!data) return null;
 
+    const badges = buildBadges(data);
     const displayName = data.globalName || author.globalName || author.username;
     const [top, bottom] = data.accentColor != null ? [data.accentColor, data.accentColor2] : profile?.themeColors ?? [profile?.accentColor];
     const background = top != null && bottom != null
@@ -86,15 +87,17 @@ export const ProfileCard = ErrorBoundary.wrap(function ProfileCard({ message }: 
                     {data.displayNameStyles ? <StyledName name={displayName} styles={data.displayNameStyles} /> : displayName}
                 </div>
                 <div className={cl("username")}>
-                    {data.username || author.username}
-                    {data.pronouns && <span className={cl("pronouns")}>{data.pronouns}</span>}
-                </div>
-                <div className={cl("badges")}>
-                    {buildBadges(data).map(badge => (
-                        <Tooltip key={badge.key} text={badge.label}>
-                            {props => <img {...props} className={cl("badge")} src={badge.icon} alt={badge.label} />}
-                        </Tooltip>
-                    ))}
+                    <span className={cl("username-text")}>
+                        {data.username || author.username}
+                        {data.pronouns && <span className={cl("pronouns")}>{data.pronouns}</span>}
+                    </span>
+                    {badges.length > 0 && <div className={cl("badges")}>
+                        {badges.map(badge => (
+                            <Tooltip key={badge.key} text={badge.label}>
+                                {props => <img {...props} className={cl("badge")} src={badge.icon} alt={badge.label} />}
+                            </Tooltip>
+                        ))}
+                    </div>}
                 </div>
                 {data.bio && <div className={cl("bio")}>{data.bio}</div>}
             </div>
