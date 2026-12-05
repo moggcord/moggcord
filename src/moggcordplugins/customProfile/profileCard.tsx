@@ -8,14 +8,16 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { classNameFactory } from "@utils/css";
 import { t } from "@utils/i18n";
 import type { Message } from "@vencord/discord-types";
+import { findComponentByCodeLazy } from "@webpack";
 import { IconUtils, Tooltip, UserProfileStore, useStateFromStores } from "@webpack/common";
 
 import { buildBadges } from "./badgeData";
-import { CollectibleType, FramePreview, getAvatarDecorationUrl, StyledName, useShopItem } from "./collectibles";
+import { type CollectibleItem, CollectibleType, getAvatarDecorationUrl, StyledName, useShopItem } from "./collectibles";
 import type { CustomProfileData } from "./data";
 import { isSharingConfigured, PROFILES_CHANNEL_ID, readProfileMessage } from "./sharing";
 
 const cl = classNameFactory("cp-card-");
+const CARD_WIDTH = 300;
 const AVATAR_SIZE = 80;
 const BANNER_SIZE = 600;
 const DEFAULT_BANNER_COLOR = 0x5865f2;
@@ -44,6 +46,9 @@ export function hideProfileMessage(message: Message) {
     return hidden;
 }
 
+const ProfileEffect = findComponentByCodeLazy<{ skuId: string; }>("ANIMATION_TYPE_INTERMITTENT", "shopPreview");
+const ProfileFrame = findComponentByCodeLazy<{ frame: CollectibleItem; }>("fadeIn", "filterLayer");
+
 const toHex = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
 
 export const ProfileCard = ErrorBoundary.wrap(function ProfileCard({ message }: { message: Message; }) {
@@ -51,8 +56,7 @@ export const ProfileCard = ErrorBoundary.wrap(function ProfileCard({ message }: 
     const { author } = hiddenOriginals.get(message) ?? message;
     // What the profile leaves unset shows as on the author's own Discord profile, like it does in their profile
     const profile = useStateFromStores([UserProfileStore], () => UserProfileStore.getUserProfile(author.id));
-    const effect = useShopItem(data?.profileEffectId);
-    const frame = useShopItem(data?.profileFrameId);
+    const frameItem = useShopItem(data?.profileFrameId);
     if (!data) return null;
 
     const displayName = data.globalName || author.globalName || author.username;
@@ -63,19 +67,19 @@ export const ProfileCard = ErrorBoundary.wrap(function ProfileCard({ message }: 
     const banner = data.banner ?? (profile?.banner?.startsWith("http")
         ? profile.banner
         : profile?.banner && IconUtils.getUserBannerURL({ id: author.id, banner: profile.banner, canAnimate: true, size: BANNER_SIZE }));
-    const effectSrc = effect?.type === CollectibleType.PROFILE_EFFECT ? effect.staticFrameSrc || effect.reducedMotionSrc || effect.thumbnailPreviewSrc : undefined;
+    const frame = frameItem?.type === CollectibleType.PROFILE_FRAME ? frameItem : undefined;
+    const scale = frame?.innerWidth ? CARD_WIDTH / frame.innerWidth : 0;
+    const reach = (overflow = 0) => overflow * scale || undefined;
+    const style = { width: CARD_WIDTH, marginTop: reach(frame?.overflowTop), marginBottom: reach(frame?.overflowBottom), marginInline: reach(frame?.overflowHorizontal) };
 
     return (
-        <div className={cl("root")} aria-label={t("Shared profile of {name}", { name: displayName })}>
+        <div className={cl("root")} style={style} aria-label={t("Shared profile of {name}", { name: displayName })}>
             <div className={cl("banner")} style={{ background }}>
                 {banner && <img className={cl("banner-image")} src={banner} alt="" />}
             </div>
-            {frame?.type === CollectibleType.PROFILE_FRAME && data.profileFrameId && <div className={cl("frame")}>
-                <FramePreview frame={{ skuId: data.profileFrameId, name: "", item: frame }} />
-            </div>}
             <div className={cl("avatar")}>
                 <img className={cl("avatar-image")} src={data.avatar || IconUtils.getUserAvatarURL(author, true, AVATAR_SIZE)} alt="" />
-                {data.decorationAsset && <img className={cl("decoration")} src={getAvatarDecorationUrl(data.decorationAsset)} alt="" />}
+                {data.decorationAsset && <img className={cl("decoration")} src={getAvatarDecorationUrl(data.decorationAsset, true)} alt="" />}
             </div>
             <div className={cl("body")}>
                 <div className={cl("name")}>
@@ -94,7 +98,8 @@ export const ProfileCard = ErrorBoundary.wrap(function ProfileCard({ message }: 
                 </div>
                 {data.bio && <div className={cl("bio")}>{data.bio}</div>}
             </div>
-            {effectSrc && <img className={cl("effect")} src={effectSrc} alt="" />}
+            {data.profileEffectId && <ErrorBoundary noop><ProfileEffect skuId={data.profileEffectId} /></ErrorBoundary>}
+            {frame && <ErrorBoundary noop><ProfileFrame frame={frame} /></ErrorBoundary>}
         </div>
     );
 }, { noop: true });

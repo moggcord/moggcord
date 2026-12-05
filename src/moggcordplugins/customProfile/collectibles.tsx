@@ -27,7 +27,7 @@ function getShopImageUrl(skuId: string) {
 const CollectiblesCategoryStore = findStoreLazy("CollectiblesCategoryStore");
 const fetchCollectiblesCategories = findByCodeLazy('type:"COLLECTIBLES_CATEGORIES_FETCH"');
 const AvatarDecorationUtils = findByPropsLazy("getAvatarDecorationURL");
-const fetchCollectiblesProduct = findByCodeLazy("isProductFetchBackedOff(");
+const fetchCollectiblesProduct = findByCodeLazy("isFetchingProduct(", "isProductFetchBackedOff(", "await");
 
 export const enum CollectibleType {
     AVATAR_DECORATION = 0,
@@ -42,15 +42,18 @@ interface FrameLayer {
     anchor?: string;
 }
 
-interface CollectibleItem {
+export interface CollectibleItem {
     type: CollectibleType;
+    skuId?: string;
     asset?: string;
     label?: string;
     palette?: unknown;
     thumbnailPreviewSrc?: string;
-    staticFrameSrc?: string;
-    reducedMotionSrc?: string;
     layers?: FrameLayer[];
+    innerWidth?: number;
+    overflowTop?: number;
+    overflowBottom?: number;
+    overflowHorizontal?: number;
 }
 
 interface ShopProduct {
@@ -62,15 +65,22 @@ interface ShopProduct {
     variants?: ShopProduct[];
 }
 
-// Discord's own avatar decoration for a saved pick. Picks made in 1.18.72 saved the shop product instead of the
-// decoration, so those are looked up in the shop
+const SKU_ID = /^\d{17,20}$/;
+const isDecoration = (item: CollectibleItem) => item.type === CollectibleType.AVATAR_DECORATION;
+
+// Discord's own avatar decoration for a saved pick. Discord draws a decoration from its shop product and uses the
+// decoration's asset only without one. Picks made in 1.18.73 and 1.18.74 saved the asset, so those are looked up in
+// the shop, and drawn from the asset where the shop doesn't have them
 export function avatarDecoration(id: string) {
-    const product: ShopProduct | undefined = CollectiblesCategoryStore.products?.get(id);
-    return { asset: product?.items?.find(item => item.type === CollectibleType.AVATAR_DECORATION)?.asset ?? id, skuId: id };
+    const catalog: Map<string, ShopProduct> | undefined = CollectiblesCategoryStore.products;
+    const item = SKU_ID.test(id)
+        ? catalog?.get(id)?.items?.find(isDecoration)
+        : [...catalog?.values() ?? []].flatMap(entry => entry.items ?? []).find(entry => isDecoration(entry) && entry.asset === id);
+    return { asset: item?.asset ?? id, skuId: item?.skuId ?? (SKU_ID.test(id) ? id : undefined) };
 }
 
-export function getAvatarDecorationUrl(id: string) {
-    return AvatarDecorationUtils.getAvatarDecorationURL({ avatarDecoration: avatarDecoration(id), size: 96, canAnimate: false });
+export function getAvatarDecorationUrl(id: string, canAnimate = false) {
+    return AvatarDecorationUtils.getAvatarDecorationURL({ avatarDecoration: avatarDecoration(id), size: 96, canAnimate });
 }
 
 // The shop item behind a skuId, as Discord has it. Discord looks up a single product the same way when a profile shows it

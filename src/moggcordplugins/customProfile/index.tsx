@@ -137,7 +137,7 @@ function fakeSharedUser(user: User, pd: CustomProfileData): User {
     const clone: User = Object.create(Object.getPrototypeOf(user), Object.getOwnPropertyDescriptors(user));
     const set = (key: string, value: unknown) => Object.defineProperty(clone, key, { value, writable: true, configurable: true, enumerable: true });
     if (pd.username) set("username", pd.username);
-    if (pd.decorationAsset) set("avatarDecorationData", { asset: pd.decorationAsset, skuId: pd.decorationAsset });
+    if (pd.decorationAsset) set("avatarDecorationData", avatarDecoration(pd.decorationAsset));
     if (pd.nameplate) set("collectibles", { ...user.collectibles, nameplate: { ...pd.nameplate, expiresAt: null } });
     if (pd.displayNameStyles) set("displayNameStyles", pd.displayNameStyles);
     if ((pd.badgeFlags ?? 0) > 0) {
@@ -377,7 +377,8 @@ async function copyUserProfile(userId: string) {
             let badgeFlags = 0;
             for (const { flag } of BADGES) { if (flags & flag) badgeFlags |= flag; }
             newData.badgeFlags = badgeFlags;
-            if (user.avatarDecorationData?.asset) newData.decorationAsset = user.avatarDecorationData.asset;
+            const decoration = user.avatarDecorationData;
+            if (decoration?.skuId || decoration?.asset) newData.decorationAsset = decoration.skuId ?? decoration.asset;
         } catch { }
 
         applyCopiedProfile(userId, newData);
@@ -1307,12 +1308,8 @@ export default definePlugin({
         }
 
         if (storedData.decorationAsset) {
-            const decoData = {
-                asset: storedData.decorationAsset,
-                skuId: storedData.decorationAsset
-            };
             clone.avatarDecoration = null;
-            clone.avatarDecorationData = decoData;
+            clone.avatarDecorationData = avatarDecoration(storedData.decorationAsset);
         }
 
         if (storedData.nameplate) clone.collectibles = { ...realUser.collectibles, nameplate: { ...storedData.nameplate, expiresAt: null } };
@@ -1365,12 +1362,8 @@ export default definePlugin({
             if (pd.banner) merged.banner = pd.banner;
 
             if (pd.decorationAsset) {
-                const decoData = {
-                    asset: pd.decorationAsset,
-                    skuId: pd.decorationAsset
-                };
                 merged.avatarDecoration = null;
-                merged.avatarDecorationData = decoData;
+                merged.avatarDecorationData = avatarDecoration(pd.decorationAsset);
             }
 
             if (pd.profileEffectId) {

@@ -11,7 +11,7 @@ import { classes } from "@utils/misc";
 import { useMemo, useState } from "@webpack/common";
 import type { ReactNode } from "react";
 
-import { CollectibleType, FramePreview, getAvatarDecorationUrl, ShopImage, useShopCollectibles } from "./collectibles";
+import { avatarDecoration, CollectibleType, FramePreview, getAvatarDecorationUrl, ShopImage, useShopCollectibles } from "./collectibles";
 import type { CustomProfileData } from "./data";
 
 const cl = classNameFactory("cp-");
@@ -52,11 +52,11 @@ export const ShopShelves = ErrorBoundary.wrap(function ShopShelves({ picks, onPi
 
     const shelves = useMemo(() => {
         return {
-            decorations: shop.byType[CollectibleType.AVATAR_DECORATION].flatMap(({ name, item: { asset } }) => asset ? [{
-                id: asset,
+            decorations: shop.byType[CollectibleType.AVATAR_DECORATION].map(({ skuId, name }) => ({
+                id: skuId,
                 label: name,
-                art: <img src={getAvatarDecorationUrl(asset)} alt={name} loading="lazy" decoding="async" draggable={false} />
-            }] : []),
+                art: <img src={getAvatarDecorationUrl(skuId)} alt={name} loading="lazy" decoding="async" draggable={false} />
+            })),
             effects: shop.byType[CollectibleType.PROFILE_EFFECT].map(eff => ({
                 id: eff.skuId,
                 label: eff.name,
@@ -80,7 +80,7 @@ export const ShopShelves = ErrorBoundary.wrap(function ShopShelves({ picks, onPi
         <>
             <input className={cl("input")} value={query} placeholder={t("Search the shop by name")} onChange={e => setQuery(e.target.value)} />
             <div className={cl("section-label")}>{t("Avatar decoration")}</div>
-            <Shelf items={shown(shelves.decorations)} picked={picks.decorationAsset} onPick={id => onPick("decorationAsset", id)} kind="decoration" />
+            <Shelf items={shown(shelves.decorations)} picked={picks.decorationAsset && avatarDecoration(picks.decorationAsset).skuId} onPick={id => onPick("decorationAsset", id)} kind="decoration" />
             <div className={cl("divider")} />
             <div className={cl("section-label")}>{t("Profile effect")}</div>
             <Shelf items={shown(shelves.effects)} picked={picks.profileEffectId} onPick={id => onPick("profileEffectId", id)} kind="effect" />
