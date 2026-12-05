@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.74](1.18.74.md) | Shared profile cards show profile effects, frames and Discord profile colors | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.74) |
 | [1.18.73](1.18.73.md) | Avatar decorations from the Discord shop and lighter profile sharing | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.73) |
 | [1.18.72](1.18.72.md) | New CustomProfile editor with shop items and name styles, profile sharing and profile cards | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.72) |
 | [1.18.71](1.18.71.md) | Moggcord settings and notices follow your Discord language, clearer Theme Library error | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.71) |
