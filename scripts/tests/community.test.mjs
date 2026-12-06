@@ -6,13 +6,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { spawn } from "node:child_process";
 import http from "node:http";
 import { createBridge } from "../community/bridge.mjs";
-import { channelNames, fetchManifest, findClient, installedEntries, installEntry, parseLink, repairClient, sourceLimit, trustedOrigin, validateManifest } from "../community/core.mjs";
+import { channelNames, fetchManifest, findClient, installedEntries, installEntry, parseLink, repairClient, sourceLimit, stopClient, trustedOrigin, validateManifest } from "../community/core.mjs";
 import { buildFiles, writeBuildInfo } from "../lib/build-info.mjs";
 import { initializeClientSettings } from "../lib/client-settings.mjs";
 import pluginPackage from "../../web/plugin-package.js";
@@ -361,6 +362,208 @@ test("managed source is prepared before duplicate names can overwrite a retained
     assert(!existsSync(join(f.config.sourceRoot, "src", "userplugins", `community-${data.id}`)));
     assert.equal(await readFile(join(f.client.installDir, "renderer.js"), "utf8"), "old renderer");
     assert.deepEqual(JSON.parse(await readFile(f.settings, "utf8")), f.original);
+});
+
+const recoveryCases = [
+    { label: "a single-file plugin", data: () => entry(), files: data => [{ path: "index.ts", content: data.source_code }] },
+    { label: "a complete plugin folder", data: () => folderEntry(), files: data => data.files },
+    { label: "a plugin folder with its generated entry wrapper", data: () => folderEntry("main.tsx"), files: data => [
+        ...data.files,
+        { path: "index.ts", content: 'export { default } from "./main.tsx";\nexport * from "./main.tsx";\n' }
+    ] }
+];
+
+async function writeFixtureFiles(directory, files) {
+    for (const file of files) {
+        const path = join(directory, file.path);
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, file.content);
+    }
+}
+
+async function treeSnapshot(directory) {
+    if (!existsSync(directory)) return null;
+    const result = {};
+    const visit = async (directory, prefix = "") => {
+        for (const item of (await readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+            const path = join(directory, item.name), key = prefix + item.name;
+            if (item.isSymbolicLink()) result[key] = { link: await readlink(path) };
+            else if (item.isDirectory()) { result[key + "/"] = null; await visit(path, key + "/"); }
+            else result[key] = (await readFile(path)).toString("hex");
+        }
+    };
+    await visit(directory);
+    return result;
+}
+
+async function retainedPluginFixture(t, scenario = recoveryCases[1]) {
+    const f = await fixture(t), data = scenario.data(), files = scenario.files(data);
+    const oldDirectory = join(f.config.sourceRoot, "src", "userplugins", `community-${randomUUID()}`);
+    const newDirectory = join(f.config.sourceRoot, "src", "userplugins", `community-${data.id}`);
+    await writeFixtureFiles(oldDirectory, files);
+    f.original.plugins.CommunityExample = { enabled: true, communityInstallHash: data.sha256, savedChoice: { filters: ["keep", "these"] }, customCount: 17 };
+    await writeFile(f.settings, JSON.stringify(f.original));
+    for (const directory of [f.client.installDir, f.config.mirrorDir]) {
+        await mkdir(directory, { recursive: true });
+        for (const file of buildFiles) await writeFile(join(directory, file), `official rebuild without user plugins: ${file}`);
+    }
+    return { ...f, data, files, oldDirectory, newDirectory };
+}
+
+async function installedSnapshot(f) {
+    return {
+        source: await treeSnapshot(join(f.config.sourceRoot, "src")),
+        settings: await readFile(f.settings, "utf8"),
+        installed: await treeSnapshot(f.client.installDir),
+        mirror: await treeSnapshot(f.config.mirrorDir)
+    };
+}
+
+for (const scenario of recoveryCases) test(`retained managed plugin recovery restores ${scenario.label} after an official rebuild and accepts the next update`, async t => {
+    const f = await retainedPluginFixture(t, scenario), oldTree = await treeSnapshot(f.oldDirectory);
+    const build = f.dependencies.build;
+    f.dependencies.build = async root => {
+        assert(!existsSync(f.oldDirectory), "the compiler must not see both plugin owners");
+        assert(existsSync(f.newDirectory));
+        await build(root);
+        await writeFile(join(root, "dist", "desktop", "renderer.js"), compiled);
+        writeBuildInfo(join(root, "dist", "desktop"), "1.18.24");
+    };
+    const request = data => [{ id: data.id, kind: data.kind, file_name: data.file_name, plugin_name: "CommunityExample", sha256: data.sha256 }];
+    assert.equal((await installedEntries(request(f.data), f.config, f.dependencies))[0].installed, false,
+        "retained source and settings must not masquerade as an installed plugin");
+    const result = await installEntry(f.data, f.config, f.dependencies);
+    assert.equal(result.sha256, f.data.sha256); assert(!result.alreadyInstalled);
+    assert(!existsSync(f.oldDirectory)); assert.deepEqual(await treeSnapshot(f.newDirectory), oldTree);
+    assert.deepEqual(JSON.parse(await readFile(f.settings, "utf8")), f.original);
+    for (const directory of [f.client.installDir, f.config.mirrorDir]) assert.equal(await readFile(join(directory, "renderer.js"), "utf8"), compiled);
+    const [status] = await installedEntries(request(f.data), f.config, f.dependencies);
+    assert.equal(status.installed, true); assert.equal(status.enabled, true); assert.equal(status.current, true);
+    assert.equal((await installEntry(f.data, f.config, f.dependencies)).alreadyInstalled, true);
+    assert.deepEqual(f.events, ["build", "stop canary", "start canary"]);
+
+    const updated = { ...f.data, source_code: f.data.source_code.replace("An example.", "The next version.") };
+    if (f.data.files) {
+        updated.files = f.data.files.map(file => file.path === f.data.file_name ? { ...file, content: updated.source_code } : file);
+        updated.sha256 = createHash("sha256").update(pluginPackage.canonical(updated.files, updated.file_name)).digest("hex");
+    } else updated.sha256 = createHash("sha256").update(updated.source_code).digest("hex");
+    await installEntry(updated, f.config, f.dependencies);
+    assert(!existsSync(f.oldDirectory));
+    assert.equal(await readFile(join(f.newDirectory, f.data.files ? f.data.file_name : "index.ts"), "utf8"), updated.source_code);
+    const expected = structuredClone(f.original); expected.plugins.CommunityExample.communityInstallHash = updated.sha256;
+    assert.deepEqual(JSON.parse(await readFile(f.settings, "utf8")), expected);
+    assert.equal((await installedEntries(request(updated), f.config, f.dependencies))[0].current, true);
+    assert.deepEqual(f.events, ["build", "stop canary", "start canary", "build", "stop canary", "start canary"]);
+});
+
+test("retained managed plugin recovery also examines source restored by compiler preparation", async t => {
+    const f = await retainedPluginFixture(t);
+    await rm(f.oldDirectory, { recursive: true });
+    f.dependencies.prepareSource = async root => {
+        assert.equal(root, f.config.sourceRoot); f.events.push("prepare");
+        await writeFixtureFiles(f.oldDirectory, f.files);
+    };
+    await installEntry(f.data, f.config, f.dependencies);
+    assert(!existsSync(f.oldDirectory));
+    for (const file of f.files) assert.equal(await readFile(join(f.newDirectory, file.path), "utf8"), file.content);
+    assert.deepEqual(JSON.parse(await readFile(f.settings, "utf8")), f.original);
+    assert.deepEqual(f.events, ["prepare", "build", "stop canary", "start canary"]);
+});
+
+const rejectedRecoveries = [
+    ["changed source bytes", async f => writeFile(join(f.oldDirectory, "components", "value.ts"), f.files.find(file => file.path === "components/value.ts").content + "\n// local changes")],
+    ["additional files", async f => writeFile(join(f.oldDirectory, "local-note.txt"), "Do not remove this file")],
+    ["missing source files", async f => rm(join(f.oldDirectory, "styles.css"))],
+    ["additional empty directories", async f => mkdir(join(f.oldDirectory, "personal"))],
+    ["a manual plugin folder", async f => { const manual = join(dirname(f.oldDirectory), "MyPlugin"); await writeFixtureFiles(manual, f.files); await rm(f.oldDirectory, { recursive: true }); }],
+    ["a built-in plugin owner", async f => { const builtin = join(f.config.sourceRoot, "src", "moggcordplugins", "BuiltIn"); await writeFixtureFiles(builtin, f.files); await rm(f.oldDirectory, { recursive: true }); }],
+    ["multiple managed plugin owners", async f => writeFixtureFiles(join(dirname(f.oldDirectory), `community-${randomUUID()}`), f.files)],
+    ["a managed owner together with a built-in owner", async f => writeFixtureFiles(join(f.config.sourceRoot, "src", "moggcordplugins", "BuiltIn"), f.files)],
+    ["missing saved installation hash", async f => { delete f.original.plugins.CommunityExample.communityInstallHash; await writeFile(f.settings, JSON.stringify(f.original)); }],
+    ["a different saved installation hash", async f => { f.original.plugins.CommunityExample.communityInstallHash = "0".repeat(64); await writeFile(f.settings, JSON.stringify(f.original)); }],
+    ["missing saved plugin settings", async f => { delete f.original.plugins.CommunityExample; await writeFile(f.settings, JSON.stringify(f.original)); }],
+    ["an existing incoming destination", async f => mkdir(f.newDirectory)]
+];
+
+for (const [reason, mutate] of rejectedRecoveries) test(`retained managed plugin recovery rejects ${reason} without altering the installation`, async t => {
+    const f = await retainedPluginFixture(t); await mutate(f);
+    const before = await installedSnapshot(f);
+    await assert.rejects(installEntry(f.data, f.config, f.dependencies), /Another installed plugin already uses this name/);
+    assert.deepEqual(await installedSnapshot(f), before);
+    assert.deepEqual(f.events, []);
+});
+
+test("retained managed plugin recovery requires the exact generated wrapper as well as downloaded files", async t => {
+    const f = await retainedPluginFixture(t, recoveryCases[2]);
+    await writeFile(join(f.oldDirectory, "index.ts"), 'export { default } from "./main.tsx";\n');
+    const before = await installedSnapshot(f);
+    await assert.rejects(installEntry(f.data, f.config, f.dependencies), /Another installed plugin already uses this name/);
+    assert.deepEqual(await installedSnapshot(f), before); assert.deepEqual(f.events, []);
+});
+
+for (const linkLocation of ["owner", "nested directory"]) test(`retained managed plugin recovery rejects a linked ${linkLocation} and leaves its target untouched`, async t => {
+    const f = await retainedPluginFixture(t);
+    const external = join(f.directory, "outside-plugin");
+    await mkdir(external);
+    if (linkLocation === "owner") {
+        await writeFixtureFiles(external, f.files); await rm(f.oldDirectory, { recursive: true });
+        await symlink(external, f.oldDirectory, process.platform === "win32" ? "junction" : "dir");
+    } else {
+        await writeFile(join(external, "private.txt"), "untouched");
+        await symlink(external, join(f.oldDirectory, "external"), process.platform === "win32" ? "junction" : "dir");
+    }
+    const before = await installedSnapshot(f), externalBefore = await treeSnapshot(external);
+    await assert.rejects(installEntry(f.data, f.config, f.dependencies), /Another installed plugin already uses this name|cannot contain links/);
+    assert.deepEqual(await installedSnapshot(f), before);
+    assert.deepEqual(await treeSnapshot(external), externalBefore); assert.deepEqual(f.events, []);
+});
+
+for (const failure of ["build", "stop", "restart"]) test(`retained managed plugin recovery rolls back the old identity, settings and bundles after a ${failure} failure`, async t => {
+    const f = await retainedPluginFixture(t, recoveryCases[2]), before = await installedSnapshot(f);
+    const build = f.dependencies.build;
+    f.dependencies.build = async root => {
+        assert(!existsSync(f.oldDirectory)); assert(existsSync(f.newDirectory));
+        await build(root);
+        if (failure === "build") throw new Error("Recovery build failed");
+    };
+    if (failure === "stop") f.dependencies.stop = async () => { f.events.push("failed stop"); throw new Error("Recovery stop failed"); };
+    let starts = 0;
+    f.dependencies.start = async () => {
+        if (failure === "restart" && !starts++) { f.events.push("failed restart"); throw new Error("Recovery restart failed"); }
+        assert.deepEqual(await installedSnapshot(f), before, "restore files and settings before reopening the previous client");
+        f.events.push("recovered");
+    };
+    await assert.rejects(installEntry(f.data, f.config, f.dependencies), new RegExp(`Recovery ${failure} failed`));
+    assert.deepEqual(await installedSnapshot(f), before); assert(!existsSync(f.newDirectory));
+    assert.deepEqual(f.events, failure === "build" ? ["build"] : failure === "stop" ? ["build", "failed stop", "recovered"] : ["build", "stop canary", "failed restart", "recovered"]);
+});
+
+test("Windows stopClient waits for owned Canary processes without stopping another channel", { skip: process.platform !== "win32", timeout: 25_000 }, async t => {
+    const f = await fixture(t), children = [];
+    const launch = async (base, filename) => {
+        assert.equal(dirname(resolve(base)), resolve(f.directory));
+        await mkdir(base, { recursive: true });
+        const executable = join(base, filename); await copyFile(process.execPath, executable);
+        const child = spawn(executable, ["-e", 'process.stdout.write("ready\\n"); setInterval(() => {}, 1000);'], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+        children.push(child);
+        child.closed = new Promise(resolvePromise => child.once("close", resolvePromise));
+        await new Promise((resolvePromise, reject) => {
+            child.once("error", reject); child.once("exit", code => reject(new Error(`Owned fixture exited before ready: ${code}`)));
+            child.stdout.once("data", bytes => bytes.toString().startsWith("ready") ? resolvePromise() : reject(new Error("Unexpected fixture output")));
+        });
+        return { child, base, executable, platform: "win32" };
+    };
+    try {
+        const canary = await launch(join(f.directory, "DiscordCanary"), "DiscordCanary.exe");
+        const stable = await launch(join(f.directory, "DiscordStable"), "Discord.exe");
+        await stopClient(canary);
+        await canary.child.closed;
+        assert(canary.child.exitCode !== null || canary.child.signalCode !== null, "selected fixture must have exited");
+        assert.equal(stable.child.exitCode, null); assert.equal(stable.child.signalCode, null);
+    } finally {
+        for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill();
+        await Promise.all(children.map(child => child.closed));
+    }
 });
 
 test("stylesheet installation, activation and repeated downloads do not prepare a code compiler", async t => {

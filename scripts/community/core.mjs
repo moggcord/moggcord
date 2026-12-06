@@ -6,7 +6,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
-import { dirname, join, posix, resolve } from "node:path";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { isBuiltin } from "node:module";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
@@ -173,29 +173,38 @@ async function pluginName(source, ownDirectory, sourceRoot, files) {
     const name = source.match(/definePlugin\(\{\s*(["'])?name\1:\s*(["'`])(.+?)\2/)?.[3];
     if (!name || !/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$/.test(name) || ["constructor", "prototype", "__proto__"].includes(name))
         throw new Error("Plugins must export definePlugin({ name: \"PluginName\", ... }) with the name first.");
-    const visit = async directory => {
+    const owners = new Set();
+    const visit = async (directory, owner) => {
         if (!existsSync(directory) || resolve(directory) === ownDirectory) return;
+        if (lstatSync(directory).isSymbolicLink()) throw new Error("Plugin folders cannot contain links to other folders.");
         for (const item of await readdir(directory, { withFileTypes: true })) {
             const file = join(directory, item.name);
-            if (item.isDirectory()) await visit(file);
+            if (item.isSymbolicLink()) throw new Error("Plugin folders cannot contain links to other folders.");
+            if (item.isDirectory()) await visit(file, owner);
             else if (/\.[jt]sx?$/.test(item.name)) {
+                if (!item.isFile()) throw new Error("Plugin source must contain regular files.");
                 if ((await readFile(file, "utf8")).match(/definePlugin\(\{\s*(["'])?name\1:\s*(["'`])(.+?)\2/)?.[3] === name)
-                    throw new Error("Another installed plugin already uses this name.");
+                    owners.add(owner);
             }
         }
     };
     for (const directory of ["plugins/_api", "plugins/_core", "plugins", "moggcordplugins/_api", "moggcordplugins", "userplugins"]) {
         const base = join(sourceRoot, "src", directory);
         if (!existsSync(base)) continue;
+        if (lstatSync(base).isSymbolicLink()) throw new Error("Plugin folders cannot contain links to other folders.");
         for (const file of await readdir(base, { withFileTypes: true })) {
             if (!pluginBundleKind(directory, file.name)) continue;
             const path = join(base, file.name);
-            if (file.isDirectory()) await visit(path);
-            else if (/\.[jt]sx?$/.test(file.name) && (await readFile(path, "utf8")).match(/definePlugin\(\{\s*(["'])?name\1:\s*(["'`])(.+?)\2/)?.[3] === name)
-                throw new Error("Another installed plugin already uses this name.");
+            if (file.isSymbolicLink()) throw new Error("Plugin folders cannot contain links to other folders.");
+            if (file.isDirectory()) await visit(path, resolve(path));
+            else if (/\.[jt]sx?$/.test(file.name)) {
+                if (!file.isFile()) throw new Error("Plugin source must contain regular files.");
+                if ((await readFile(path, "utf8")).match(/definePlugin\(\{\s*(["'])?name\1:\s*(["'`])(.+?)\2/)?.[3] === name)
+                    owners.add(resolve(path));
+            }
         }
     }
-    return name;
+    return { name, owners: [...owners] };
 }
 
 export const defaultBuild = sourceRoot => run(process.execPath, ["scripts/build/build.mjs", "--standalone"], {
@@ -204,7 +213,7 @@ export const defaultBuild = sourceRoot => run(process.execPath, ["scripts/build/
 
 export async function stopClient(client) {
     if (client.platform && client.platform !== "win32") return stopDesktop(client);
-    const command = "$base=$env:MOGGCORD_COMMUNITY_CLIENT_BASE+'\\'; $items=@(Get-CimInstance Win32_Process | Where-Object {$_.ExecutablePath -and $_.ExecutablePath.StartsWith($base,[StringComparison]::OrdinalIgnoreCase) -and $_.Name -like 'Discord*.exe'}); foreach($item in $items){ $p=Get-Process -Id $item.ProcessId -ErrorAction SilentlyContinue; if($p){[void]$p.CloseMainWindow()} }; Start-Sleep -Milliseconds 1000; foreach($item in $items){Stop-Process -Id $item.ProcessId -Force -ErrorAction SilentlyContinue}; Start-Sleep -Milliseconds 100; $remaining=@(Get-CimInstance Win32_Process | Where-Object {$_.ExecutablePath -and $_.ExecutablePath.StartsWith($base,[StringComparison]::OrdinalIgnoreCase) -and $_.Name -like 'Discord*.exe'}); if($remaining.Count){throw 'Discord could not be closed. Please close the selected channel and try again.'}; exit 0";
+    const command = "$base=$env:MOGGCORD_COMMUNITY_CLIENT_BASE+'\\'; $items=@(Get-CimInstance Win32_Process | Where-Object {$_.ExecutablePath -and $_.ExecutablePath.StartsWith($base,[StringComparison]::OrdinalIgnoreCase) -and $_.Name -like 'Discord*.exe'}); foreach($item in $items){ $p=Get-Process -Id $item.ProcessId -ErrorAction SilentlyContinue; if($p){[void]$p.CloseMainWindow()} }; Start-Sleep -Milliseconds 1000; foreach($item in $items){Stop-Process -Id $item.ProcessId -Force -ErrorAction SilentlyContinue}; $closeDeadline=[DateTime]::UtcNow.AddSeconds(10); do {Start-Sleep -Milliseconds 200; $remaining=@(Get-CimInstance Win32_Process | Where-Object {$_.ExecutablePath -and $_.ExecutablePath.StartsWith($base,[StringComparison]::OrdinalIgnoreCase) -and $_.Name -like 'Discord*.exe'}); if(-not $remaining.Count){exit 0}} while([DateTime]::UtcNow -lt $closeDeadline); throw 'Discord could not be closed. Please close the selected channel and try again.'";
     await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], {
         windowsHide: true, timeout: 20_000, env: { ...process.env, MOGGCORD_COMMUNITY_CLIENT_BASE: client.base }
     });
@@ -328,9 +337,10 @@ export async function installEntry(entry, config, dependencies = {}, progress = 
     if (unchanged && existing.enabled) return { name: entry.name, channel: client.channel ?? config.channel, sha256: entry.sha256, alreadyInstalled: true };
     const stylesheet = entry.protocol === 1 && /\.(css|style)$/i.test(entry.file_name);
     const pluginDirectory = join(sourceRoot, "src", "userplugins", `community-${entry.id}`);
+    const settingsFile = join(initializeClientSettings(config.dataDir, client), "settings.json");
     const pluginFiles = entry.files ?? [{ path: /\.[jt]sx$/i.test(entry.file_name) ? "index.tsx" : "index.ts", content: entry.source_code }];
     const createdDirectories = new Set();
-    const backups = new Map(); let stopped = false;
+    const backups = new Map(); let stopped = false, retainedDirectory = null;
     const stop = dependencies.stop ?? stopClient;
     const start = dependencies.start ?? startClient;
     try {
@@ -340,16 +350,46 @@ export async function installEntry(entry, config, dependencies = {}, progress = 
             const files = [...pluginFiles];
             if (!files.some(file => ["index.ts", "index.tsx"].includes(file.path)))
                 files.push({ path: "index.ts", content: `export { default } from ${JSON.stringify("./" + entry.file_name)};\nexport * from ${JSON.stringify("./" + entry.file_name)};\n` });
-            name = await pluginName(entry.source_code, resolve(pluginDirectory), sourceRoot, files);
-            const requested = new Set(files.map(file => resolve(pluginDirectory, file.path)));
             const checkPath = path => {
                 for (let current = path; ; current = dirname(current)) {
-                    if (existsSync(current) && lstatSync(current).isSymbolicLink()) throw new Error("Plugin folders cannot contain links to other folders.");
+                    if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error("Plugin folders cannot contain links to other folders.");
                     if (current === sourceRoot) break;
                     if (dirname(current) === current) throw new Error("Invalid plugin destination.");
                 }
             };
             checkPath(pluginDirectory);
+            const inspected = await pluginName(entry.source_code, resolve(pluginDirectory), sourceRoot, files);
+            name = inspected.name;
+            if (inspected.owners.length) {
+                const collision = () => new Error("Another installed plugin already uses this name.");
+                const [owner] = inspected.owners;
+                const settings = existsSync(settingsFile) ? JSON.parse(await readFile(settingsFile, "utf8")) : {};
+                if (inspected.owners.length !== 1 || dirname(owner) !== dirname(pluginDirectory)
+                    || !basename(owner).startsWith("community-") || !identifier.test(basename(owner).slice("community-".length))
+                    || lstatSync(pluginDirectory, { throwIfNoEntry: false }) || !lstatSync(owner).isDirectory()
+                    || settings.plugins?.[name]?.communityInstallHash !== entry.sha256) throw collision();
+                checkPath(owner);
+                const expected = new Map(files.map(file => [file.path, Buffer.from(file.content)]));
+                let count = 0;
+                const matches = async (directory, prefix = "") => {
+                    for (const item of await readdir(directory, { withFileTypes: true })) {
+                        const path = join(directory, item.name), relative = prefix + item.name;
+                        checkPath(path);
+                        if (item.isDirectory()) {
+                            if (!files.some(file => file.path.startsWith(relative + "/")) || !await matches(path, relative + "/")) return false;
+                        } else {
+                            const content = expected.get(relative);
+                            if (!item.isFile() || !content || lstatSync(path).size !== content.length || !(await readFile(path)).equals(content)) return false;
+                            count++;
+                        }
+                    }
+                    return true;
+                };
+                if (!await matches(owner) || count !== expected.size) throw collision();
+                await rename(owner, pluginDirectory);
+                retainedDirectory = owner;
+            }
+            const requested = new Set(files.map(file => resolve(pluginDirectory, file.path)));
             const oldFiles = async directory => {
                 if (!existsSync(directory)) return;
                 for (const item of await readdir(directory, { withFileTypes: true })) {
@@ -372,7 +412,6 @@ export async function installEntry(entry, config, dependencies = {}, progress = 
         progress("installing", unchanged ? "Enabling in Moggcord…" : "Installing in Moggcord…");
         stopped = true;
         await stop(client);
-        const settingsFile = join(initializeClientSettings(config.dataDir, client), "settings.json");
         await snapshot(settingsFile, backups);
         const settings = existsSync(settingsFile) ? JSON.parse(await readFile(settingsFile, "utf8")) : {};
         if (stylesheet) {
@@ -400,6 +439,10 @@ export async function installEntry(entry, config, dependencies = {}, progress = 
             if (existsSync(directory) && lstatSync(directory).isDirectory() && !(await readdir(directory)).length) await rmdir(directory);
         for (const [file, bytes] of [...backups].reverse())
             if (bytes !== null) await atomicWrite(file, bytes);
+        if (retainedDirectory) {
+            if (lstatSync(retainedDirectory, { throwIfNoEntry: false })) throw new Error("The retained plugin could not be restored because its previous location is occupied. Both copies were kept.", { cause: error });
+            await rename(pluginDirectory, retainedDirectory);
+        }
         if (stopped) await start(client).catch(() => {});
         throw error;
     } finally {
