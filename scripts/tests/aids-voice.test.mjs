@@ -120,14 +120,17 @@ async function setup(t, configure = () => {}) {
     const imports = {
         "@api/Settings": { definePluginSettings: definitions => ({ store: Object.fromEntries(Object.entries(definitions).map(([k, v]) => [k, v.default])) }) },
         "@api/UserArea": { UserAreaButton: "UserAreaButton" },
+        "@components/Button": { Button: "Button" },
+        "@components/Heading": { Heading: "Heading" },
         "@components/Paragraph": { __esModule: true, default: "Paragraph", Paragraph: "Paragraph" },
         "@components/ErrorBoundary": { __esModule: true, default: { wrap: component => component } },
         "@utils/Logger": { Logger: class { log() {} warn() {} error() {} info() {} debug() {} } },
+        "@utils/modal": { ModalCloseButton: "ModalCloseButton", ModalContent: "ModalContent", ModalFooter: "ModalFooter", ModalHeader: "ModalHeader", ModalRoot: "ModalRoot", openModal: trap("openModal") },
         "@utils/types": { __esModule: true, default: definition => definition, OptionType: { STRING: 0, NUMBER: 1 } },
         "@webpack/common": {
             React: hooks.React, useState: hooks.React.useState, useEffect: hooks.React.useEffect,
             useStateFromStores: hooks.useStateFromStores, RTCConnectionStore: rtc, UserStore: user, SelectedChannelStore: selected,
-            showToast: () => {}, Toasts: { Type: { FAILURE: 1, SUCCESS: 0 } },
+            showToast: () => {}, TextInput: "TextInput", Toasts: { Type: { FAILURE: 1, SUCCESS: 0 } },
             RestAPI: { get: trap("RestAPI.get"), post: trap("RestAPI.post"), del: trap("RestAPI.del") },
             VoiceActions: { selectVoiceChannel: trap("join"), disconnect: trap("leave") },
             AuthenticationStore: { getToken: trap("account token") }
