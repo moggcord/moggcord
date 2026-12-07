@@ -6,11 +6,14 @@
 
 import { definePluginSettings } from "@api/Settings";
 import { UserAreaButton, type UserAreaButtonFactory, UserAreaRenderProps } from "@api/UserArea";
+import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
 import { Logger } from "@utils/Logger";
+import { ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalProps, ModalRoot, openModal } from "@utils/modal";
 import definePlugin, { OptionType, type PluginNative } from "@utils/types";
-import { React, RTCConnectionStore, SelectedChannelStore, showToast, Toasts, useEffect, UserStore, useState, useStateFromStores } from "@webpack/common";
+import { React, RTCConnectionStore, SelectedChannelStore, showToast, TextInput, Toasts, useEffect, UserStore, useState, useStateFromStores } from "@webpack/common";
 
 interface Snapshot { status: string; address?: string; port?: number; }
 const refreshInterval = 1000;
@@ -137,63 +140,74 @@ function ApiIcon({ className }: { className?: string; }) {
     </svg>;
 }
 
+function Tab2EndpointModal({ modalProps, initialIp, initialPort, onSubmit }: {
+    modalProps: ModalProps;
+    initialIp: string;
+    initialPort: string;
+    onSubmit: (ip: string, port: string) => void;
+}) {
+    const [ip, setIp] = useState(initialIp);
+    const [port, setPort] = useState(initialPort);
+    const [ipError, setIpError] = useState<string | undefined>(undefined);
+    const [portError, setPortError] = useState<string | undefined>(undefined);
+
+    function handleSubmit(event?: { preventDefault(): void; }) {
+        event?.preventDefault();
+        const trimmedIp = ip.trim();
+        const trimmedPort = port.trim();
+        const validIp = isIPAddress(trimmedIp);
+        const validPort = /^[1-9]\d{0,4}$/.test(trimmedPort) && Number(trimmedPort) <= 65535;
+        setIpError(validIp ? undefined : "Enter a valid IPv4 or IPv6 address.");
+        setPortError(validPort ? undefined : "Enter a valid port from 1 to 65535.");
+        if (!validIp || !validPort) return;
+        modalProps.onClose();
+        onSubmit(trimmedIp, trimmedPort);
+    }
+
+    return <ModalRoot {...modalProps}>
+        <ModalHeader separator={false}>
+            <Heading tag="h2" style={{ flexGrow: 1 }}>Custom Voice Endpoint (tab2)</Heading>
+            <ModalCloseButton onClick={modalProps.onClose} />
+        </ModalHeader>
+        <ModalContent>
+            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px", paddingBottom: "16px" }}>
+                <div>
+                    <Heading tag="h5" style={{ marginBottom: "6px" }}>Voice IP (apfel)</Heading>
+                    <TextInput
+                        type="text"
+                        value={ip}
+                        onChange={(value: string) => { setIp(value); setIpError(undefined); }}
+                        placeholder="e.g. 192.0.2.10"
+                        error={ipError}
+                    />
+                </div>
+                <div>
+                    <Heading tag="h5" style={{ marginBottom: "6px" }}>UDP Port (birne)</Heading>
+                    <TextInput
+                        type="text"
+                        value={port}
+                        onChange={(value: string) => { setPort(value); setPortError(undefined); }}
+                        placeholder="1 - 65535"
+                        error={portError}
+                    />
+                </div>
+                <button type="submit" style={{ display: "none" }} aria-hidden="true" />
+            </form>
+        </ModalContent>
+        <ModalFooter>
+            <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", width: "100%" }}>
+                <Button variant="secondary" onClick={modalProps.onClose}>Cancel</Button>
+                <Button onClick={() => handleSubmit()}>Open API link</Button>
+            </div>
+        </ModalFooter>
+    </ModalRoot>;
+}
+
 function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderProps) {
     const [pending, setPending] = useState(false);
 
-    async function openLink() {
-        if (!active || currentRequest) return;
-        if (!Native?.openLink || !Native.cancelOpen) {
-            showToast("Native API module is missing. Restart Discord completely.", Toasts.Type.FAILURE);
-            return;
-        }
-        const apiKey = settings.store.apiKey.trim();
-        const tab = settings.store.apiTab.trim();
-        if (!apiKey || !tab) {
-            showToast("Enter an API key and tab in the AIDS settings.", Toasts.Type.FAILURE);
-            return;
-        }
-        let apiUrl: URL;
-        try {
-            const host = settings.store.apiHost.trim();
-            const port = settings.store.apiPort;
-            if (!host || /[\s\\/?#@]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535)
-                throw new Error("Invalid API host or port");
-            const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
-            apiUrl = new URL(`http://${urlHost}:${port}/v1/open`);
-        } catch {
-            showToast("Enter a host without a protocol or path and a valid port from 1 to 65535.", Toasts.Type.FAILURE);
-            return;
-        }
-        let variables: Record<string, string>;
-        try {
-            const parsed: unknown = JSON.parse(settings.store.apiVariables);
-            if (!isRecord(parsed) || Object.values(parsed).some(value => typeof value !== "string"))
-                throw new Error("Invalid variables");
-            variables = parsed as Record<string, string>;
-        } catch {
-            showToast("API variables must be a valid JSON object with string values.", Toasts.Type.FAILURE);
-            return;
-        }
-        let apfel: string;
-        let birne: string;
-        if (tab.toLowerCase() === "tab2") {
-            const customIp = settings.store.customIp.trim();
-            const customPort = settings.store.customPort.trim();
-            if (!isIPAddress(customIp) || !/^[1-9]\d{0,4}$/.test(customPort) || Number(customPort) > 65535) {
-                showToast("Enter a valid custom IP address and port (1-65535) in the AIDS settings for tab2.", Toasts.Type.FAILURE);
-                return;
-            }
-            apfel = customIp;
-            birne = customPort;
-        } else {
-            const snapshot = readSnapshot();
-            if (snapshot.address == null || snapshot.port == null) {
-                showToast(snapshot.status, Toasts.Type.FAILURE);
-                return;
-            }
-            apfel = snapshot.address;
-            birne = String(snapshot.port);
-        }
+    async function sendOpenRequest(apiUrl: URL, apiKey: string, tab: string, variables: Record<string, string>, apfel: string, birne: string) {
+        if (!active || currentRequest || !Native?.openLink) return;
         const requestId = `${Date.now()}-${++requestCounter}`;
         currentRequest = requestId;
         setPending(true);
@@ -237,6 +251,61 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
             if (currentRequest === requestId) currentRequest = undefined;
             if (currentRequest == null) setPending(false);
         }
+    }
+
+    function openLink() {
+        if (!active || currentRequest) return;
+        if (!Native?.openLink || !Native.cancelOpen) {
+            showToast("Native API module is missing. Restart Discord completely.", Toasts.Type.FAILURE);
+            return;
+        }
+        const apiKey = settings.store.apiKey.trim();
+        const tab = settings.store.apiTab.trim();
+        if (!apiKey || !tab) {
+            showToast("Enter an API key and tab in the AIDS settings.", Toasts.Type.FAILURE);
+            return;
+        }
+        let apiUrl: URL;
+        try {
+            const host = settings.store.apiHost.trim();
+            const port = settings.store.apiPort;
+            if (!host || /[\s\\/?#@]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535)
+                throw new Error("Invalid API host or port");
+            const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+            apiUrl = new URL(`http://${urlHost}:${port}/v1/open`);
+        } catch {
+            showToast("Enter a host without a protocol or path and a valid port from 1 to 65535.", Toasts.Type.FAILURE);
+            return;
+        }
+        let variables: Record<string, string>;
+        try {
+            const parsed: unknown = JSON.parse(settings.store.apiVariables);
+            if (!isRecord(parsed) || Object.values(parsed).some(value => typeof value !== "string"))
+                throw new Error("Invalid variables");
+            variables = parsed as Record<string, string>;
+        } catch {
+            showToast("API variables must be a valid JSON object with string values.", Toasts.Type.FAILURE);
+            return;
+        }
+        if (tab.toLowerCase() === "tab2") {
+            openModal(modalProps => <Tab2EndpointModal
+                modalProps={modalProps}
+                initialIp={settings.store.customIp.trim()}
+                initialPort={settings.store.customPort.trim()}
+                onSubmit={(ip, port) => {
+                    settings.store.customIp = ip;
+                    settings.store.customPort = port;
+                    void sendOpenRequest(apiUrl, apiKey, tab, variables, ip, port);
+                }}
+            />);
+            return;
+        }
+        const snapshot = readSnapshot();
+        if (snapshot.address == null || snapshot.port == null) {
+            showToast(snapshot.status, Toasts.Type.FAILURE);
+            return;
+        }
+        void sendOpenRequest(apiUrl, apiKey, tab, variables, snapshot.address, String(snapshot.port));
     }
 
     return <UserAreaButton
