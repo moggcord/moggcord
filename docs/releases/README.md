@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.81](1.18.81.md) | Add the optional AIDS voice media-server display | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.81) |
 | [1.18.80](1.18.80.md) | Restore MessageCleaner to the plugin list | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.80) |
 | [1.18.79](1.18.79.md) | Recover matching retained community plugins and wait for Discord before applying files | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.79) |
 | [1.18.78](1.18.78.md) | Copy shared profiles into the active account and refresh their appearance | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.78) |
