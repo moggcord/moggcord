@@ -1,7 +1,7 @@
 /*
  * Vencord, a Discord client mod
  * Copyright (c) 2026 Moggcord contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later NIGGA
  */
 
 import { definePluginSettings } from "@api/Settings";
@@ -32,33 +32,33 @@ function isIPAddress(address: string): boolean {
 }
 
 function readSnapshot(): Snapshot {
-    if (!active) return { status: "Plugin deaktiviert." };
+    if (!active) return { status: "Plugin disabled." };
     try {
         const userId = UserStore.getCurrentUser()?.id;
         const channelId = RTCConnectionStore.getChannelId();
         if (typeof userId !== "string" || !userId || typeof channelId !== "string" || !channelId
             || !RTCConnectionStore.isConnected() || RTCConnectionStore.getState() !== "RTC_CONNECTED")
-            return { status: "Nicht mit einem Sprachkanal verbunden." };
+            return { status: "Not connected to a voice channel." };
         const connection: unknown = RTCConnectionStore.getRTCConnection();
         if (!isRecord(connection) || connection.userId !== userId || connection.channelId !== channelId
             || SelectedChannelStore.getVoiceChannelId() !== channelId || connection.context !== "default"
             || connection.state !== "RTC_CONNECTED" || connection.protocol !== "udp" || typeof connection.getVoiceAddress !== "function")
-            return { status: "Medienserver nicht verfügbar." };
+            return { status: "Media server unavailable." };
         const endpoint: unknown = connection.getVoiceAddress();
-        if (!isRecord(endpoint)) return { status: "Medienserver nicht verfügbar." };
+        if (!isRecord(endpoint)) return { status: "Media server unavailable." };
         const { address, port } = endpoint;
         if (typeof address !== "string" || !isIPAddress(address)
             || typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535)
-            return { status: "Medienserver nicht verfügbar." };
+            return { status: "Media server unavailable." };
         if (!active || RTCConnectionStore.getRTCConnection() !== connection || !RTCConnectionStore.isConnected()
             || RTCConnectionStore.getState() !== "RTC_CONNECTED"
             || RTCConnectionStore.getChannelId() !== channelId || SelectedChannelStore.getVoiceChannelId() !== channelId
             || UserStore.getCurrentUser()?.id !== userId || connection.userId !== userId || connection.channelId !== channelId
             || connection.context !== "default" || connection.state !== "RTC_CONNECTED" || connection.protocol !== "udp")
-            return { status: "Medienserver nicht verfügbar." };
-        return { status: "UDP-Verbindung aktiv.", address, port };
+            return { status: "Media server unavailable." };
+        return { status: "UDP connection active.", address, port };
     } catch {
-        return { status: "Medienserver nicht verfügbar." };
+        return { status: "Media server unavailable." };
     }
 }
 
@@ -75,12 +75,12 @@ function VoiceEndpoint() {
         return () => { clearInterval(interval); listeners.delete(refresh); };
     }, [active]);
     const { status, address, port } = readSnapshot();
-    const endpoint = address && port ? `${address.includes(":") ? `[${address}]` : address}:${port}` : "Nicht verfügbar";
+    const endpoint = address && port ? `${address.includes(":") ? `[${address}]` : address}:${port}` : "Unavailable";
     return <>
-        <Paragraph>Zeigt den Medienserver deiner aktuellen Sprachverbindung. Beim Klick auf den API-Knopf werden IP und Port an den eingestellten API-Host übergeben.</Paragraph>
+        <Paragraph>Displays the media server for your current voice connection. Clicking the API button sends the IP and port to the configured API host.</Paragraph>
         <Paragraph>{status}</Paragraph>
-        <Paragraph><strong>MEDIENSERVER-IP</strong><br /><code>{address ?? "Nicht verfügbar"}</code></Paragraph>
-        <Paragraph><strong>UDP-PORT</strong><br /><code>{port ?? "Nicht verfügbar"}</code></Paragraph>
+        <Paragraph><strong>MEDIA SERVER IP</strong><br /><code>{address ?? "Unavailable"}</code></Paragraph>
+        <Paragraph><strong>UDP PORT</strong><br /><code>{port ?? "Unavailable"}</code></Paragraph>
         <Paragraph><strong>IP:PORT</strong><br /><code>{endpoint}</code></Paragraph>
     </>;
 }
@@ -95,27 +95,37 @@ let requestCounter = 0;
 const settings = definePluginSettings({
     apiHost: {
         type: OptionType.STRING,
-        description: "API-Host als Hostname oder IP-Adresse ohne Protokoll, Port oder Pfad.",
+        description: "API host as a hostname or IP address without protocol, port, or path.",
         default: DEFAULT_API_HOST
     },
     apiPort: {
         type: OptionType.NUMBER,
-        description: "Port des HTTP-API-Dienstes von 1 bis 65535.",
+        description: "HTTP API service port from 1 to 65535.",
         default: DEFAULT_API_PORT
     },
     apiKey: {
         type: OptionType.STRING,
-        description: "API-Key für den Dienst am eingestellten Host und Port.",
+        description: "API key for the service at the configured host and port.",
         default: ""
     },
     apiTab: {
         type: OptionType.STRING,
-        description: "Tab, dessen gespeicherte Link-Vorlage geöffnet wird.",
+        description: "Tab whose saved link template will be opened. Use tab2 to send the custom IP and port below.",
         default: "tab1"
+    },
+    customIp: {
+        type: OptionType.STRING,
+        description: "Custom voice IP address (apfel) used when apiTab is set to tab2.",
+        default: ""
+    },
+    customPort: {
+        type: OptionType.STRING,
+        description: "Custom voice UDP port (birne, 1-65535) used when apiTab is set to tab2.",
+        default: ""
     },
     apiVariables: {
         type: OptionType.STRING,
-        description: "Zusätzliche Variablen als JSON-Objekt mit Textwerten. apfel und birne werden automatisch gesetzt.",
+        description: "Additional variables as a JSON object with string values. apfel and birne are set automatically.",
         multiline: true,
         default: "{}"
     }
@@ -133,13 +143,13 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
     async function openLink() {
         if (!active || currentRequest) return;
         if (!Native?.openLink || !Native.cancelOpen) {
-            showToast("Das native API-Modul fehlt. Starte Discord vollständig neu.", Toasts.Type.FAILURE);
+            showToast("Native API module is missing. Restart Discord completely.", Toasts.Type.FAILURE);
             return;
         }
         const apiKey = settings.store.apiKey.trim();
         const tab = settings.store.apiTab.trim();
         if (!apiKey || !tab) {
-            showToast("Trage API-Key und Tab in den AIDS-Einstellungen ein.", Toasts.Type.FAILURE);
+            showToast("Enter an API key and tab in the AIDS settings.", Toasts.Type.FAILURE);
             return;
         }
         let apiUrl: URL;
@@ -151,7 +161,7 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
             const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
             apiUrl = new URL(`http://${urlHost}:${port}/v1/open`);
         } catch {
-            showToast("Trage einen Host ohne Protokoll oder Pfad und einen gültigen Port von 1 bis 65535 ein.", Toasts.Type.FAILURE);
+            showToast("Enter a host without a protocol or path and a valid port from 1 to 65535.", Toasts.Type.FAILURE);
             return;
         }
         let variables: Record<string, string>;
@@ -161,13 +171,28 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
                 throw new Error("Invalid variables");
             variables = parsed as Record<string, string>;
         } catch {
-            showToast("Die API-Variablen müssen ein gültiges JSON-Objekt mit Textwerten sein.", Toasts.Type.FAILURE);
+            showToast("API variables must be a valid JSON object with string values.", Toasts.Type.FAILURE);
             return;
         }
-        const snapshot = readSnapshot();
-        if (snapshot.address == null || snapshot.port == null) {
-            showToast(snapshot.status, Toasts.Type.FAILURE);
-            return;
+        let apfel: string;
+        let birne: string;
+        if (tab.toLowerCase() === "tab2") {
+            const customIp = settings.store.customIp.trim();
+            const customPort = settings.store.customPort.trim();
+            if (!isIPAddress(customIp) || !/^[1-9]\d{0,4}$/.test(customPort) || Number(customPort) > 65535) {
+                showToast("Enter a valid custom IP address and port (1-65535) in the AIDS settings for tab2.", Toasts.Type.FAILURE);
+                return;
+            }
+            apfel = customIp;
+            birne = customPort;
+        } else {
+            const snapshot = readSnapshot();
+            if (snapshot.address == null || snapshot.port == null) {
+                showToast(snapshot.status, Toasts.Type.FAILURE);
+                return;
+            }
+            apfel = snapshot.address;
+            birne = String(snapshot.port);
         }
         const requestId = `${Date.now()}-${++requestCounter}`;
         currentRequest = requestId;
@@ -181,33 +206,33 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
                 tab,
                 variables: {
                     ...variables,
-                    apfel: snapshot.address,
-                    birne: String(snapshot.port)
+                    apfel,
+                    birne
                 }
             });
             if (!active || currentRequest !== requestId) return;
             if (!response.ok) {
-                let message = "API-Anfrage fehlgeschlagen. Prüfe Host, Port und Erreichbarkeit sowie den Browser vor einem erneuten Klick.";
+                let message = "API request failed. Check host, port, connectivity, and your browser before clicking again.";
                 if (response.error === "timeout")
-                    message = "Die API antwortet seit 30 Sekunden nicht. Prüfe den Browser vor einem erneuten Klick.";
+                    message = "The API has not responded for 30 seconds. Check your browser before clicking again.";
                 else if (response.error === "invalid")
-                    message = "Die API-Einstellungen oder Variablen sind ungültig.";
+                    message = "The API settings or variables are invalid.";
                 else if (response.error === "cancelled")
-                    message = "Die API-Anfrage wurde abgebrochen.";
+                    message = "The API request was cancelled.";
                 else if (response.status != null)
-                    message = response.error ? "Die API-Antwort konnte nicht verarbeitet werden." : `API meldet HTTP ${response.status}.`;
+                    message = response.error ? "Could not process the API response." : `API returned HTTP ${response.status}.`;
                 showToast(message, Toasts.Type.FAILURE);
                 return;
             }
             const result: unknown = response.data;
             if (!isRecord(result) || result.ok === false || result.success === false) {
-                showToast("Die API hat das Öffnen nicht erfolgreich bestätigt.", Toasts.Type.FAILURE);
+                showToast("The API did not confirm opening successfully.", Toasts.Type.FAILURE);
                 return;
             }
-            showToast("Die API hat die Öffnungsanfrage beantwortet.", Toasts.Type.SUCCESS);
+            showToast("The API handled the open request.", Toasts.Type.SUCCESS);
         } catch {
             if (!active || currentRequest !== requestId) return;
-            showToast("Die native API-Anfrage ist fehlgeschlagen. Starte Discord vollständig neu und prüfe den Dienst.", Toasts.Type.FAILURE);
+            showToast("Native API request failed. Restart Discord completely and check the service.", Toasts.Type.FAILURE);
         } finally {
             if (currentRequest === requestId) currentRequest = undefined;
             if (currentRequest == null) setPending(false);
@@ -216,8 +241,8 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
 
     return <UserAreaButton
         icon={<ApiIcon className={iconForeground} />}
-        tooltipText={hideTooltips ? undefined : pending ? "Link wird geöffnet …" : "API-Link öffnen"}
-        aria-label={pending ? "Link wird geöffnet" : "API-Link öffnen"}
+        tooltipText={hideTooltips ? undefined : pending ? "Opening link..." : "Open API link"}
+        aria-label={pending ? "Opening link" : "Open API link"}
         plated={nameplate != null}
         disabled={pending}
         onClick={openLink}
@@ -242,6 +267,6 @@ export default definePlugin({
         currentRequest = undefined;
         Array.from(listeners).forEach(refresh => refresh());
         if (requestId && Native?.cancelOpen)
-            void Native.cancelOpen(requestId).catch(() => logger.warn("Die native API-Anfrage konnte nicht abgebrochen werden."));
+            void Native.cancelOpen(requestId).catch(() => logger.warn("Could not cancel the native API request."));
     }
 });
