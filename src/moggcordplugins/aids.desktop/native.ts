@@ -1,0 +1,129 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Moggcord contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import { isIP } from "node:net";
+
+import type { IpcMainInvokeEvent } from "electron";
+
+export interface ApiOpenParams {
+    host: string;
+    port: number;
+    apiKey: string;
+    tab: string;
+    variables: Record<string, string>;
+}
+
+export interface ApiOpenResult {
+    ok: boolean;
+    status?: number;
+    data?: unknown;
+    error?: "invalid" | "network" | "timeout" | "cancelled";
+}
+
+const TIMEOUT_MS = 30000;
+const MAX_REQUEST_BYTES = 64 * 1024;
+const MAX_RESPONSE_BYTES = 1024 * 1024;
+const requests = new Map<number, { id: string; controller: AbortController; }>();
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export async function openLink(event: IpcMainInvokeEvent, requestId: string, params: ApiOpenParams): Promise<ApiOpenResult> {
+    const value: unknown = params;
+    if (typeof requestId !== "string" || !/^[a-zA-Z0-9._:-]{1,128}$/.test(requestId)
+        || !isRecord(value) || typeof value.host !== "string" || typeof value.port !== "number"
+        || typeof value.apiKey !== "string" || typeof value.tab !== "string" || !isRecord(value.variables))
+        return { ok: false, error: "invalid" };
+
+    const host = value.host.trim();
+    const apiKey = value.apiKey.trim();
+    const tab = value.tab.trim();
+    const { port, variables } = value;
+    if (!host || host.length > 253 || /[\s\\/?#@]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535
+        || !apiKey || apiKey.length > 8192 || /[\r\n]/.test(apiKey) || !tab || tab.length > 256
+        || Object.keys(variables).length > 128 || Object.values(variables).some(item => typeof item !== "string")
+        || typeof variables.apfel !== "string" || isIP(variables.apfel) === 0
+        || typeof variables.birne !== "string" || !/^[1-9]\d{0,4}$/.test(variables.birne) || Number(variables.birne) > 65535)
+        return { ok: false, error: "invalid" };
+
+    let url: URL;
+    let body: string;
+    try {
+        const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+        url = new URL(`http://${urlHost}:${port}/v1/open`);
+        body = JSON.stringify({ tab, variables, save: false, saveVariables: false });
+        if (Buffer.byteLength(body, "utf8") > MAX_REQUEST_BYTES) return { ok: false, error: "invalid" };
+    } catch {
+        return { ok: false, error: "invalid" };
+    }
+
+    const senderId = event.sender.id;
+    if (requests.has(senderId)) return { ok: false, error: "invalid" };
+    const controller = new AbortController();
+    const request = { id: requestId, controller };
+    requests.set(senderId, request);
+    let timedOut = false;
+    let responseStatus: number | undefined;
+    const timeout = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, TIMEOUT_MS);
+
+    try {
+        const response = await fetch(url.href, {
+            method: "POST",
+            headers: {
+                Accept: "application/json",
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${apiKey}`
+            },
+            body,
+            signal: controller.signal,
+            credentials: "omit",
+            redirect: "error",
+            referrerPolicy: "no-referrer",
+            cache: "no-store"
+        });
+        responseStatus = response.status;
+        if (!response.ok) {
+            controller.abort();
+            return { ok: false, status: response.status };
+        }
+        if (Number(response.headers.get("content-length")) > MAX_RESPONSE_BYTES || !response.body) {
+            controller.abort();
+            return { ok: false, status: response.status, error: "network" };
+        }
+        const reader = response.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let size = 0;
+        while (true) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            size += chunk.value.byteLength;
+            if (size > MAX_RESPONSE_BYTES) {
+                controller.abort();
+                return { ok: false, status: response.status, error: "network" };
+            }
+            chunks.push(chunk.value);
+        }
+        const data: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        return { ok: true, status: response.status, data };
+    } catch {
+        return { ok: false, ...(responseStatus != null ? { status: responseStatus } : {}), error: timedOut ? "timeout" : controller.signal.aborted ? "cancelled" : "network" };
+    } finally {
+        clearTimeout(timeout);
+        if (requests.get(senderId) === request) requests.delete(senderId);
+    }
+}
+
+export function cancelOpen(event: IpcMainInvokeEvent, requestId: string) {
+    const request = requests.get(event.sender.id);
+    if (request?.id === requestId) {
+        request.controller.abort();
+        requests.delete(event.sender.id);
+    }
+}
