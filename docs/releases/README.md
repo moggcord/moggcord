@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.87](1.18.87.md) | ServerCloner is back, and copying bot embeds works | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.87) |
 | [1.18.86](1.18.86.md) | Add live per-tab cooldown lock and countdown to AIDS | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.86) |
 | [1.18.85](1.18.85.md) | Update AIDS button/toast labels to Start AIDS / AIDS started | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.85) |
 | [1.18.84](1.18.84.md) | Require http(s):// URL for AIDS tab2 modal and native validation | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.84) |
