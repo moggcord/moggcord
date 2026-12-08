@@ -206,7 +206,7 @@ function Tab2EndpointModal({ modalProps, initialIp, initialPort, onSubmit }: {
         <ModalFooter>
             <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", width: "100%" }}>
                 <Button variant="secondary" onClick={modalProps.onClose}>Cancel</Button>
-                <Button onClick={() => handleSubmit()}>Open API link</Button>
+                <Button onClick={() => handleSubmit()}>Start AIDS</Button>
             </div>
         </ModalFooter>
     </ModalRoot>;
@@ -252,7 +252,7 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
                 showToast("The API did not confirm opening successfully.", Toasts.Type.FAILURE);
                 return;
             }
-            showToast("The API handled the open request.", Toasts.Type.SUCCESS);
+            showToast("AIDS started", Toasts.Type.SUCCESS);
         } catch {
             if (!active || currentRequest !== requestId) return;
             showToast("Native API request failed. Restart Discord completely and check the service.", Toasts.Type.FAILURE);
@@ -319,8 +319,8 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
 
     return <UserAreaButton
         icon={<ApiIcon className={iconForeground} />}
-        tooltipText={hideTooltips ? undefined : pending ? "Opening link..." : "Open API link"}
-        aria-label={pending ? "Opening link" : "Open API link"}
+        tooltipText={hideTooltips ? undefined : pending ? "Starting AIDS..." : "Start AIDS"}
+        aria-label={pending ? "Starting AIDS" : "Start AIDS"}
         plated={nameplate != null}
         disabled={pending}
         onClick={openLink}
