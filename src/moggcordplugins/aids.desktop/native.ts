@@ -1,7 +1,7 @@
 /*
  * Vencord, a Discord client mod
  * Copyright (c) 2026 Moggcord contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-laterAAAAA
  */
 
 import { isIP } from "node:net";
@@ -32,6 +32,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isHttpUrl(value: string): boolean {
+    try {
+        const parsed = new URL(value);
+        return (parsed.protocol === "http:" || parsed.protocol === "https:") && Boolean(parsed.hostname);
+    } catch {
+        return false;
+    }
+}
+
 export async function openLink(event: IpcMainInvokeEvent, requestId: string, params: ApiOpenParams): Promise<ApiOpenResult> {
     const value: unknown = params;
     if (typeof requestId !== "string" || !/^[a-zA-Z0-9._:-]{1,128}$/.test(requestId)
@@ -42,12 +51,16 @@ export async function openLink(event: IpcMainInvokeEvent, requestId: string, par
     const host = value.host.trim();
     const apiKey = value.apiKey.trim();
     const tab = value.tab.trim();
+    const isTab2 = tab.toLowerCase() === "tab2";
     const { port, variables } = value;
+    const apfel = variables.apfel;
+    const birne = variables.birne;
+    const validApfel = typeof apfel === "string" && (isTab2 ? isHttpUrl(apfel) : isIP(apfel) !== 0);
+    const validBirne = typeof birne === "string" && ((/^[1-9]\d{0,4}$/.test(birne) && Number(birne) <= 65535) || (isTab2 && birne === ""));
     if (!host || host.length > 253 || /[\s\\/?#@]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535
         || !apiKey || apiKey.length > 8192 || /[\r\n]/.test(apiKey) || !tab || tab.length > 256
         || Object.keys(variables).length > 128 || Object.values(variables).some(item => typeof item !== "string")
-        || typeof variables.apfel !== "string" || isIP(variables.apfel) === 0
-        || typeof variables.birne !== "string" || !/^[1-9]\d{0,4}$/.test(variables.birne) || Number(variables.birne) > 65535)
+        || !validApfel || !validBirne)
         return { ok: false, error: "invalid" };
 
     let url: URL;

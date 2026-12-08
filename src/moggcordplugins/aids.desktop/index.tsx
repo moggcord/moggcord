@@ -34,6 +34,15 @@ function isIPAddress(address: string): boolean {
     return parts.length === 4 && parts.every(part => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
 }
 
+function isHttpUrl(value: string): boolean {
+    try {
+        const url = new URL(value);
+        return (url.protocol === "http:" || url.protocol === "https:") && Boolean(url.hostname);
+    } catch {
+        return false;
+    }
+}
+
 function readSnapshot(): Snapshot {
     if (!active) return { status: "Plugin disabled." };
     try {
@@ -155,39 +164,39 @@ function Tab2EndpointModal({ modalProps, initialIp, initialPort, onSubmit }: {
         event?.preventDefault();
         const trimmedIp = ip.trim();
         const trimmedPort = port.trim();
-        const validIp = isIPAddress(trimmedIp);
-        const validPort = /^[1-9]\d{0,4}$/.test(trimmedPort) && Number(trimmedPort) <= 65535;
-        setIpError(validIp ? undefined : "Enter a valid IPv4 or IPv6 address.");
-        setPortError(validPort ? undefined : "Enter a valid port from 1 to 65535.");
-        if (!validIp || !validPort) return;
+        const validUrl = isHttpUrl(trimmedIp);
+        const validPort = trimmedPort === "" || (/^[1-9]\d{0,4}$/.test(trimmedPort) && Number(trimmedPort) <= 65535);
+        setIpError(validUrl ? undefined : "Enter a valid http:// or https:// URL.");
+        setPortError(validPort ? undefined : "Enter a valid port from 1 to 65535 or leave empty.");
+        if (!validUrl || !validPort) return;
         modalProps.onClose();
         onSubmit(trimmedIp, trimmedPort);
     }
 
     return <ModalRoot {...modalProps}>
         <ModalHeader separator={false}>
-            <Heading tag="h2" style={{ flexGrow: 1 }}>Custom Voice Endpoint (tab2)</Heading>
+            <Heading tag="h2" style={{ flexGrow: 1 }}>Custom Endpoint (tab2)</Heading>
             <ModalCloseButton onClick={modalProps.onClose} />
         </ModalHeader>
         <ModalContent>
             <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px", paddingBottom: "16px" }}>
                 <div>
-                    <Heading tag="h5" style={{ marginBottom: "6px" }}>Voice IP (apfel)</Heading>
+                    <Heading tag="h5" style={{ marginBottom: "6px" }}>HTTP(S) URL (apfel)</Heading>
                     <TextInput
                         type="text"
                         value={ip}
                         onChange={(value: string) => { setIp(value); setIpError(undefined); }}
-                        placeholder="e.g. 192.0.2.10"
+                        placeholder="https://example.com or http://192.0.2.10"
                         error={ipError}
                     />
                 </div>
                 <div>
-                    <Heading tag="h5" style={{ marginBottom: "6px" }}>UDP Port (birne)</Heading>
+                    <Heading tag="h5" style={{ marginBottom: "6px" }}>Port (birne, optional)</Heading>
                     <TextInput
                         type="text"
                         value={port}
                         onChange={(value: string) => { setPort(value); setPortError(undefined); }}
-                        placeholder="1 - 65535"
+                        placeholder="1 - 65535 (optional)"
                         error={portError}
                     />
                 </div>
