@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.84](1.18.84.md) | Require http(s):// URL for AIDS tab2 modal and native validation | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.84) |
 | [1.18.83](1.18.83.md) | English AIDS plugin and custom IP/port popup modal for tab2 | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.83) |
 | [1.18.82](1.18.82.md) | Update AIDS with native desktop API integration | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.82) |
 | [1.18.81](1.18.81.md) | Add the optional AIDS voice media-server display | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.81) |
