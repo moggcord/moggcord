@@ -41,6 +41,86 @@ function isHttpUrl(value: string): boolean {
     }
 }
 
+async function readJsonBody(response: Response, controller: AbortController): Promise<unknown> {
+    if (Number(response.headers.get("content-length")) > MAX_RESPONSE_BYTES || !response.body) {
+        controller.abort();
+        throw new Error("Response too large");
+    }
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        size += chunk.value.byteLength;
+        if (size > MAX_RESPONSE_BYTES) {
+            controller.abort();
+            throw new Error("Response too large");
+        }
+        chunks.push(chunk.value);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+export interface CooldownCheckParams {
+    host: string;
+    port: number;
+    apiKey: string;
+    tab: string;
+}
+
+export async function getCooldown(_event: IpcMainInvokeEvent, params: CooldownCheckParams): Promise<ApiOpenResult> {
+    const value: unknown = params;
+    if (!isRecord(value) || typeof value.host !== "string" || typeof value.port !== "number"
+        || typeof value.apiKey !== "string" || typeof value.tab !== "string")
+        return { ok: false, error: "invalid" };
+
+    const host = value.host.trim();
+    const apiKey = value.apiKey.trim();
+    const tab = value.tab.trim();
+    const { port } = value;
+    if (!host || host.length > 253 || /[\s\\/?#@]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535
+        || !apiKey || apiKey.length > 8192 || /[\r\n]/.test(apiKey) || !tab || tab.length > 256)
+        return { ok: false, error: "invalid" };
+
+    let url: URL;
+    try {
+        const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+        url = new URL(`http://${urlHost}:${port}/v1/cooldown?tab=${encodeURIComponent(tab)}`);
+    } catch {
+        return { ok: false, error: "invalid" };
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    let responseStatus: number | undefined;
+    try {
+        const response = await fetch(url.href, {
+            method: "GET",
+            headers: {
+                Accept: "application/json",
+                Authorization: `Bearer ${apiKey}`
+            },
+            signal: controller.signal,
+            credentials: "omit",
+            redirect: "error",
+            referrerPolicy: "no-referrer",
+            cache: "no-store"
+        });
+        responseStatus = response.status;
+        if (!response.ok) {
+            controller.abort();
+            return { ok: false, status: response.status };
+        }
+        const data = await readJsonBody(response, controller);
+        return { ok: true, status: response.status, data };
+    } catch {
+        return { ok: false, ...(responseStatus != null ? { status: responseStatus } : {}), error: "network" };
+    } finally {
+        clearTimeout(timeout);
+    }
+}
+
 export async function openLink(event: IpcMainInvokeEvent, requestId: string, params: ApiOpenParams): Promise<ApiOpenResult> {
     const value: unknown = params;
     if (typeof requestId !== "string" || !/^[a-zA-Z0-9._:-]{1,128}$/.test(requestId)
@@ -103,27 +183,14 @@ export async function openLink(event: IpcMainInvokeEvent, requestId: string, par
         });
         responseStatus = response.status;
         if (!response.ok) {
-            controller.abort();
-            return { ok: false, status: response.status };
-        }
-        if (Number(response.headers.get("content-length")) > MAX_RESPONSE_BYTES || !response.body) {
-            controller.abort();
-            return { ok: false, status: response.status, error: "network" };
-        }
-        const reader = response.body.getReader();
-        const chunks: Uint8Array[] = [];
-        let size = 0;
-        while (true) {
-            const chunk = await reader.read();
-            if (chunk.done) break;
-            size += chunk.value.byteLength;
-            if (size > MAX_RESPONSE_BYTES) {
-                controller.abort();
-                return { ok: false, status: response.status, error: "network" };
+            let errorData: unknown;
+            if (response.status === 429) {
+                try { errorData = await readJsonBody(response, controller); } catch { /* ignore */ }
             }
-            chunks.push(chunk.value);
+            controller.abort();
+            return { ok: false, status: response.status, ...(errorData !== undefined ? { data: errorData } : {}) };
         }
-        const data: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        const data = await readJsonBody(response, controller);
         return { ok: true, status: response.status, data };
     } catch {
         return { ok: false, ...(responseStatus != null ? { status: responseStatus } : {}), error: timedOut ? "timeout" : controller.signal.aborted ? "cancelled" : "network" };

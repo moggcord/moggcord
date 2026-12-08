@@ -103,6 +103,37 @@ const Native = VencordNative.pluginHelpers.AIDS as PluginNative<typeof import(".
 const logger = new Logger("AIDS");
 let currentRequest: string | undefined;
 let requestCounter = 0;
+const cooldowns = new Map<string, number>();
+
+function getCooldownKey(host: string, port: number, tab: string): string {
+    return `${host.toLowerCase()}:${port}:${tab.toLowerCase()}`;
+}
+
+function extractCooldownUntil(data: unknown): number | undefined {
+    if (!isRecord(data)) return undefined;
+    const cooldown = isRecord(data.cooldown) ? data.cooldown : data;
+    if (cooldown.active === false) return undefined;
+    if (typeof cooldown.remainingSeconds === "number" && Number.isFinite(cooldown.remainingSeconds) && cooldown.remainingSeconds > 0)
+        return Date.now() + Math.ceil(cooldown.remainingSeconds * 1000);
+    if (typeof cooldown.endsAt === "string") {
+        const parsed = Date.parse(cooldown.endsAt);
+        if (Number.isFinite(parsed) && parsed > Date.now()) return parsed;
+    } else if (typeof cooldown.endsAt === "number" && Number.isFinite(cooldown.endsAt) && cooldown.endsAt > Date.now()) {
+        return cooldown.endsAt;
+    }
+    return undefined;
+}
+
+function getRemainingSeconds(key: string): number {
+    const until = cooldowns.get(key);
+    if (until == null) return 0;
+    const remaining = Math.ceil((until - Date.now()) / 1000);
+    if (remaining <= 0) {
+        cooldowns.delete(key);
+        return 0;
+    }
+    return remaining;
+}
 
 const settings = definePluginSettings({
     apiHost: {
@@ -214,9 +245,71 @@ function Tab2EndpointModal({ modalProps, initialIp, initialPort, onSubmit }: {
 
 function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderProps) {
     const [pending, setPending] = useState(false);
+    const apiHost = settings.store.apiHost.trim();
+    const apiPort = settings.store.apiPort;
+    const apiKey = settings.store.apiKey.trim();
+    const apiTab = settings.store.apiTab.trim();
+    const cooldownKey = getCooldownKey(apiHost || DEFAULT_API_HOST, Number.isInteger(apiPort) ? apiPort : DEFAULT_API_PORT, apiTab || "tab1");
+    const [cooldownRemaining, setCooldownRemaining] = useState(() => getRemainingSeconds(cooldownKey));
 
-    async function sendOpenRequest(apiUrl: URL, apiKey: string, tab: string, variables: Record<string, string>, apfel: string, birne: string) {
+    useEffect(() => {
+        setCooldownRemaining(getRemainingSeconds(cooldownKey));
+    }, [cooldownKey]);
+
+    useEffect(() => {
+        if (!active || !Native?.getCooldown || !apiKey || !apiTab || !apiHost || /[\s\\/?#@]/.test(apiHost)
+            || !Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) return;
+        let cancelled = false;
+        let parsedUrl: URL;
+        try {
+            const urlHost = apiHost.includes(":") && !apiHost.startsWith("[") ? `[${apiHost}]` : apiHost;
+            parsedUrl = new URL(`http://${urlHost}:${apiPort}/v1/cooldown`);
+        } catch {
+            return;
+        }
+        const key = getCooldownKey(parsedUrl.hostname, Number(parsedUrl.port || 80), apiTab);
+        void Native.getCooldown({
+            host: parsedUrl.hostname,
+            port: Number(parsedUrl.port || 80),
+            apiKey,
+            tab: apiTab
+        }).then(res => {
+            if (cancelled || !active || !res.ok) return;
+            const until = extractCooldownUntil(res.data);
+            if (until != null) {
+                cooldowns.set(key, until);
+                setCooldownRemaining(getRemainingSeconds(key));
+            } else {
+                cooldowns.delete(key);
+                setCooldownRemaining(0);
+            }
+        }).catch(() => {});
+        return () => { cancelled = true; };
+    }, [apiHost, apiPort, apiKey, apiTab]);
+
+    useEffect(() => {
+        if (cooldownRemaining <= 0) return;
+        const timer = setInterval(() => {
+            setCooldownRemaining(getRemainingSeconds(cooldownKey));
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [cooldownKey, cooldownRemaining > 0]);
+
+    function applyCooldownFromData(key: string, data: unknown): number {
+        const until = extractCooldownUntil(data);
+        if (until != null) {
+            cooldowns.set(key, until);
+            const remaining = getRemainingSeconds(key);
+            setCooldownRemaining(remaining);
+            return remaining;
+        }
+        return 0;
+    }
+
+    async function sendOpenRequest(apiUrl: URL, keyToken: string, tab: string, variables: Record<string, string>, apfel: string, birne: string) {
         if (!active || currentRequest || !Native?.openLink) return;
+        const key = getCooldownKey(apiUrl.hostname, Number(apiUrl.port || 80), tab);
+        if (getRemainingSeconds(key) > 0) return;
         const requestId = `${Date.now()}-${++requestCounter}`;
         currentRequest = requestId;
         setPending(true);
@@ -225,7 +318,7 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
             const response = await Native.openLink(requestId, {
                 host: apiUrl.hostname,
                 port: Number(apiUrl.port || 80),
-                apiKey,
+                apiKey: keyToken,
                 tab,
                 variables: {
                     ...variables,
@@ -234,9 +327,12 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
                 }
             });
             if (!active || currentRequest !== requestId) return;
+            const remaining = applyCooldownFromData(key, response.data);
             if (!response.ok) {
                 let message = "API request failed. Check host, port, connectivity, and your browser before clicking again.";
-                if (response.error === "timeout")
+                if (response.status === 429)
+                    message = remaining > 0 ? `Cooldown active (${remaining}s remaining).` : "Cooldown active. Wait before starting AIDS again.";
+                else if (response.error === "timeout")
                     message = "The API has not responded for 30 seconds. Check your browser before clicking again.";
                 else if (response.error === "invalid")
                     message = "The API settings or variables are invalid.";
@@ -264,24 +360,26 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
 
     function openLink() {
         if (!active || currentRequest) return;
+        const currentRemaining = getRemainingSeconds(cooldownKey);
+        if (currentRemaining > 0) {
+            setCooldownRemaining(currentRemaining);
+            showToast(`Cooldown active (${currentRemaining}s remaining).`, Toasts.Type.FAILURE);
+            return;
+        }
         if (!Native?.openLink || !Native.cancelOpen) {
             showToast("Native API module is missing. Restart Discord completely.", Toasts.Type.FAILURE);
             return;
         }
-        const apiKey = settings.store.apiKey.trim();
-        const tab = settings.store.apiTab.trim();
-        if (!apiKey || !tab) {
+        if (!apiKey || !apiTab) {
             showToast("Enter an API key and tab in the AIDS settings.", Toasts.Type.FAILURE);
             return;
         }
         let apiUrl: URL;
         try {
-            const host = settings.store.apiHost.trim();
-            const port = settings.store.apiPort;
-            if (!host || /[\s\\/?#@]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535)
+            if (!apiHost || /[\s\\/?#@]/.test(apiHost) || !Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535)
                 throw new Error("Invalid API host or port");
-            const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
-            apiUrl = new URL(`http://${urlHost}:${port}/v1/open`);
+            const urlHost = apiHost.includes(":") && !apiHost.startsWith("[") ? `[${apiHost}]` : apiHost;
+            apiUrl = new URL(`http://${urlHost}:${apiPort}/v1/open`);
         } catch {
             showToast("Enter a host without a protocol or path and a valid port from 1 to 65535.", Toasts.Type.FAILURE);
             return;
@@ -296,7 +394,7 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
             showToast("API variables must be a valid JSON object with string values.", Toasts.Type.FAILURE);
             return;
         }
-        if (tab.toLowerCase() === "tab2") {
+        if (apiTab.toLowerCase() === "tab2") {
             openModal(modalProps => <Tab2EndpointModal
                 modalProps={modalProps}
                 initialIp={settings.store.customIp.trim()}
@@ -304,7 +402,7 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
                 onSubmit={(ip, port) => {
                     settings.store.customIp = ip;
                     settings.store.customPort = port;
-                    void sendOpenRequest(apiUrl, apiKey, tab, variables, ip, port);
+                    void sendOpenRequest(apiUrl, apiKey, apiTab, variables, ip, port);
                 }}
             />);
             return;
@@ -314,15 +412,17 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
             showToast(snapshot.status, Toasts.Type.FAILURE);
             return;
         }
-        void sendOpenRequest(apiUrl, apiKey, tab, variables, snapshot.address, String(snapshot.port));
+        void sendOpenRequest(apiUrl, apiKey, apiTab, variables, snapshot.address, String(snapshot.port));
     }
+
+    const label = pending ? "Starting AIDS..." : cooldownRemaining > 0 ? `Cooldown: ${cooldownRemaining}s` : "Start AIDS";
 
     return <UserAreaButton
         icon={<ApiIcon className={iconForeground} />}
-        tooltipText={hideTooltips ? undefined : pending ? "Starting AIDS..." : "Start AIDS"}
-        aria-label={pending ? "Starting AIDS" : "Start AIDS"}
+        tooltipText={hideTooltips ? undefined : label}
+        aria-label={pending ? "Starting AIDS" : cooldownRemaining > 0 ? `Cooldown ${cooldownRemaining} seconds` : "Start AIDS"}
         plated={nameplate != null}
-        disabled={pending}
+        disabled={pending || cooldownRemaining > 0}
         onClick={openLink}
     />;
 }
