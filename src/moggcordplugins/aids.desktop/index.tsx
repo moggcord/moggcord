@@ -13,7 +13,7 @@ import { Paragraph } from "@components/Paragraph";
 import { Logger } from "@utils/Logger";
 import { ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalProps, ModalRoot, openModal } from "@utils/modal";
 import definePlugin, { OptionType, type PluginNative } from "@utils/types";
-import { React, RTCConnectionStore, SelectedChannelStore, showToast, TextInput, Toasts, useEffect, UserStore, useState, useStateFromStores } from "@webpack/common";
+import { ChannelStore, GuildStore, React, RTCConnectionStore, SelectedChannelStore, showToast, TextInput, Toasts, useEffect, UserStore, useState, useStateFromStores } from "@webpack/common";
 
 interface Snapshot { status: string; address?: string; port?: number; }
 const refreshInterval = 1000;
@@ -99,11 +99,123 @@ function VoiceEndpoint() {
 
 const DEFAULT_API_HOST = "127.0.0.1";
 const DEFAULT_API_PORT = 3456;
+const LIVE_POLL_INTERVAL_MS = 2000;
+const LIVE_HEARTBEAT_MS = 25000;
 const Native = VencordNative.pluginHelpers.AIDS as PluginNative<typeof import("./native")> | undefined;
 const logger = new Logger("AIDS");
 let currentRequest: string | undefined;
 let requestCounter = 0;
+let liveSyncTimer: ReturnType<typeof setInterval> | undefined;
+let liveInflight = false;
+let lastLiveSignature = "";
+let lastLiveSentAtMs = 0;
 const cooldowns = new Map<string, number>();
+
+function resolveUserLabel(): string | undefined {
+    const custom = settings.store.customUserName.trim();
+    if (custom) return custom.slice(0, 60);
+    const current = UserStore.getCurrentUser() as { id?: string; username?: string; globalName?: string; } | undefined;
+    if (!current) return undefined;
+    if (current.username) {
+        return current.globalName ? `${current.globalName} (@${current.username})` : current.username;
+    }
+    return current.id;
+}
+
+function resolveChannelMeta(channelId: string | undefined): { channelId?: string; channelName?: string; guildName?: string; } {
+    if (!channelId) return {};
+    try {
+        const channel = ChannelStore?.getChannel?.(channelId) as Record<string, any> | undefined;
+        if (!channel) return { channelId };
+
+        const guildId = typeof channel.guild_id === "string" ? channel.guild_id : undefined;
+        if (guildId) {
+            const guild = GuildStore?.getGuild?.(guildId) as Record<string, any> | undefined;
+            return {
+                channelId,
+                channelName: typeof channel.name === "string" && channel.name.trim() ? channel.name.trim() : channelId,
+                guildName: typeof guild?.name === "string" && guild.name.trim() ? guild.name.trim() : undefined
+            };
+        }
+
+        if (typeof channel.name === "string" && channel.name.trim()) {
+            return { channelId, channelName: channel.name.trim(), guildName: "DM / Gruppe" };
+        }
+
+        const recipientIds = Array.isArray(channel.recipients) ? channel.recipients : [];
+        const recipientNames = recipientIds
+            .map(id => (UserStore.getUser?.(String(id)) as { username?: string; } | undefined)?.username)
+            .filter((val): val is string => Boolean(val));
+        if (recipientNames.length > 0) {
+            return { channelId, channelName: `DM: ${recipientNames.join(", ")}`, guildName: "DM" };
+        }
+
+        return { channelId, channelName: "Private Call", guildName: "DM" };
+    } catch {
+        return { channelId };
+    }
+}
+
+async function syncLiveState(force = false) {
+    if (!active || !settings.store.liveSync || !Native?.sendLive) return;
+    const apiHost = settings.store.apiHost.trim();
+    const apiPort = settings.store.apiPort;
+    const apiKey = settings.store.apiKey.trim();
+    if (!apiKey || !apiHost || /[\s\\/?#@]/.test(apiHost) || !Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) return;
+
+    const snap = readSnapshot();
+    const user = resolveUserLabel();
+    const channelId = RTCConnectionStore.getChannelId() ?? SelectedChannelStore.getVoiceChannelId() ?? undefined;
+    const meta = snap.address && snap.port ? resolveChannelMeta(channelId) : {};
+    const connected = Boolean(snap.address && snap.port);
+
+    const signature = connected
+        ? `on|${user ?? ""}|${meta.guildName ?? ""}|${meta.channelName ?? ""}|${snap.address}|${snap.port}`
+        : `off|${user ?? ""}`;
+
+    const now = Date.now();
+    if (!force) {
+        if (!connected && lastLiveSignature === signature) return;
+        if (!connected && !lastLiveSignature) return;
+        if (connected && lastLiveSignature === signature && now - lastLiveSentAtMs < LIVE_HEARTBEAT_MS) return;
+    }
+
+    if (liveInflight) return;
+    liveInflight = true;
+    try {
+        const res = await Native.sendLive({
+            host: apiHost,
+            port: apiPort,
+            apiKey,
+            active: connected,
+            user,
+            ...(connected ? {
+                apfel: snap.address,
+                birne: String(snap.port),
+                channelId: meta.channelId,
+                channelName: meta.channelName,
+                guildName: meta.guildName
+            } : {})
+        });
+        if (res.ok) {
+            lastLiveSignature = signature;
+            lastLiveSentAtMs = Date.now();
+        }
+    } catch {
+        // Ignore transient network errors during passive live telemetry
+    } finally {
+        liveInflight = false;
+    }
+}
+
+function ensureLiveSyncTimer() {
+    if (liveSyncTimer || !active || !settings.store.liveSync || !settings.store.apiKey.trim()) return;
+    liveSyncTimer = setInterval(() => {
+        if (active && settings.store.liveSync && settings.store.apiKey.trim()) {
+            void syncLiveState(false);
+        }
+    }, LIVE_POLL_INTERVAL_MS);
+}
 
 function getCooldownKey(host: string, port: number, tab: string): string {
     return `${host.toLowerCase()}:${port}:${tab.toLowerCase()}`;
@@ -171,6 +283,16 @@ const settings = definePluginSettings({
         description: "Additional variables as a JSON object with string values. apfel and birne are set automatically.",
         multiline: true,
         default: "{}"
+    },
+    liveSync: {
+        type: OptionType.BOOLEAN,
+        description: "Automatically send current voice IP (apfel), UDP port (birne), Discord user and channel name live to /v1/live (without triggering /v1/open or cooldowns).",
+        default: true
+    },
+    customUserName: {
+        type: OptionType.STRING,
+        description: "Optional user label shown in the tool (leave empty to use your Discord username).",
+        default: ""
     }
 });
 
@@ -249,12 +371,19 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
     const apiPort = settings.store.apiPort;
     const apiKey = settings.store.apiKey.trim();
     const apiTab = settings.store.apiTab.trim();
+    const liveSync = settings.store.liveSync;
     const cooldownKey = getCooldownKey(apiHost || DEFAULT_API_HOST, Number.isInteger(apiPort) ? apiPort : DEFAULT_API_PORT, apiTab || "tab1");
     const [cooldownRemaining, setCooldownRemaining] = useState(() => getRemainingSeconds(cooldownKey));
 
     useEffect(() => {
         setCooldownRemaining(getRemainingSeconds(cooldownKey));
     }, [cooldownKey]);
+
+    useEffect(() => {
+        if (!active || !liveSync || !apiKey) return;
+        ensureLiveSyncTimer();
+        void syncLiveState(false);
+    }, [apiHost, apiPort, apiKey, liveSync]);
 
     useEffect(() => {
         if (!active || !Native?.getCooldown || !apiKey || !apiTab || !apiHost || /[\s\\/?#@]/.test(apiHost)
@@ -315,11 +444,17 @@ function ApiButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderPr
         setPending(true);
 
         try {
+            const channelId = RTCConnectionStore.getChannelId() ?? SelectedChannelStore.getVoiceChannelId() ?? undefined;
+            const meta = resolveChannelMeta(channelId);
             const response = await Native.openLink(requestId, {
                 host: apiUrl.hostname,
                 port: Number(apiUrl.port || 80),
                 apiKey: keyToken,
                 tab,
+                user: resolveUserLabel(),
+                channelId: meta.channelId,
+                channelName: meta.channelName,
+                guildName: meta.guildName,
                 variables: {
                     ...variables,
                     apfel,
@@ -438,9 +573,48 @@ export default definePlugin({
         icon: ApiIcon,
         render: ErrorBoundary.wrap(ApiButton, { noop: true }) as UserAreaButtonFactory
     },
-    start() { active = true; Array.from(listeners).forEach(refresh => refresh()); },
+    flux: {
+        RTC_CONNECTION_STATE() {
+            if (active && settings.store.liveSync && settings.store.apiKey.trim()) {
+                ensureLiveSyncTimer();
+                void syncLiveState(false);
+            }
+        },
+        VOICE_CHANNEL_SELECT() {
+            if (active && settings.store.liveSync && settings.store.apiKey.trim()) {
+                ensureLiveSyncTimer();
+                void syncLiveState(false);
+            }
+        }
+    },
+    start() {
+        active = true;
+        lastLiveSignature = "";
+        lastLiveSentAtMs = 0;
+        Array.from(listeners).forEach(refresh => refresh());
+        if (settings.store.liveSync && settings.store.apiKey.trim()) {
+            ensureLiveSyncTimer();
+            void syncLiveState(false);
+        }
+    },
     stop() {
         active = false;
+        if (liveSyncTimer) {
+            clearInterval(liveSyncTimer);
+            liveSyncTimer = undefined;
+        }
+        const wasOnline = lastLiveSignature.startsWith("on|");
+        lastLiveSignature = "";
+        lastLiveSentAtMs = 0;
+        if (wasOnline && Native?.sendLive && settings.store.apiKey.trim()) {
+            void Native.sendLive({
+                host: settings.store.apiHost.trim(),
+                port: settings.store.apiPort,
+                apiKey: settings.store.apiKey.trim(),
+                active: false,
+                user: resolveUserLabel()
+            }).catch(() => {});
+        }
         const requestId = currentRequest;
         currentRequest = undefined;
         Array.from(listeners).forEach(refresh => refresh());

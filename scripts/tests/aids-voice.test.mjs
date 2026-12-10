@@ -126,10 +126,11 @@ async function setup(t, configure = () => {}) {
         "@components/ErrorBoundary": { __esModule: true, default: { wrap: component => component } },
         "@utils/Logger": { Logger: class { log() {} warn() {} error() {} info() {} debug() {} } },
         "@utils/modal": { ModalCloseButton: "ModalCloseButton", ModalContent: "ModalContent", ModalFooter: "ModalFooter", ModalHeader: "ModalHeader", ModalRoot: "ModalRoot", openModal: trap("openModal") },
-        "@utils/types": { __esModule: true, default: definition => definition, OptionType: { STRING: 0, NUMBER: 1 } },
+        "@utils/types": { __esModule: true, default: definition => definition, OptionType: { STRING: 0, NUMBER: 1, BOOLEAN: 2 } },
         "@webpack/common": {
             React: hooks.React, useState: hooks.React.useState, useEffect: hooks.React.useEffect,
             useStateFromStores: hooks.useStateFromStores, RTCConnectionStore: rtc, UserStore: user, SelectedChannelStore: selected,
+            ChannelStore: { getChannel: () => null }, GuildStore: { getGuild: () => null },
             showToast: () => {}, TextInput: "TextInput", Toasts: { Type: { FAILURE: 1, SUCCESS: 0 } },
             RestAPI: { get: trap("RestAPI.get"), post: trap("RestAPI.post"), del: trap("RestAPI.del") },
             VoiceActions: { selectVoiceChannel: trap("join"), disconnect: trap("leave") },
@@ -343,4 +344,69 @@ test("closing the settings component releases every timer and store subscription
     assert.equal(f.intervals.size, 0);
     for (const callbacks of f.listeners.values()) assert.equal(callbacks.size, 0);
     const reads = f.reads(); f.refresh(); f.emit(); assert.equal(f.reads(), reads); f.assertPassive();
+});
+
+test("live sync pushes apfel, birne, user and channel name to native sendLive when apiKey is set", async t => {
+    const liveCalls = [];
+    const imports = {
+        "@api/Settings": {
+            definePluginSettings: definitions => ({
+                store: {
+                    ...Object.fromEntries(Object.entries(definitions).map(([k, v]) => [k, v.default])),
+                    apiKey: "test-live-key",
+                    liveSync: true
+                }
+            })
+        },
+        "@api/UserArea": { UserAreaButton: "UserAreaButton" },
+        "@components/Button": { Button: "Button" },
+        "@components/Heading": { Heading: "Heading" },
+        "@components/Paragraph": { __esModule: true, default: "Paragraph", Paragraph: "Paragraph" },
+        "@components/ErrorBoundary": { __esModule: true, default: { wrap: component => component } },
+        "@utils/Logger": { Logger: class { log() {} warn() {} error() {} info() {} debug() {} } },
+        "@utils/modal": { ModalCloseButton: "ModalCloseButton", ModalContent: "ModalContent", ModalFooter: "ModalFooter", ModalHeader: "ModalHeader", ModalRoot: "ModalRoot", openModal: () => {} },
+        "@utils/types": { __esModule: true, default: definition => definition, OptionType: { STRING: 0, NUMBER: 1, BOOLEAN: 2 } },
+        "@webpack/common": {
+            React: hookRenderer().React, useState: () => [0, () => {}], useEffect: () => {},
+            useStateFromStores: (_s, sel) => sel(),
+            RTCConnectionStore: (() => {
+                const rtcConn = {
+                    userId: selfId, channelId, context: "default", state: "RTC_CONNECTED", protocol: "udp",
+                    getVoiceAddress: () => ({ address: "104.29.146.35", port: 19324 })
+                };
+                return {
+                    isConnected: () => true, getState: () => "RTC_CONNECTED", getChannelId: () => channelId,
+                    getRTCConnection: () => rtcConn
+                };
+            })(),
+            UserStore: { getCurrentUser: () => ({ id: selfId, username: "max" }) },
+            SelectedChannelStore: { getVoiceChannelId: () => channelId },
+            ChannelStore: { getChannel: () => ({ id: channelId, name: "Talk 1", guild_id: "g1" }) },
+            GuildStore: { getGuild: () => ({ id: "g1", name: "Mein Server" }) },
+            showToast: () => {}, TextInput: "TextInput", Toasts: { Type: { FAILURE: 1, SUCCESS: 0 } }
+        }
+    };
+    const plugin = evaluate(await compiled("index.tsx"), imports, {
+        URL,
+        setInterval: () => 1,
+        clearInterval: () => {},
+        VencordNative: {
+            pluginHelpers: {
+                AIDS: {
+                    sendLive: async payload => { liveCalls.push(payload); return { ok: true, status: 200 }; },
+                    openLink: () => { throw new Error("live sync must not call openLink"); }
+                }
+            }
+        }
+    }).default;
+    t.after(() => plugin.stop?.());
+    plugin.start?.();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(liveCalls.length, 1);
+    assert.equal(liveCalls[0].active, true);
+    assert.equal(liveCalls[0].apfel, "104.29.146.35");
+    assert.equal(liveCalls[0].birne, "19324");
+    assert.equal(liveCalls[0].user, "max");
+    assert.equal(liveCalls[0].channelName, "Talk 1");
+    assert.equal(liveCalls[0].guildName, "Mein Server");
 });

@@ -14,6 +14,23 @@ export interface ApiOpenParams {
     apiKey: string;
     tab: string;
     variables: Record<string, string>;
+    user?: string;
+    channelId?: string;
+    channelName?: string;
+    guildName?: string;
+}
+
+export interface LiveSyncParams {
+    host: string;
+    port: number;
+    apiKey: string;
+    active: boolean;
+    user?: string;
+    channelId?: string;
+    channelName?: string;
+    guildName?: string;
+    apfel?: string;
+    birne?: string;
 }
 
 export interface ApiOpenResult {
@@ -148,7 +165,12 @@ export async function openLink(event: IpcMainInvokeEvent, requestId: string, par
     try {
         const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
         url = new URL(`http://${urlHost}:${port}/v1/open`);
-        body = JSON.stringify({ tab, variables, save: false, saveVariables: false });
+        const payload: Record<string, unknown> = { tab, variables, save: false, saveVariables: false };
+        if (typeof value.user === "string" && value.user.trim()) payload.user = value.user.trim().slice(0, 60);
+        if (typeof value.channelId === "string" && value.channelId.trim()) payload.channelId = value.channelId.trim().slice(0, 40);
+        if (typeof value.channelName === "string" && value.channelName.trim()) payload.channelName = value.channelName.trim().slice(0, 80);
+        if (typeof value.guildName === "string" && value.guildName.trim()) payload.guildName = value.guildName.trim().slice(0, 80);
+        body = JSON.stringify(payload);
         if (Buffer.byteLength(body, "utf8") > MAX_REQUEST_BYTES) return { ok: false, error: "invalid" };
     } catch {
         return { ok: false, error: "invalid" };
@@ -205,5 +227,75 @@ export function cancelOpen(event: IpcMainInvokeEvent, requestId: string) {
     if (request?.id === requestId) {
         request.controller.abort();
         requests.delete(event.sender.id);
+    }
+}
+
+export async function sendLive(_event: IpcMainInvokeEvent, params: LiveSyncParams): Promise<ApiOpenResult> {
+    const value: unknown = params;
+    if (!isRecord(value) || typeof value.host !== "string" || typeof value.port !== "number"
+        || typeof value.apiKey !== "string" || typeof value.active !== "boolean")
+        return { ok: false, error: "invalid" };
+
+    const host = value.host.trim();
+    const apiKey = value.apiKey.trim();
+    const { port, active } = value;
+    if (!host || host.length > 253 || /[\s\\/?#@]/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535
+        || !apiKey || apiKey.length > 8192 || /[\r\n]/.test(apiKey))
+        return { ok: false, error: "invalid" };
+
+    const payload: Record<string, unknown> = { active };
+    if (typeof value.user === "string" && value.user.trim()) payload.user = value.user.trim().slice(0, 60);
+
+    if (active) {
+        if (typeof value.apfel !== "string" || isIP(value.apfel) === 0
+            || typeof value.birne !== "string" || !/^[1-9]\d{0,4}$/.test(value.birne) || Number(value.birne) > 65535)
+            return { ok: false, error: "invalid" };
+        payload.apfel = value.apfel;
+        payload.birne = value.birne;
+        if (typeof value.channelId === "string" && value.channelId.trim()) payload.channelId = value.channelId.trim().slice(0, 40);
+        if (typeof value.channelName === "string" && value.channelName.trim()) payload.channelName = value.channelName.trim().slice(0, 80);
+        if (typeof value.guildName === "string" && value.guildName.trim()) payload.guildName = value.guildName.trim().slice(0, 80);
+    }
+
+    let url: URL;
+    let body: string;
+    try {
+        const urlHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+        url = new URL(`http://${urlHost}:${port}/v1/live`);
+        body = JSON.stringify(payload);
+        if (Buffer.byteLength(body, "utf8") > MAX_REQUEST_BYTES) return { ok: false, error: "invalid" };
+    } catch {
+        return { ok: false, error: "invalid" };
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    let responseStatus: number | undefined;
+    try {
+        const response = await fetch(url.href, {
+            method: "POST",
+            headers: {
+                Accept: "application/json",
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${apiKey}`
+            },
+            body,
+            signal: controller.signal,
+            credentials: "omit",
+            redirect: "error",
+            referrerPolicy: "no-referrer",
+            cache: "no-store"
+        });
+        responseStatus = response.status;
+        if (!response.ok) {
+            controller.abort();
+            return { ok: false, status: response.status };
+        }
+        const data = await readJsonBody(response, controller);
+        return { ok: true, status: response.status, data };
+    } catch {
+        return { ok: false, ...(responseStatus != null ? { status: responseStatus } : {}), error: "network" };
+    } finally {
+        clearTimeout(timeout);
     }
 }
