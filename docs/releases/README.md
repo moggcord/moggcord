@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.88](1.18.88.md) | Live voice/channel telemetry to `/v1/live` in AIDS without cooldown usage | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.88) |
 | [1.18.87](1.18.87.md) | ServerCloner is back, and copying bot embeds works | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.87) |
 | [1.18.86](1.18.86.md) | Add live per-tab cooldown lock and countdown to AIDS | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.86) |
 | [1.18.85](1.18.85.md) | Update AIDS button/toast labels to Start AIDS / AIDS started | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.85) |
