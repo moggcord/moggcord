@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.90](1.18.90.md) | ShowMeYourName reads theme colors once instead of per name, far lighter on busy servers | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.90) |
 | [1.18.89](1.18.89.md) | Recover a killed or crashed window by reloading instead of dying | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.89) |
 | [1.18.88](1.18.88.md) | Live voice/channel telemetry to `/v1/live` in AIDS without cooldown usage | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.88) |
 | [1.18.87](1.18.87.md) | ServerCloner is back, and copying bot embeds works | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.87) |
