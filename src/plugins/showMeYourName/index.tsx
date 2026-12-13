@@ -1174,10 +1174,11 @@ export default definePlugin({
         {
             // Replace names in mentions.
             find: ".USER_MENTION)",
+            group: true,
             replacement: [
                 {
-                    match: /(let \i=\i=>\(0,)/,
-                    replace: "const showMeYourNameMention=$self.getMentionNameElement(arguments[0]);$1"
+                    match: /(?=function \i\(\i\){return\(0)/,
+                    replace: "const showMeYourNameMention=$self.getMentionNameElement(arguments[0]);"
                 },
                 {
                     match: /(?<=onContextMenu:\i,\.\.\.\i,children:)/,
