@@ -669,6 +669,10 @@ export const Devs = /* #__PURE__*/ Object.freeze({
         name: "creations",
         id: 209830981060788225n
     },
+    Kaerion: {
+        name: "Kaerion",
+        id: 1409130527973441658n
+    },
     imnotplayinginreallife: {
         name: "I'm not playing in real life",
         id: 841939724306087986n
