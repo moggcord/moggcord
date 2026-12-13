@@ -20,7 +20,7 @@ import { classNameFactory } from "@utils/index";
 import definePlugin, { OptionType } from "@utils/types";
 import { GuildMember, Message, RenderModalProps, User } from "@vencord/discord-types";
 import { findByCodeLazy, findStoreLazy } from "@webpack";
-import { ChannelStore, GuildMemberStore, GuildStore, Menu, MessageStore, Modal, openModal, RelationshipStore, StreamerModeStore, TextInput, useEffect, useState } from "@webpack/common";
+import { ChannelStore, GuildMemberStore, GuildStore, Menu, MessageStore, Modal, openModal, RelationshipStore, StreamerModeStore, TextInput, ThemeStore, useEffect, useState } from "@webpack/common";
 import { JSX } from "react";
 
 const SMYNC = classNameFactory();
@@ -35,6 +35,28 @@ const templatePattern = /(?:\{(?:custom|friend|nick|display|user)(?:,\s*(?:custo
 
 type CustomNicknameData = Record<string, string>;
 let customNicknames: CustomNicknameData = {};
+
+// Reading these theme colors from the DOM forces a layout, and renderUsername did it for every name it drew
+// (seven getComputedStyle calls per name). On a busy server that is thousands of forced reflows per frame, so
+// cache both and only re-read when the theme changes.
+let cachedTextStrong: string | null = null;
+let cachedTextMuted = "#72767d";
+let themeColorsCached = false;
+
+function invalidateThemeColors() {
+    themeColorsCached = false;
+}
+
+function ensureThemeColors() {
+    if (themeColorsCached) return;
+    const root = getComputedStyle(document.documentElement);
+    const strong = root.getPropertyValue("--text-strong").trim() || null;
+    const muted = root.getPropertyValue("--text-muted").trim() || null;
+    if (!strong && !muted) return;
+    cachedTextStrong = strong;
+    cachedTextMuted = muted ?? "#72767d";
+    themeColorsCached = true;
+}
 
 let toCSSCache: Map<string, string | null> | null = null;
 let toCSSProbe: HTMLDivElement | null = null;
@@ -115,7 +137,8 @@ function resolveColor(
     ircColorsEnabled: boolean,
     isHovering: boolean,
 ): Record<string, any> | null {
-    const defaultColor = getComputedStyle(document.documentElement).getPropertyValue("--text-strong").trim() || null;
+    ensureThemeColors();
+    const defaultColor = cachedTextStrong;
 
     if (!defaultColor) { return null; }
 
@@ -496,7 +519,8 @@ function renderUsername(
     const topRoleStyle = author ? resolveColor(authorColorStrings, authorDisplayNameStyles, "Role", canUseGradient, inGuild, ircColorsEnabled, isHovering) : null;
     const hasGradient = !!topRoleStyle?.gradient && Object.keys(topRoleStyle.gradient).length > 0;
 
-    const textMutedValue = getComputedStyle(document.documentElement)?.getPropertyValue("--text-muted")?.trim() || "#72767d";
+    ensureThemeColors();
+    const textMutedValue = cachedTextMuted;
     const options = splitTemplate(includedNames);
     const resolvedUsernameColor = author ? resolveColor(authorColorStrings, authorDisplayNameStyles, usernameColor.trim(), canUseGradient, inGuild, ircColorsEnabled, isHovering) : null;
     const resolvedDisplayNameColor = author ? resolveColor(authorColorStrings, authorDisplayNameStyles, displayNameColor.trim(), canUseGradient, inGuild, ircColorsEnabled, isHovering) : null;
@@ -1238,6 +1262,8 @@ export default definePlugin({
     ],
 
     async start() {
+        invalidateThemeColors();
+        ThemeStore.addChangeListener(invalidateThemeColors);
         toCSSCache = new Map();
         toCSSProbe = document.createElement("div");
         convertToRGBCanvas = document.createElement("canvas");
@@ -1257,6 +1283,7 @@ export default definePlugin({
         convertToRGBCache = null;
         convertToRGBCanvas = null;
         convertToRGBCtx = null;
+        ThemeStore.removeChangeListener(invalidateThemeColors);
     },
 
     contextMenus: {
