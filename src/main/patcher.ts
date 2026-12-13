@@ -42,6 +42,11 @@ console.log("[Moggcord] Starting up...");
 installCrashLogHandlers(app);
 console.log("[Moggcord] Crash diagnostics enabled — log:", crashLogPath());
 
+// Reload a window whose renderer was killed or crashed instead of leaving it dead, but stop after a few
+// tries in a minute so a renderer that keeps dying (antivirus, out of memory) doesn't reload forever.
+const RENDERER_RELOAD_WINDOW_MS = 60_000;
+const RENDERER_RELOAD_LIMIT = 3;
+
 const PATCHER_DIR = getPatcherInstallDir();
 syncDistToLocal(PATCHER_DIR);
 if (!validateMoggcordDist(PATCHER_DIR)) {
@@ -182,8 +187,21 @@ if (!IS_VANILLA) {
                 this.webContents.on("responsive", () => {
                     console.log("[Moggcord] Window responsive again");
                 });
+                let recentReloads: number[] = [];
                 this.webContents.on("render-process-gone", (_event, details) => {
                     console.error("[Moggcord] WebContents render-process-gone:", details);
+                    if (details.reason === "clean-exit" || this.isDestroyed()) return;
+
+                    const now = Date.now();
+                    recentReloads = recentReloads.filter(at => now - at < RENDERER_RELOAD_WINDOW_MS);
+                    if (recentReloads.length >= RENDERER_RELOAD_LIMIT) {
+                        crashLog(`render-process-gone gave up after ${recentReloads.length} reloads reason=${details.reason}`);
+                        return;
+                    }
+
+                    recentReloads.push(now);
+                    crashLog(`render-process-gone recovering reload=${recentReloads.length} reason=${details.reason}`);
+                    this.webContents.reload();
                 });
 
                 if (isMainWindow) {
