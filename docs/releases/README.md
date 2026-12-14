@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.94](1.18.94.md) | Closing the server banner lasts until the next Discord restart | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.94) |
 | [1.18.93](1.18.93.md) | Server banner only shows for people who haven't joined | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.93) |
 | [1.18.92](1.18.92.md) | New JumpToTop button, Moggcord server banner in settings | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.92) |
 | [1.18.91](1.18.91.md) | Messages with a user mention no longer fail to load with ShowMeYourName | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.91) |
