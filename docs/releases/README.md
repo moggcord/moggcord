@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.92](1.18.92.md) | New JumpToTop button, Moggcord server banner in settings | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.92) |
 | [1.18.91](1.18.91.md) | Messages with a user mention no longer fail to load with ShowMeYourName | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.91) |
 | [1.18.90](1.18.90.md) | ShowMeYourName reads theme colors once instead of per name, far lighter on busy servers | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.90) |
 | [1.18.89](1.18.89.md) | Recover a killed or crashed window by reloading instead of dying | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.89) |
