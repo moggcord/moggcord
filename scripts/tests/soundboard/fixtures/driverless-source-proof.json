@@ -1,0 +1,24 @@
+{
+  "sourceURL": "https://discord.com/assets/web.7313b47fcaa51471.js",
+  "sourceSHA256": "738c2dd294de17724f70c0757060abd49d6d1954cdfd2fa508f61af848b69198",
+  "sourceBytes": 13530651,
+  "modules": {
+    "factory": {
+      "id": 205693,
+      "bytes": 668,
+      "sha256": "e61d94b3e119b51a2e0db313f76a9e8a8a12227ae83f3ccb5749cf765e3bd4e0"
+    },
+    "browser": {
+      "id": 510098,
+      "bytes": 94171,
+      "sha256": "1caf1ee7d0388c26c060e0f66239d4b666605d01e32bb319eec946659b20c384"
+    }
+  },
+  "checks": {
+    "enableReleasesPreviousStreamBeforeAcquire": true,
+    "noAlreadyEnabledEarlyReturnBeforeAcquire": true,
+    "krispDisposeCapturesRawStream": true,
+    "krispDisposeDoesNotReadThisStream": true,
+    "audioEnableCharacters": 1904
+  }
+}

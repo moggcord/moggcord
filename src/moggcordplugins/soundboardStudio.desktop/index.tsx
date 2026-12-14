@@ -1,0 +1,177 @@
+/*
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Moggcord contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+import * as DataStore from "@api/DataStore";
+import { Settings, SettingsStore } from "@api/Settings";
+import { UserAreaButton, type UserAreaButtonFactory, type UserAreaRenderProps } from "@api/UserArea";
+import { Button } from "@components/Button";
+import ErrorBoundary from "@components/ErrorBoundary";
+import { Paragraph } from "@components/Paragraph";
+import { classNameFactory } from "@utils/css";
+import { Logger } from "@utils/Logger";
+import { closeModal, ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalRoot, ModalSize, openModal } from "@utils/modal";
+import definePlugin from "@utils/types";
+import { React, showToast, Toasts } from "@webpack/common";
+
+import { desktopMedia, routeDesktopSource, stopDesktopCaptures } from "./capture";
+import { browserFirst, browserVideoSupported, driverlessPatches, getDaveProtocolVersion, getVoiceStereoDiagnostics, markDaveStoreReady, mixedVoiceActivity, prepareVoiceResources, registerVoiceInput, replaceVoiceInputStream, reportDaveWorkerFailure, setDiscordMixedInput, shouldUseStereo, stereoAnswer, stereoOffer, stopDriverless } from "./driverless";
+import { createSoundboardEngine, type SoundboardEngine } from "./engine";
+import { SoundboardIcon } from "./icons";
+import { fetchOnlineSound, searchOnlineSounds } from "./online";
+import { Panel } from "./Panel";
+import type { SavedSoundboard } from "./types";
+
+const cl = classNameFactory("sbst-");
+const logger = new Logger("SoundboardStudio");
+const STORAGE_KEY = "SoundboardStudio.local.v1";
+const PAD_CODES = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"];
+let active = false;
+let engine: SoundboardEngine | undefined;
+let opening: Promise<SoundboardEngine> | undefined;
+let modalKey: string | undefined;
+let recoveringVoice = false;
+
+function fallbackToNativeVoice(reason: string): void {
+    if (recoveringVoice) return;
+    recoveringVoice = true;
+    logger.warn("Direct voice initialization failed. Restoring Discord's native voice backend.", reason);
+    const restore = async () => {
+        try {
+            Settings.plugins.SoundboardStudio.enabled = false;
+            await VencordNative.settings.set(SettingsStore.plain, "plugins.SoundboardStudio.enabled");
+            // The main process now holds the disabled setting. A renderer reload
+            // rebuilds the media engine with Discord's original backend.
+            location.reload();
+        } catch (error) {
+            logger.error("Automatic voice recovery could not be saved. Disable Soundboard Studio in Plugins and restart Discord.", error);
+        }
+    };
+    void restore();
+}
+
+function chooseAudioFiles(): Promise<File[]> {
+    return new Promise(resolve => {
+        let finished = false;
+        const finish = (files: File[]) => {
+            if (finished) return;
+            finished = true;
+            resolve(files);
+            if (pickerKey) closeModal(pickerKey);
+        };
+        const pickerKey = openModal(props => <ModalRoot transitionState={props.transitionState} size={ModalSize.SMALL} aria-label="Import audio files">
+            <ModalHeader><h2>Import audio</h2><ModalCloseButton onClick={props.onClose} /></ModalHeader>
+            <ModalContent>
+                <Paragraph>Choose local audio files. Your library stays on this device.</Paragraph>
+                <input type="file" multiple accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aac,.opus,.webm" aria-label="Choose audio files"
+                    onChange={event => finish(Array.from(event.currentTarget.files ?? []))} />
+            </ModalContent>
+            <ModalFooter><Button variant="secondary" onClick={() => finish([])}>Cancel</Button></ModalFooter>
+        </ModalRoot>, { onCloseCallback: () => finish([]) });
+    });
+}
+
+async function ensureEngine(): Promise<SoundboardEngine> {
+    if (!active) throw new Error("Enable Soundboard Studio first.");
+    if (engine) return engine;
+    opening ??= createSoundboardEngine({
+        voiceTransport: "stream",
+        load: () => DataStore.get<SavedSoundboard>(STORAGE_KEY),
+        save: value => DataStore.set(STORAGE_KEY, value),
+        chooseAudioFiles,
+        setDiscordMixedInput
+    });
+    try {
+        const created = await opening;
+        if (!active) {
+            await created.dispose();
+            throw new Error("Soundboard Studio was disabled.");
+        }
+        engine = created;
+        return created;
+    } finally { opening = undefined; }
+}
+
+async function openSoundboard(): Promise<void> {
+    try {
+        if (modalKey) return;
+        const controller = await ensureEngine();
+        modalKey = openModal(props => <ModalRoot transitionState={props.transitionState} size={ModalSize.DYNAMIC} className={cl("modal")} aria-label="Soundboard Studio">
+            <Panel engine={controller} onClose={props.onClose} searchOnline={searchOnlineSounds} fetchOnline={fetchOnlineSound} diagnoseVoice={async () => {
+                const result = await getVoiceStereoDiagnostics();
+                result.details.unshift(...controller.getVoiceLatencyDiagnostics());
+                const state = controller.getSnapshot();
+                result.details.unshift(`Mixer settings: input +${state.settings.inputGain} dB; microphone output boost +${state.settings.microphoneOutputBoost} dB; master ${state.settings.masterVolume}%.`);
+                logger.info("Local voice stereo diagnostics", JSON.stringify(result));
+                return result;
+            }} />
+        </ModalRoot>, { modalKey: "SoundboardStudio", onCloseCallback: () => { modalKey = undefined; } });
+    } catch (error) {
+        logger.error("Could not open the soundboard", error);
+        showToast(error instanceof Error ? error.message : "Could not open the soundboard.", Toasts.Type.FAILURE);
+    }
+}
+
+function padShortcut(event: KeyboardEvent): void {
+    if (!active || !engine || !event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+    const { target } = event;
+    if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+    const index = PAD_CODES.indexOf(event.code);
+    const sound = engine.getSnapshot().slots[index];
+    if (index < 0 || !sound) return;
+    event.preventDefault();
+    void engine.playSound(sound).catch(error => showToast(error instanceof Error ? error.message : "Could not play the sound.", Toasts.Type.FAILURE));
+}
+
+function SoundboardButton({ iconForeground, hideTooltips, nameplate }: UserAreaRenderProps) {
+    return <UserAreaButton icon={<SoundboardIcon className={iconForeground} />} tooltipText={hideTooltips ? undefined : "Soundboard Studio"}
+        aria-label="Open Soundboard Studio" plated={nameplate != null} onClick={() => { void openSoundboard(); }} />;
+}
+
+export default definePlugin({
+    name: "SoundboardStudio",
+    description: "Mix your microphone, sounds and music with independent controls, effects and a sound library.",
+    authors: [{ name: "Moggcord contributors", id: 0n }],
+    enabledByDefault: false,
+    patches: driverlessPatches,
+    browserFirst,
+    browserVideoSupported,
+    desktopMedia,
+    routeDesktopSource,
+    markDaveStoreReady,
+    prepareVoiceResources,
+    getDaveProtocolVersion,
+    reportDaveWorkerFailure,
+    shouldUseStereo,
+    stereoOffer,
+    stereoAnswer,
+    fallbackToNativeVoice,
+    registerVoiceInput,
+    replaceVoiceInputStream,
+    mixedVoiceActivity,
+    settingsAboutComponent: () => <>
+        <Paragraph>Import local audio, assign twelve sound pads, and mix music with your microphone. Alt+1 through Alt+0, Alt+- and Alt+= play assigned pads.</Paragraph>
+        <Paragraph>Pitch and 8D affect your microphone. Music and sound pads keep their own controls. Pitch adds processing delay; stereo playback also depends on the voice connection and the listener's setup. The limiter controls peaks and does not remove pitch artifacts.</Paragraph>
+        <Paragraph>Use Check voice audio to inspect the current connection. Restart Discord after enabling or disabling this plugin.</Paragraph>
+        <Button onClick={() => { void openSoundboard(); }}>Open soundboard</Button>
+    </>,
+    userAreaButton: { icon: SoundboardIcon, render: ErrorBoundary.wrap(SoundboardButton, { noop: true }) as UserAreaButtonFactory },
+    start() {
+        active = true;
+        window.addEventListener("keydown", padShortcut);
+    },
+    async stop() {
+        active = false;
+        window.removeEventListener("keydown", padShortcut);
+        if (modalKey) closeModal(modalKey);
+        modalKey = undefined;
+        try { await engine?.dispose(); }
+        finally {
+            engine = undefined;
+            stopDesktopCaptures();
+            await stopDriverless();
+        }
+    }
+});
