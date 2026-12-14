@@ -6,7 +6,6 @@
 
 import "./ServerBanner.css";
 
-import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Heading } from "@components/Heading";
@@ -15,13 +14,15 @@ import { classNameFactory } from "@utils/css";
 import { openInviteModal } from "@utils/discord";
 import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
-import { GuildStore, IconUtils, useStateFromStores } from "@webpack/common";
+import { GuildStore, IconUtils, useState, useStateFromStores } from "@webpack/common";
 
 const cl = classNameFactory("vc-server-banner-");
 const logger = new Logger("ServerBanner");
 const MOGGCORD_GUILD_ID = "1508856416138694686";
 const MOGGCORD_INVITE = "moggcord";
 const MOGGCORD_ICON_HASH = "a_0574ac2d78f56341de55684d2d850c0a";
+
+let dismissedThisSession = false;
 
 function CloseIcon() {
     return (
@@ -32,10 +33,10 @@ function CloseIcon() {
 }
 
 export default ErrorBoundary.wrap(function ServerBanner() {
-    const settings = useSettings(["dismissedServerBanner"]);
+    const [dismissed, setDismissed] = useState(dismissedThisSession);
     const joined = useStateFromStores([GuildStore], () => GuildStore.getGuild(MOGGCORD_GUILD_ID) != null);
 
-    if (joined || settings.dismissedServerBanner) return null;
+    if (joined || dismissed) return null;
 
     return (
         <div className={cl("root")}>
@@ -62,7 +63,10 @@ export default ErrorBoundary.wrap(function ServerBanner() {
                 className={cl("close")}
                 aria-label={t("Close")}
                 title={t("Close")}
-                onClick={() => { settings.dismissedServerBanner = true; }}
+                onClick={() => {
+                    dismissedThisSession = true;
+                    setDismissed(true);
+                }}
             >
                 <CloseIcon />
             </button>
