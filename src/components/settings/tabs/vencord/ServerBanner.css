@@ -1,0 +1,57 @@
+.vc-server-banner-root {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 20px;
+    padding: 16px 52px 16px 16px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background:
+        linear-gradient(120deg, color-mix(in srgb, var(--control-brand-foreground, #5865f2) 24%, transparent), transparent 65%),
+        var(--background-base-lower);
+}
+
+.vc-server-banner-icon {
+    flex-shrink: 0;
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    object-fit: cover;
+}
+
+.vc-server-banner-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.vc-server-banner-title {
+    margin: 0 0 4px;
+}
+
+.vc-server-banner-description {
+    margin: 0;
+    color: var(--text-muted);
+}
+
+.vc-server-banner-join {
+    flex-shrink: 0;
+}
+
+.vc-server-banner-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    padding: 4px;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: var(--interactive-normal);
+    cursor: pointer;
+}
+
+.vc-server-banner-close:hover {
+    background: var(--background-mod-subtle);
+    color: var(--interactive-hover);
+}

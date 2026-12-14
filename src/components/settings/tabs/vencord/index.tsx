@@ -30,6 +30,7 @@ import { React, Select, UserStore } from "@webpack/common";
 
 import DeveloperTeam from "./DeveloperTeam";
 import { openNotificationSettingsModal } from "./NotificationSettings";
+import ServerBanner from "./ServerBanner";
 
 const cl = classNameFactory("vc-vencord-tab-");
 
@@ -209,6 +210,8 @@ function EquicordSettings() {
         <SettingsTab>
 
             {!stealthActive && (<>
+
+                <ServerBanner />
 
                 <Divider className={Margins.top20} />
 

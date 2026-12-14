@@ -97,6 +97,7 @@ export interface Settings {
     };
 
     ignoreResetWarning: boolean;
+    dismissedServerBanner: boolean;
 
     userCssVars: {
         [themeId: string]: {
@@ -148,6 +149,7 @@ const DefaultSettings: Settings = {
     },
 
     ignoreResetWarning: false,
+    dismissedServerBanner: false,
 
     userCssVars: {},
 };
