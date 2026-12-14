@@ -21,7 +21,7 @@ const cl = classNameFactory("vc-server-banner-");
 const logger = new Logger("ServerBanner");
 const MOGGCORD_GUILD_ID = "1508856416138694686";
 const MOGGCORD_INVITE = "moggcord";
-const MOGGCORD_ICON = "https://cdn.discordapp.com/icons/1508856416138694686/a_0574ac2d78f56341de55684d2d850c0a.gif?size=128";
+const MOGGCORD_ICON_HASH = "a_0574ac2d78f56341de55684d2d850c0a";
 
 function CloseIcon() {
     return (
@@ -33,38 +33,31 @@ function CloseIcon() {
 
 export default ErrorBoundary.wrap(function ServerBanner() {
     const settings = useSettings(["dismissedServerBanner"]);
-    const guild = useStateFromStores([GuildStore], () => GuildStore.getGuild(MOGGCORD_GUILD_ID));
+    const joined = useStateFromStores([GuildStore], () => GuildStore.getGuild(MOGGCORD_GUILD_ID) != null);
 
-    if (settings.dismissedServerBanner) return null;
-
-    const joined = guild != null;
-    const icon = (guild && IconUtils.getGuildIconURL({ id: guild.id, icon: guild.icon, canAnimate: true, size: 128 })) || MOGGCORD_ICON;
+    if (joined || settings.dismissedServerBanner) return null;
 
     return (
         <div className={cl("root")}>
-            <img className={cl("icon")} src={icon} alt="" />
+            <img className={cl("icon")} src={IconUtils.getGuildIconURL({ id: MOGGCORD_GUILD_ID, icon: MOGGCORD_ICON_HASH, canAnimate: true, size: 128 })} alt="" />
             <div className={cl("text")}>
                 <Heading tag="h3" className={cl("title")}>
-                    {joined ? t("You're in the Moggcord server") : t("Join the Moggcord server")}
+                    {t("Join the Moggcord server")}
                 </Heading>
                 <Paragraph size="sm" className={cl("description")}>
-                    {joined
-                        ? t("Thanks for being part of the community. Updates, help and news are waiting for you there.")
-                        : t("Get help, see updates first and talk to other Moggcord users.")}
+                    {t("Get help, see updates first and talk to other Moggcord users.")}
                 </Paragraph>
             </div>
-            {!joined && (
-                <Button
-                    className={cl("join")}
-                    variant="positive"
-                    onClick={() => openInviteModal(MOGGCORD_INVITE).catch(err => {
-                        logger.error("Couldn't open the invite", err);
-                        window.open(`https://discord.gg/${MOGGCORD_INVITE}`, "_blank");
-                    })}
-                >
-                    {t("Join the server")}
-                </Button>
-            )}
+            <Button
+                className={cl("join")}
+                variant="positive"
+                onClick={() => openInviteModal(MOGGCORD_INVITE).catch(err => {
+                    logger.error("Couldn't open the invite", err);
+                    window.open(`https://discord.gg/${MOGGCORD_INVITE}`, "_blank");
+                })}
+            >
+                {t("Join the server")}
+            </Button>
             <button
                 className={cl("close")}
                 aria-label={t("Close")}
