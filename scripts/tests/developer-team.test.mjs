@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { build } from "esbuild";
 
-const ids = ["95630197306433536", "124942147727261696", "726084725441036310"];
+const ids = ["95630197306433536", "124942147727261696"];
 const compiled = await build({ entryPoints: ["src/components/settings/tabs/vencord/DeveloperTeam.tsx"], bundle: true, platform: "node", format: "cjs", write: false, external: ["@components/*", "@utils/*", "@webpack/common"], loader: { ".css": "empty" } });
 const flush = async () => { await new Promise(resolve => setImmediate(resolve)); };
 
@@ -54,8 +54,8 @@ test("team uses the exact Discord IDs, refreshes cached profiles and displays cu
     const s = mount(async (id, users) => users.set(id, user(id, `Current ${id}`, "new.gif")));
     await flush();
     assert.deepEqual(s.calls.map(args => Array.from(args)), ids.map(id => [id, undefined, false]));
-    let tree = s.render(); assert.equal(nodes(tree, "Card").length, 3);
-    assert.deepEqual(nodes(tree, "Heading").filter(node => node.props.tag === "h4").map(text), ["Owner", "Owner", "Owner"]);
+    let tree = s.render(); assert.equal(nodes(tree, "Card").length, ids.length);
+    assert.deepEqual(nodes(tree, "Heading").filter(node => node.props.tag === "h4").map(text), ids.map(() => "Owner"));
     assert.deepEqual(nodes(tree, "Avatar").map(node => node.props.src), ids.map(id => `fixture://${id}/new.gif`));
     assert(text(tree).includes(`Current ${ids[0]}`)); assert(!text(tree).includes("Main Developer")); assert(!text(tree).includes("Co-Owner"));
     s.users.set(ids[0], user(ids[0], "Changed display name", "changed.gif")); tree = s.render();
@@ -66,21 +66,21 @@ test("team uses the exact Discord IDs, refreshes cached profiles and displays cu
 test("one unavailable Discord profile keeps the other owners visible and shows the missing account ID", async () => {
     const s = mount(async (id, users) => { if (id === ids[1]) throw new Error("Unavailable"); users.set(id, user(id, id, "avatar.png")); });
     await flush(); const tree = s.render();
-    assert.equal(nodes(tree, "Card").length, 3); assert.equal(nodes(tree, "Avatar").filter(node => node.props.src).length, 2);
+    assert.equal(nodes(tree, "Card").length, ids.length); assert.equal(nodes(tree, "Avatar").filter(node => node.props.src).length, ids.length - 1);
     assert(text(tree).includes("Discord profile unavailable")); assert(text(tree).includes(ids[1])); assert.equal(s.warnings.length, 1);
     s.unmount();
 });
 
 test("visible teams refresh every minute and on focus; hidden windows and unmounted teams stop polling", async () => {
-    const s = mount(); await flush(); assert.equal(s.calls.length, 3);
-    s.document.hidden = true; s.intervals.get(1)(); await flush(); assert.equal(s.calls.length, 3);
-    s.document.hidden = false; s.intervals.get(1)(); await flush(); assert.equal(s.calls.length, 6);
-    s.listeners.get("focus")(); await flush(); assert.equal(s.calls.length, 9);
+    const s = mount(); await flush(); assert.equal(s.calls.length, ids.length);
+    s.document.hidden = true; s.intervals.get(1)(); await flush(); assert.equal(s.calls.length, ids.length);
+    s.document.hidden = false; s.intervals.get(1)(); await flush(); assert.equal(s.calls.length, ids.length * 2);
+    s.listeners.get("focus")(); await flush(); assert.equal(s.calls.length, ids.length * 3);
     s.unmount(); assert.equal(s.intervals.size, 0); assert.equal(s.listeners.size, 0);
 });
 
 test("overlapping refreshes are skipped and late responses cannot update an unmounted team", async () => {
     let finish; const pending = new Promise(resolve => { finish = resolve; }); const s = mount(() => pending);
-    s.intervals.get(1)(); s.listeners.get("focus")(); assert.equal(s.calls.length, 3);
+    s.intervals.get(1)(); s.listeners.get("focus")(); assert.equal(s.calls.length, ids.length);
     s.unmount(); const writes = s.writes(); finish(); await flush(); assert.equal(s.writes(), writes);
 });
