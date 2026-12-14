@@ -19,7 +19,7 @@ import { Avatar, React, UserStore, useStateFromStores } from "@webpack/common";
 
 const cl = classNameFactory("vc-developer-team-");
 const logger = new Logger("DeveloperTeam");
-const OWNER_IDS = ["95630197306433536", "124942147727261696", "726084725441036310"];
+const OWNER_IDS = ["95630197306433536", "124942147727261696"];
 const REFRESH_INTERVAL = 60_000;
 
 export default ErrorBoundary.wrap(function DeveloperTeam() {
