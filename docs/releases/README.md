@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.18.98](1.18.98.md) | Shared profiles show only the profile card again, without the raw text above it | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.98) |
 | [1.18.97](1.18.97.md) | Shared profile cards are taller so profile frames no longer look squashed | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.97) |
 | [1.18.96](1.18.96.md) | Soundboard Studio sends your mix automatically and gets a new dashboard | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.96) |
 | [1.18.95](1.18.95.md) | Soundboard Studio mixes microphone, sound pads and music into voice | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.95) |
