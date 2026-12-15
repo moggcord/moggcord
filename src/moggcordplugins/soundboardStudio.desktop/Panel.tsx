@@ -267,6 +267,7 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
 
     const currentPage = PAGES.find(item => item.id === page) ?? PAGES[0];
     const assignedPads = snapshot.slots.filter(Boolean).length;
+    const favorites = snapshot.sounds.filter(sound => sound.favorite).length;
     const level = (value: number) => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
     const outputLevel = level(snapshot.outputLevel);
     const inputLevel = level(snapshot.inputLevel);
@@ -303,7 +304,7 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
                     <div className={cl("board-main")}>
                         <div className={cl("stats")}>
                             <div className={cl("stat")}><span>Pads assigned</span><strong>{assignedPads}<small>/{SLOT_COUNT}</small></strong><em>Alt+1 to Alt+=</em></div>
-                            <div className={cl("stat")}><span>Sounds</span><strong>{snapshot.sounds.length}</strong><em>{snapshot.sounds.filter(sound => sound.favorite).length} favorites</em></div>
+                            <div className={cl("stat")}><span>Sounds</span><strong>{snapshot.sounds.length}</strong><em>{favorites} {favorites === 1 ? "favorite" : "favorites"}</em></div>
                             <div className={cl("stat")}><span>Music</span><strong>{snapshot.tracks.length}</strong><em>{snapshot.musicPlaying ? "Playing now" : "Tracks in queue"}</em></div>
                         </div>
                         <section className={cl("block", "pads-panel")} aria-labelledby="sbst-pads-title">
