@@ -33,6 +33,7 @@ const PAGES = [
     { id: "effects", name: "Effects", icon: "sliders", description: "Pitch, stereo, equalizer and 8D for your microphone." },
     { id: "voice", name: "Voice", icon: "headphones", description: "What is sent to Discord and a check of the connection." }
 ] as const satisfies readonly { id: string; name: string; icon: IconName; description: string; }[];
+const VISUALIZER_BARS = Array.from({ length: 40 }, (_, index) => 0.35 + 0.65 * Math.abs(Math.sin(index * 1.7) * Math.cos(index * 0.45)));
 const VOICE_STATES = { live: "Live in voice", waiting: "Waiting for a call", off: "Not sending" };
 const fill = (value: number, min: number, max: number) => ({ "--sbst-fill": `${Math.max(0, Math.min(100, (value - min) / (max - min || 1) * 100))}%` }) as React.CSSProperties;
 const decibels = (value: number) => `${value > 0 ? "+" : ""}${value} dB`;
@@ -294,12 +295,19 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
             {error && <div className={cl("error")} role="alert">{error}</div>}
 
             {page === "soundboard" && <div className={cl("content")}>
-                <div className={cl("stats")}>
-                    <div className={cl("stat")}><Icon name="wave" /><div><span>Pads</span><strong>{assignedPads}/{SLOT_COUNT}</strong></div></div>
-                    <div className={cl("stat")}><Icon name="folder" /><div><span>Library</span><strong>{snapshot.sounds.length} sounds</strong></div></div>
-                    <div className={cl("stat")}><Icon name="music" /><div><span>Music</span><strong>{snapshot.musicPlaying ? "Playing" : snapshot.tracks.length ? "Paused" : "No queue"}</strong></div></div>
-                    <div className={cl("stat", voiceState)}><Icon name="headphones" /><div><span>Voice</span><strong>{VOICE_STATES[voiceState]}</strong></div></div>
-                </div>
+                <section className={cl("hero", voiceState)} aria-label="Mix overview">
+                    <div className={cl("hero-text")}>
+                        <span className={cl("hero-pill")}><span className={cl("voice-dot")} aria-hidden="true" />{VOICE_STATES[voiceState]}</span>
+                        <strong className={cl("hero-title")}>Your mix</strong>
+                        <span className={cl("hero-status")}>{snapshot.status}</span>
+                        <div className={cl("hero-stats")}>
+                            <div><strong>{assignedPads}<small>/{SLOT_COUNT}</small></strong><span>Pads</span></div>
+                            <div><strong>{snapshot.sounds.length}</strong><span>Sounds</span></div>
+                            <div><strong>{snapshot.tracks.length}</strong><span>{snapshot.musicPlaying ? "Tracks · playing" : "Tracks"}</span></div>
+                        </div>
+                    </div>
+                    <div className={cl("visualizer")} aria-hidden="true">{VISUALIZER_BARS.map((shape, index) => <i key={index} style={{ height: `${Math.max(6, Math.min(100, (Number.isFinite(snapshot.outputLevel) ? snapshot.outputLevel : 0) * 150 * shape))}%` }} />)}</div>
+                </section>
                 <section className={cl("card", "pads-panel")} aria-labelledby="sbst-pads-title">
                 <div className={cl("section-heading")}><h2 id="sbst-pads-title"><Icon name="wave" size={26} />My sounds</h2><div className={cl("toolbar")}>
                     <Button size="small" className={cl("button", "primary")} disabled={busy} onClick={() => { void run(() => engine.importSounds()); }}><Icon name="plus" />Add sound</Button>
