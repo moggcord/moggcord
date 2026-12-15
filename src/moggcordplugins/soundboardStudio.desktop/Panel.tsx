@@ -26,6 +26,14 @@ const MICROPHONE_TABS = [{ id: "voice", name: "Voice" }, { id: "equalizer", name
 const PITCH_PRESETS = [{ name: "Deep", value: -4 }, { name: "Natural", value: 0 }, { name: "Bright", value: 4 }];
 const SPATIAL_MODES = [{ id: "orbit", name: "Orbit" }, { id: "sweep", name: "Sweep" }, { id: "ping-pong", name: "Ping-pong" }] as const;
 const SPATIAL_PRESETS = [{ name: "Slow", value: 0.25 }, { name: "Quick", value: 2 }, { name: "Fast", value: 6 }];
+const PAGES = [
+    { id: "soundboard", name: "Soundboard", icon: "wave", description: "Your pads, sound library and online sounds." },
+    { id: "music", name: "Music", icon: "music", description: "Play music into voice with its own EQ and queue." },
+    { id: "microphone", name: "Microphone", icon: "mic", description: "Input device, levels, processing and monitoring." },
+    { id: "effects", name: "Effects", icon: "sliders", description: "Pitch, stereo, equalizer and 8D for your microphone." },
+    { id: "voice", name: "Voice", icon: "headphones", description: "What is sent to Discord and a check of the connection." }
+] as const satisfies readonly { id: string; name: string; icon: IconName; description: string; }[];
+const VOICE_STATES = { live: "Live in voice", waiting: "Waiting for a call", off: "Not sending" };
 const decibels = (value: number) => `${value > 0 ? "+" : ""}${value} dB`;
 const time = (value: number) => {
     const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
@@ -93,11 +101,9 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
     const [query, setQuery] = useState("");
     const [favoritesOnly, setFavoritesOnly] = useState(false);
     const [assigningSlot, setAssigningSlot] = useState<number | null>(null);
-    const [queueOpen, setQueueOpen] = useState(false);
-    const [microphoneSettingsOpen, setMicrophoneSettingsOpen] = useState(false);
+    const [page, setPage] = useState<typeof PAGES[number]["id"]>("soundboard");
     const [microphoneTab, setMicrophoneTab] = useState<typeof MICROPHONE_TABS[number]["id"]>("voice");
     const microphoneTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-    const [musicEqOpen, setMusicEqOpen] = useState(false);
     const [actionError, setActionError] = useState<string | null>(null);
     const [checkingStereo, setCheckingStereo] = useState(false);
     const [stereoDiagnostics, setStereoDiagnostics] = useState<VoiceStereoDiagnostics | null>(null);
@@ -133,6 +139,7 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
     const currentTrack = snapshot.tracks.find(track => track.id === snapshot.currentTrackId);
     const results = snapshot.sounds.filter(sound => (!favoritesOnly || sound.favorite) && sound.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
     const error = actionError ?? snapshot.error;
+    const voiceState = snapshot.sending ? "live" : settings.sendToVoice ? "waiting" : "off";
 
     async function run(action: () => void | Promise<void>) {
         setActionError(null);
@@ -230,13 +237,6 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
         } finally { setCheckingStereo(false); }
     }
 
-    function closeMicrophoneSettingsOnEscape(event: React.KeyboardEvent) {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        event.stopPropagation();
-        setMicrophoneSettingsOpen(false);
-    }
-
     function moveMicrophoneTab(event: React.KeyboardEvent, index: number) {
         const next = event.key === "Home" ? 0 : event.key === "End" ? MICROPHONE_TABS.length - 1 : event.key === "ArrowRight" ? (index + 1) % MICROPHONE_TABS.length : event.key === "ArrowLeft" ? (index + MICROPHONE_TABS.length - 1) % MICROPHONE_TABS.length : -1;
         if (next < 0) return;
@@ -262,27 +262,164 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
         void run(() => engine.stopAll());
     }
 
-    return <section className={cl("studio")} aria-label="Soundboard Studio">
-        <header className={cl("header")}>
-            <div className={cl("brand")}>moggcord<span>.</span></div><span className={cl("header-divider")} />
-            <h1>Soundboard &amp; Music</h1><span className={cl("version-badge")}>v1.0.0</span>
-            {onClose && <Button variant="none" className={cl("icon-button")} aria-label="Close soundboard" onClick={onClose}><Icon name="close" size={24} /></Button>}
-        </header>
+    const currentPage = PAGES.find(item => item.id === page) ?? PAGES[0];
+    const assignedPads = snapshot.slots.filter(Boolean).length;
 
-        <div className={cl("layout")}>
-            <aside className={cl("panel", "microphone")} aria-labelledby="sbst-microphone-title">
-                <h2 id="sbst-microphone-title"><Icon name="mic" size={26} />Microphone</h2>
-                <DeviceSelect label="Input device" value={settings.microphoneId} devices={snapshot.devices} placeholder="Choose your microphone" disabled={busy} onChange={id => { void run(() => engine.selectMicrophone(id)); }} />
-                <div className={cl("mic-actions")}>
-                    <Button variant="secondary" size="small" className={cl("button")} disabled={busy} onClick={() => { void run(() => engine.refreshDevices()); }} title="Refresh audio devices" aria-label="Refresh audio devices"><Icon name="refresh" size={16} /><span className={cl("refresh-label")}>Refresh</span></Button>
-                    {!snapshot.microphoneReady
-                        ? <Button size="small" className={cl("button", "primary")} disabled={busy || !settings.microphoneId} aria-label="Start microphone" onClick={() => { void run(() => engine.startMicrophone()); }}>Start mic</Button>
-                        : <Button variant="secondary" size="small" className={cl("button", { selected: snapshot.microphoneMuted })} aria-pressed={snapshot.microphoneMuted} onClick={() => engine.setMicrophoneMuted(!snapshot.microphoneMuted)}><Icon name={snapshot.microphoneMuted ? "mute" : "mic"} size={16} />{snapshot.microphoneMuted ? "Unmute" : "Mute"}</Button>}
-                    <Button variant="secondary" size="iconOnly" className={cl("button", "mic-settings-button", { selected: microphoneSettingsOpen })} aria-label="Microphone settings and equalizer" title="Microphone settings and equalizer" aria-expanded={microphoneSettingsOpen} aria-controls="sbst-microphone-settings" onKeyDownCapture={microphoneSettingsOpen ? closeMicrophoneSettingsOnEscape : undefined} onClick={() => setMicrophoneSettingsOpen(!microphoneSettingsOpen)}><Icon name="sliders" size={17} /></Button>
+    return <section className={cl("studio")} aria-label="Soundboard Studio">
+        <nav className={cl("sidebar")} aria-label="Soundboard Studio sections">
+            <div className={cl("brand")}><strong>moggcord<span>.</span></strong><small>Soundboard Studio</small></div>
+            <div className={cl("nav")}>
+                {PAGES.map(item => <Button key={item.id} variant="none" className={cl("nav-item", { selected: page === item.id })} aria-current={page === item.id ? "page" : undefined} onClick={() => setPage(item.id)}><Icon name={item.icon} size={18} />{item.name}</Button>)}
+            </div>
+            <div className={cl("sidebar-footer")}>
+                <div className={cl("voice-card", voiceState)}>
+                    <span className={cl("voice-state")} role="status"><span className={cl("voice-dot")} aria-hidden="true" />{VOICE_STATES[voiceState]}</span>
+                    <Switch label="Send to voice" value={settings.sendToVoice} disabled={busy} onChange={sendToVoice => changeSettings({ sendToVoice })}>Send to voice</Switch>
                 </div>
-                <Level label="Microphone input level" value={snapshot.inputLevel} />
-                {microphoneSettingsOpen && <section id="sbst-microphone-settings" className={cl("microphone-settings")} aria-labelledby="sbst-microphone-settings-title" onKeyDown={closeMicrophoneSettingsOnEscape}>
-                    <div className={cl("microphone-settings-header")}><h3 id="sbst-microphone-settings-title">Microphone settings</h3><Button variant="none" className={cl("icon-button")} aria-label="Close microphone settings" title="Close microphone settings" onClick={() => setMicrophoneSettingsOpen(false)}><Icon name="close" size={18} /></Button></div>
+                <Level label="Microphone level" value={snapshot.inputLevel} />
+                <div className={cl("mic-actions")}>
+                    <Button variant="secondary" size="small" className={cl("button", { selected: snapshot.microphoneMuted })} aria-pressed={snapshot.microphoneMuted} disabled={!snapshot.microphoneReady} onClick={() => engine.setMicrophoneMuted(!snapshot.microphoneMuted)}><Icon name={snapshot.microphoneMuted ? "mute" : "mic"} size={16} />{snapshot.microphoneMuted ? "Unmute" : "Mute"}</Button>
+                    <Button variant="secondary" size="iconOnly" className={cl("button", "mic-settings-button", { selected: page === "effects" })} aria-label="Microphone settings and equalizer" title="Microphone settings and equalizer" onClick={() => setPage("effects")}><Icon name="sliders" size={17} /></Button>
+                </div>
+            </div>
+        </nav>
+
+        <div className={cl("main")}>
+            <header className={cl("topbar")}>
+                <div><h1>{currentPage.name}</h1><p>{currentPage.description}</p></div>
+                {onClose && <Button variant="none" className={cl("icon-button")} aria-label="Close soundboard" onClick={onClose}><Icon name="close" size={22} /></Button>}
+            </header>
+            {error && <div className={cl("error")} role="alert">{error}</div>}
+
+            {page === "soundboard" && <div className={cl("content")}>
+                <div className={cl("stats")}>
+                    <div className={cl("stat")}><span>Pads</span><strong>{assignedPads}/{SLOT_COUNT}</strong></div>
+                    <div className={cl("stat")}><span>Library</span><strong>{snapshot.sounds.length} sounds</strong></div>
+                    <div className={cl("stat")}><span>Music</span><strong>{snapshot.musicPlaying ? "Playing" : snapshot.tracks.length ? "Paused" : "No queue"}</strong></div>
+                    <div className={cl("stat", voiceState)}><span>Voice</span><strong>{VOICE_STATES[voiceState]}</strong></div>
+                </div>
+                <section className={cl("card", "pads-panel")} aria-labelledby="sbst-pads-title">
+                <div className={cl("section-heading")}><h2 id="sbst-pads-title"><Icon name="wave" size={26} />My sounds</h2><div className={cl("toolbar")}>
+                    <Button size="small" className={cl("button", "primary")} disabled={busy} onClick={() => { void run(() => engine.importSounds()); }}><Icon name="plus" />Add sound</Button>
+                    <Button variant="secondary" size="small" className={cl("button")} onClick={stopAll} title="Stop all sound pads and music"><Icon name="stop" size={16} />Stop all</Button>
+                </div></div>
+                <div className={cl("pads")}>
+                    {Array.from({ length: SLOT_COUNT }, (_, index) => {
+                        const sound = snapshot.sounds.find(sound => sound.id === snapshot.slots[index]);
+                        const playing = sound != null && snapshot.activeSoundIds.includes(sound.id);
+                        return <article key={index} data-tone={index % 6} className={cl("pad", { playing, assigning: assigningSlot === index, empty: !sound })}>
+                            {sound ? <>
+                                <Button variant="none" className={cl("pad-play")} disabled={busy} onClick={() => { void run(() => engine.playSound(sound.id)); }} aria-label={`Play ${sound.name}`} title={`Play ${sound.name} (Alt+${SLOT_KEYS[index]})`}>
+                                    <span className={cl("pad-art")} aria-hidden="true"><Icon name={index % 3 === 0 ? "wave" : index % 3 === 1 ? "music" : "play"} size={30} /><span className={cl("waveform")}>{Array.from({ length: 10 }, (_, bar) => <i key={bar} />)}</span></span>
+                                    <strong>{sound.name}</strong><span className={cl("pad-duration")}>{time(sound.duration)}</span>
+                                </Button>
+                                <div className={cl("pad-tools")}><Button variant="none" className={cl("tiny-button")} onClick={() => { selectLibraryMode("local"); setAssigningSlot(index); }} aria-label={`Replace sound in pad ${index + 1}`}><Icon name="folder" size={14} /></Button><Button variant="none" className={cl("tiny-button")} onClick={() => engine.assignSlot(index, null)} aria-label={`Clear pad ${index + 1}`}><Icon name="close" size={14} /></Button></div>
+                            </> : <Button variant="none" className={cl("empty-pad")} disabled={busy} onClick={() => { selectLibraryMode("local"); setAssigningSlot(index); }} aria-label={`Assign sound to pad ${index + 1}`}><Icon name="plus" size={32} /><span>Add sound</span></Button>}
+                            <kbd className={cl("pad-number")}>Alt+{SLOT_KEYS[index]}</kbd>
+                        </article>;
+                    })}
+                </div>
+                </section>
+                <section className={cl("card", "library")} aria-labelledby="sbst-library-title">
+                <div className={cl("section-heading")}><h2 id="sbst-library-title"><Icon name="search" size={26} />Sound library</h2><div className={cl("library-modes")} aria-label="Sound library source"><Button variant="none" className={cl("tab", { selected: libraryMode === "local" })} aria-pressed={libraryMode === "local"} onClick={() => selectLibraryMode("local")}>Local</Button><Button variant="none" className={cl("tab", { selected: libraryMode === "online" })} aria-pressed={libraryMode === "online"} onClick={() => selectLibraryMode("online")}>Online</Button></div></div>
+                {libraryMode === "local" ? <>
+                <label className={cl("search")}><Icon name="search" /><input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Search your sounds..." aria-label="Search your sounds" /></label>
+                <div className={cl("tabs")} aria-label="Sound filters"><Button variant="none" className={cl("tab", { selected: !favoritesOnly })} aria-pressed={!favoritesOnly} onClick={() => setFavoritesOnly(false)}>All</Button><Button variant="none" className={cl("tab", { selected: favoritesOnly })} aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(true)}><Icon name="star" size={16} />Favorites</Button><Button variant="none" className={cl("tab")} disabled={busy} onClick={() => { void run(() => engine.importSounds()); }}><Icon name="folder" size={16} />Import files</Button><span className={cl("muted", "library-count")}>{snapshot.sounds.length} local {snapshot.sounds.length === 1 ? "sound" : "sounds"}</span></div>
+                {assigningSlot != null && <div className={cl("assignment")} role="status">Choose a sound below for pad {assigningSlot + 1}.<Button variant="none" className={cl("tiny-button")} onClick={() => setAssigningSlot(null)} aria-label="Cancel pad assignment"><Icon name="close" size={16} /></Button></div>}
+                <div className={cl("results")}>
+                    {results.map(sound => <div key={sound.id} className={cl("sound-result")}>
+                        <Button variant="none" className={cl("preview-button")} disabled={busy} onClick={() => { void run(() => engine.playSound(sound.id, true)); }} aria-label={`Preview ${sound.name} in headphones`}><Icon name="play" size={15} /></Button>
+                        <span className={cl("result-name")} title={sound.name}>{sound.name}</span><span className={cl("duration")}>{time(sound.duration)}</span>
+                        <Button variant="none" className={cl("tiny-button", { favorite: sound.favorite })} aria-label={sound.favorite ? `Unfavorite ${sound.name}` : `Favorite ${sound.name}`} aria-pressed={sound.favorite} onClick={() => engine.toggleFavorite(sound.id)}><Icon name="star" size={16} /></Button>
+                        <Button variant="none" className={cl("add-button")} onClick={() => assignSound(sound.id)} aria-label={`Assign ${sound.name} to a pad`}><Icon name="plus" size={20} /></Button>
+                    </div>)}
+                    {results.length === 0 && <div className={cl("empty-library")}><Icon name="folder" size={30} /><strong>{snapshot.sounds.length ? "No matching sounds" : "Your sound library is empty"}</strong><span>{snapshot.sounds.length ? "Try a different search or filter." : "Import audio files, then use + to assign them to sound pads."}</span></div>}
+                </div>
+                </> : <>
+                    <div className={cl("online-search")}><label className={cl("search")}><Icon name="search" /><input type="search" value={onlineQuery} maxLength={100} autoComplete="off" spellCheck={false} onChange={event => changeOnlineQuery(event.currentTarget.value)} onKeyDownCapture={event => { if (event.key !== "Enter") return; event.preventDefault(); event.stopPropagation(); if (!event.repeat) void searchOnlineLibrary(); }} placeholder="Search Myinstants..." aria-label="Search online sounds" /></label><Button size="small" className={cl("button", "primary")} disabled={onlineSearching || !searchOnline} onClick={() => { void searchOnlineLibrary(); }}>{onlineSearching ? "Searching..." : "Search"}</Button></div>
+                    <p className={cl("provider-note")}>Searches <a className={cl("provider-link")} href="https://www.myinstants.com/" target="_blank" rel="noreferrer noopener">Myinstants</a>. Audio is fetched when you preview or add a sound.</p>
+                    {onlineError && <div className={cl("online-error")} role="alert">{onlineError}</div>}
+                    {onlineNotice && <div className={cl("online-notice")} role="status">{onlineNotice}</div>}
+                    {onlineSearching ? <div className={cl("empty-library")} role="status"><Icon name="search" size={28} /><strong>Searching Myinstants...</strong></div> : <div className={cl("results")} aria-label="Online sound results">
+                        {onlineResults.map(sound => <div key={sound.id} className={cl("sound-result")} aria-busy={onlineFetching.has(sound.id)}><Button variant="none" className={cl("preview-button")} disabled={busy || onlineFetching.has(sound.id) || !fetchOnline} onClick={() => { void loadOnlineClip(sound, true); }} aria-label={`Preview ${sound.name} in headphones`} title="Preview without saving to your library"><Icon name="play" size={15} /></Button><span className={cl("result-name")} title={sound.name}>{sound.name}</span>{onlineFetching.has(sound.id) && <span className={cl("duration")} role="status">Loading...</span>}<Button variant="none" className={cl("add-button")} disabled={busy || onlineFetching.has(sound.id) || !fetchOnline} onClick={() => { void loadOnlineClip(sound, false); }} aria-label={`Add ${sound.name} to soundboard`} title="Add to your library and the first empty pad"><Icon name="plus" size={20} /></Button></div>)}
+                        {onlineResults.length === 0 && <div className={cl("empty-library")}><Icon name="search" size={28} /><strong>{onlineSearchedQuery ? "No sounds found" : "Search online sounds"}</strong><span>{!searchOnline ? "Online search is unavailable in this view." : onlineSearchedQuery ? `No results for “${onlineSearchedQuery}”. Try another search.` : "Enter a sound name and choose Search. Nothing is searched automatically."}</span></div>}
+                    </div>}
+                </>}
+                </section>
+            </div>}
+
+            {page === "music" && <div className={cl("content")}>
+                <section className={cl("card", "music")} aria-labelledby="sbst-music-title">
+                <div className={cl("section-heading")}><h2 id="sbst-music-title"><Icon name="music" size={26} />Music</h2><div className={cl("toolbar")}>
+                    <Button variant="secondary" size="small" className={cl("button")} disabled={busy} onClick={() => { void run(() => engine.importMusic()); }}><Icon name="folder" size={17} />Open file</Button>
+                </div></div>
+                <div className={cl("music-player")}>
+                    <div className={cl("cover")} aria-hidden="true"><Icon name="music" size={35} /></div>
+                    <div className={cl("track")}><strong title={currentTrack?.name}>{currentTrack?.name ?? "No track selected"}</strong><span>{currentTrack ? "Local audio file" : "Open an audio file to start your queue"}</span></div>
+                    <div className={cl("transport")}>
+                        <Button variant="none" className={cl("icon-button")} disabled={busy || !snapshot.tracks.length} onClick={() => { void run(() => engine.previousTrack()); }} aria-label="Previous track"><Icon name="previous" /></Button>
+                        <Button variant="none" className={cl("play-button")} disabled={busy || !snapshot.tracks.length} onClick={() => { void run(() => engine.toggleMusic()); }} aria-label={snapshot.musicPlaying ? "Pause music" : "Play music"}><Icon name={snapshot.musicPlaying ? "pause" : "play"} size={24} /></Button>
+                        <Button variant="none" className={cl("icon-button")} disabled={busy || !snapshot.tracks.length} onClick={() => { void run(() => engine.nextTrack()); }} aria-label="Next track"><Icon name="next" /></Button>
+                        <Button variant="none" className={cl("icon-button", { selected: settings.shuffleMusic })} aria-label="Shuffle music" aria-pressed={settings.shuffleMusic} onClick={() => changeSettings({ shuffleMusic: !settings.shuffleMusic })}><Icon name="shuffle" /></Button>
+                        <Button variant="none" className={cl("icon-button", { selected: settings.repeatMusic })} aria-label="Repeat music" aria-pressed={settings.repeatMusic} onClick={() => changeSettings({ repeatMusic: !settings.repeatMusic })}><Icon name="repeat" /></Button>
+                    </div>
+                    <div className={cl("music-volume")}><Slider label="Music" value={settings.musicVolume} max={MAX_MUSIC_VOLUME} onChange={musicVolume => changeSettings({ musicVolume })} /></div>
+                    <div className={cl("timeline")}><input type="range" aria-label="Music position" min={0} max={Math.max(1, currentTrack?.duration ?? 1)} step={0.1} value={Math.min(snapshot.musicTime, currentTrack?.duration ?? 0)} disabled={!currentTrack} onChange={event => engine.seekMusic(Number(event.currentTarget.value))} /><span>{time(snapshot.musicTime)} / {time(currentTrack?.duration ?? 0)}</span></div>
+                </div>
+                </section>
+                <div className={cl("card-grid")}>
+                <section className={cl("card")} id="sbst-music-eq">
+                    <Equalizer label="Music" enabled={settings.musicEqEnabled} gains={settings.musicEq} presets={MUSIC_PRESETS} disabled={busy} onEnabledChange={musicEqEnabled => changeSettings({ musicEqEnabled })} onChange={musicEq => changeSettings({ musicEq })} onPreset={musicEq => changeSettings({ musicEq, musicEqEnabled: true })} />
+                </section>
+                <section className={cl("card")} aria-labelledby="sbst-queue-title">
+                    <h2 id="sbst-queue-title"><Icon name="queue" />Queue<span className={cl("count")}>{snapshot.tracks.length}</span></h2>
+                    <div className={cl("queue")} aria-label="Music queue">{snapshot.tracks.map((track, index) => <Button variant="none" key={track.id} className={cl("queue-track", { selected: track.id === currentTrack?.id })} disabled={busy} onClick={() => { void run(() => engine.selectTrack(track.id)); }}><span>{index + 1}</span><strong>{track.name}</strong><span>{time(track.duration)}</span></Button>)}{snapshot.tracks.length === 0 && <span className={cl("muted")}>Your queue is empty. Open one or more local audio files.</span>}</div>
+                </section>
+                </div>
+            </div>}
+
+            {page === "microphone" && <div className={cl("content", "card-grid")}>
+                <section className={cl("card", "wide")} aria-labelledby="sbst-input-title">
+                    <h2 id="sbst-input-title"><Icon name="mic" />Input</h2>
+                    <div className={cl("input-row")}>
+                    <DeviceSelect label="Input device" value={settings.microphoneId} devices={snapshot.devices} placeholder="Choose your microphone" disabled={busy} onChange={id => { void run(() => engine.selectMicrophone(id)); }} />
+                    <div className={cl("mic-actions")}>
+                        <Button variant="secondary" size="small" className={cl("button")} disabled={busy} onClick={() => { void run(() => engine.refreshDevices()); }} title="Refresh audio devices" aria-label="Refresh audio devices"><Icon name="refresh" size={16} /><span className={cl("refresh-label")}>Refresh</span></Button>
+                        {!snapshot.microphoneReady
+                            ? <Button size="small" className={cl("button", "primary")} disabled={busy || !settings.microphoneId} aria-label="Start microphone" onClick={() => { void run(() => engine.startMicrophone()); }}>Start mic</Button>
+                            : <Button variant="secondary" size="small" className={cl("button", { selected: snapshot.microphoneMuted })} aria-pressed={snapshot.microphoneMuted} onClick={() => engine.setMicrophoneMuted(!snapshot.microphoneMuted)}><Icon name={snapshot.microphoneMuted ? "mute" : "mic"} size={16} />{snapshot.microphoneMuted ? "Unmute" : "Mute"}</Button>}
+                    </div>
+                    </div>
+                    <Level label="Microphone input level" value={snapshot.inputLevel} />
+                </section>
+                <section className={cl("card")} aria-labelledby="sbst-levels-title">
+                    <h2 id="sbst-levels-title"><Icon name="volume" />Levels</h2>
+                    <Slider label="Microphone" value={settings.microphoneVolume} icon="mic" onChange={microphoneVolume => changeSettings({ microphoneVolume })} />
+                    <Slider label="Sounds" value={settings.soundsVolume} icon="volume" onChange={soundsVolume => changeSettings({ soundsVolume })} />
+                    <Slider label="Master" value={settings.masterVolume} icon="layers" onChange={masterVolume => changeSettings({ masterVolume })} />
+                </section>
+                <section className={cl("card")} aria-labelledby="sbst-processing-title">
+                    <h2 id="sbst-processing-title"><Icon name="shield" />Processing</h2>
+                    <Switch label="Noise filter" value={settings.noiseFilter} onChange={noiseFilter => changeSettings({ noiseFilter })}><span className={cl("with-icon")}><Icon name="wave" />Noise filter</span></Switch>
+                    <Switch label="Gate" value={settings.gate} onChange={gate => changeSettings({ gate })}><span className={cl("with-icon")}><Icon name="headphones" />Gate</span></Switch>
+                    <Switch label="Compressor" value={settings.compressor} onChange={compressor => changeSettings({ compressor })}><span className={cl("with-icon")}><Icon name="sliders" />Compressor</span></Switch>
+                    <Switch label="Master limiter" value={settings.limiter} disabled={busy} onChange={limiter => changeSettings({ limiter })}><span className={cl("with-icon")}><Icon name="shield" />Limiter</span></Switch>
+                </section>
+                <section className={cl("card")} aria-labelledby="sbst-boost-title">
+                    <h2 id="sbst-boost-title"><Icon name="layers" />Boost</h2>
+                    <Switch label="Loud boost" value={settings.loud} onChange={loud => changeSettings({ loud })}><span className={cl("switch-text")}>Loud<small>Before compression</small></span></Switch>
+                    <Slider label="Input gain" value={settings.inputGain} max={MAX_INPUT_GAIN} unit="dB" onChange={inputGain => changeSettings({ inputGain })} />
+                    <Slider label="Output boost" value={settings.microphoneOutputBoost} max={MAX_MICROPHONE_OUTPUT_BOOST} unit="dB" onChange={microphoneOutputBoost => changeSettings({ microphoneOutputBoost })} />
+                </section>
+                <section className={cl("card")} aria-labelledby="sbst-monitor-title">
+                    <h2 id="sbst-monitor-title"><Icon name="headphones" />Monitor</h2>
+                    <DeviceSelect label="Monitor output" value={settings.monitorDeviceId} devices={snapshot.outputDevices} placeholder="Choose headphones or speakers" disabled={busy} onChange={monitorDeviceId => changeSettings({ monitorDeviceId })} />
+                    <Switch label="Hear myself" value={settings.monitor} disabled={busy || !snapshot.microphoneReady || !settings.monitorDeviceId} onChange={monitor => changeSettings({ monitor })}><span className={cl("with-icon")}><Icon name="headphones" />Hear myself</span></Switch>
+                </section>
+            </div>}
+
+            {page === "effects" && <div className={cl("content")}>
+                <section className={cl("card", "effects")} aria-label="Microphone effects">
                     <div className={cl("mic-tabs")} role="tablist" aria-label="Microphone settings pages">{MICROPHONE_TABS.map((tab, index) => <button key={tab.id} ref={element => { microphoneTabRefs.current[index] = element; }} type="button" className={cl("mic-tab", { selected: microphoneTab === tab.id })} role="tab" id={`sbst-mic-tab-${tab.id}`} aria-selected={microphoneTab === tab.id} aria-controls={`sbst-mic-page-${tab.id}`} tabIndex={microphoneTab === tab.id ? 0 : -1} onClick={() => setMicrophoneTab(tab.id)} onKeyDown={event => moveMicrophoneTab(event, index)}>{tab.name}</button>)}</div>
                     {microphoneTab === "voice" && <div className={cl("mic-tabpanel")} role="tabpanel" id="sbst-mic-page-voice" aria-labelledby="sbst-mic-tab-voice" tabIndex={0}>
                         <div className={cl("mic-effect")}><Switch label="Microphone pitch" value={settings.microphonePitchEnabled} disabled={busy} onChange={microphonePitchEnabled => changeSettings({ microphonePitchEnabled })}>Pitch shift</Switch><span className={cl("setting-note")}>Changes microphone pitch. Music and sound pads are not affected.</span>
@@ -308,107 +445,18 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
                             <span className={cl("setting-note")}>{settings.microphoneSpatialMode === "orbit" ? "Tilt changes the orbit angle." : "Tilt is available in Orbit mode."} Turning 8D off restores your saved manual pan.</span>
                         </div>
                     </div>}
-                </section>}
+                </section>
+            </div>}
 
-                <div className={cl("loud-card")}>
-                    <Switch label="Loud boost" value={settings.loud} onChange={loud => changeSettings({ loud })}><span><strong>Loud</strong><small>Before microphone compression</small></span></Switch>
-                    <Slider label="Input gain" value={settings.inputGain} max={MAX_INPUT_GAIN} unit="dB" onChange={inputGain => changeSettings({ inputGain })} />
-                </div>
-                <Slider label="Microphone" value={settings.microphoneVolume} onChange={microphoneVolume => changeSettings({ microphoneVolume })} />
-                <div className={cl("output-boost")}><Slider label="Mic output boost" value={settings.microphoneOutputBoost} max={MAX_MICROPHONE_OUTPUT_BOOST} unit="dB" onChange={microphoneOutputBoost => changeSettings({ microphoneOutputBoost })} /><span className={cl("setting-note")}>After microphone compression</span></div>
-                <DeviceSelect label="Monitor output" value={settings.monitorDeviceId} devices={snapshot.outputDevices} placeholder="Choose headphones or speakers" disabled={busy} onChange={monitorDeviceId => changeSettings({ monitorDeviceId })} />
-                <Switch label="Hear myself" value={settings.monitor} disabled={busy || !snapshot.microphoneReady || !settings.monitorDeviceId} onChange={monitor => changeSettings({ monitor })}><span className={cl("with-icon")}><Icon name="headphones" />Hear myself</span></Switch>
-                <div className={cl("filters")}>
-                    <Switch label="Noise filter" value={settings.noiseFilter} onChange={noiseFilter => changeSettings({ noiseFilter })}><span className={cl("with-icon")}><Icon name="wave" />Noise filter</span></Switch>
-                    <Switch label="Gate" value={settings.gate} onChange={gate => changeSettings({ gate })}><span className={cl("with-icon")}><Icon name="headphones" />Gate</span></Switch>
-                    <Switch label="Compressor" value={settings.compressor} onChange={compressor => changeSettings({ compressor })}><span className={cl("with-icon")}><Icon name="sliders" />Compressor</span></Switch>
-                </div>
-                <Slider label="Sounds" value={settings.soundsVolume} icon="volume" onChange={soundsVolume => changeSettings({ soundsVolume })} />
-                <Slider label="Music" value={settings.musicVolume} max={MAX_MUSIC_VOLUME} icon="music" onChange={musicVolume => changeSettings({ musicVolume })} />
-                <Slider label="Master" value={settings.masterVolume} icon="layers" onChange={masterVolume => changeSettings({ masterVolume })} />
-                <div className={cl("limiter", { unlimited: !settings.limiter })}><Switch label="Master limiter" value={settings.limiter} disabled={busy} onChange={limiter => changeSettings({ limiter })}><span className={cl("with-icon")}><Icon name="shield" />Limiter</span></Switch><small>{settings.limiter ? "Peak protection on" : "Peak protection off"}</small></div>
-            </aside>
-
-            <section className={cl("panel", "pads-panel")} aria-labelledby="sbst-pads-title">
-                <div className={cl("section-heading")}><h2 id="sbst-pads-title"><Icon name="wave" size={26} />My sounds</h2><div className={cl("toolbar")}>
-                    <Button size="small" className={cl("button", "primary")} disabled={busy} onClick={() => { void run(() => engine.importSounds()); }}><Icon name="plus" />Add sound</Button>
-                    <Button variant="secondary" size="small" className={cl("button")} onClick={stopAll} title="Stop all sound pads and music"><Icon name="stop" size={16} />Stop all</Button>
-                </div></div>
-                <div className={cl("pads")}>
-                    {Array.from({ length: SLOT_COUNT }, (_, index) => {
-                        const sound = snapshot.sounds.find(sound => sound.id === snapshot.slots[index]);
-                        const playing = sound != null && snapshot.activeSoundIds.includes(sound.id);
-                        return <article key={index} data-tone={index % 6} className={cl("pad", { playing, assigning: assigningSlot === index, empty: !sound })}>
-                            {sound ? <>
-                                <Button variant="none" className={cl("pad-play")} disabled={busy} onClick={() => { void run(() => engine.playSound(sound.id)); }} aria-label={`Play ${sound.name}`} title={`Play ${sound.name} (Alt+${SLOT_KEYS[index]})`}>
-                                    <span className={cl("pad-art")} aria-hidden="true"><Icon name={index % 3 === 0 ? "wave" : index % 3 === 1 ? "music" : "play"} size={30} /><span className={cl("waveform")}>{Array.from({ length: 10 }, (_, bar) => <i key={bar} />)}</span></span>
-                                    <strong>{sound.name}</strong><span className={cl("pad-duration")}>{time(sound.duration)}</span>
-                                </Button>
-                                <div className={cl("pad-tools")}><Button variant="none" className={cl("tiny-button")} onClick={() => { selectLibraryMode("local"); setAssigningSlot(index); }} aria-label={`Replace sound in pad ${index + 1}`}><Icon name="folder" size={14} /></Button><Button variant="none" className={cl("tiny-button")} onClick={() => engine.assignSlot(index, null)} aria-label={`Clear pad ${index + 1}`}><Icon name="close" size={14} /></Button></div>
-                            </> : <Button variant="none" className={cl("empty-pad")} disabled={busy} onClick={() => { selectLibraryMode("local"); setAssigningSlot(index); }} aria-label={`Assign sound to pad ${index + 1}`}><Icon name="plus" size={32} /><span>Add sound</span></Button>}
-                            <kbd className={cl("pad-number")}>Alt+{SLOT_KEYS[index]}</kbd>
-                        </article>;
-                    })}
-                </div>
-            </section>
-
-            <section className={cl("panel", "library")} aria-labelledby="sbst-library-title">
-                <div className={cl("section-heading")}><h2 id="sbst-library-title"><Icon name="search" size={26} />Sound library</h2><div className={cl("library-modes")} aria-label="Sound library source"><Button variant="none" className={cl("tab", { selected: libraryMode === "local" })} aria-pressed={libraryMode === "local"} onClick={() => selectLibraryMode("local")}>Local</Button><Button variant="none" className={cl("tab", { selected: libraryMode === "online" })} aria-pressed={libraryMode === "online"} onClick={() => selectLibraryMode("online")}>Online</Button></div></div>
-                {libraryMode === "local" ? <>
-                <label className={cl("search")}><Icon name="search" /><input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} placeholder="Search your sounds..." aria-label="Search your sounds" /></label>
-                <div className={cl("tabs")} aria-label="Sound filters"><Button variant="none" className={cl("tab", { selected: !favoritesOnly })} aria-pressed={!favoritesOnly} onClick={() => setFavoritesOnly(false)}>All</Button><Button variant="none" className={cl("tab", { selected: favoritesOnly })} aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(true)}><Icon name="star" size={16} />Favorites</Button><Button variant="none" className={cl("tab")} disabled={busy} onClick={() => { void run(() => engine.importSounds()); }}><Icon name="folder" size={16} />Import files</Button><span className={cl("muted", "library-count")}>{snapshot.sounds.length} local {snapshot.sounds.length === 1 ? "sound" : "sounds"}</span></div>
-                {assigningSlot != null && <div className={cl("assignment")} role="status">Choose a sound below for pad {assigningSlot + 1}.<Button variant="none" className={cl("tiny-button")} onClick={() => setAssigningSlot(null)} aria-label="Cancel pad assignment"><Icon name="close" size={16} /></Button></div>}
-                <div className={cl("results")}>
-                    {results.map(sound => <div key={sound.id} className={cl("sound-result")}>
-                        <Button variant="none" className={cl("preview-button")} disabled={busy} onClick={() => { void run(() => engine.playSound(sound.id, true)); }} aria-label={`Preview ${sound.name} in headphones`}><Icon name="play" size={15} /></Button>
-                        <span className={cl("result-name")} title={sound.name}>{sound.name}</span><span className={cl("duration")}>{time(sound.duration)}</span>
-                        <Button variant="none" className={cl("tiny-button", { favorite: sound.favorite })} aria-label={sound.favorite ? `Unfavorite ${sound.name}` : `Favorite ${sound.name}`} aria-pressed={sound.favorite} onClick={() => engine.toggleFavorite(sound.id)}><Icon name="star" size={16} /></Button>
-                        <Button variant="none" className={cl("add-button")} onClick={() => assignSound(sound.id)} aria-label={`Assign ${sound.name} to a pad`}><Icon name="plus" size={20} /></Button>
-                    </div>)}
-                    {results.length === 0 && <div className={cl("empty-library")}><Icon name="folder" size={30} /><strong>{snapshot.sounds.length ? "No matching sounds" : "Your sound library is empty"}</strong><span>{snapshot.sounds.length ? "Try a different search or filter." : "Import audio files, then use + to assign them to sound pads."}</span></div>}
-                </div>
-                </> : <>
-                    <div className={cl("online-search")}><label className={cl("search")}><Icon name="search" /><input type="search" value={onlineQuery} maxLength={100} autoComplete="off" spellCheck={false} onChange={event => changeOnlineQuery(event.currentTarget.value)} onKeyDownCapture={event => { if (event.key !== "Enter") return; event.preventDefault(); event.stopPropagation(); if (!event.repeat) void searchOnlineLibrary(); }} placeholder="Search Myinstants..." aria-label="Search online sounds" /></label><Button size="small" className={cl("button", "primary")} disabled={onlineSearching || !searchOnline} onClick={() => { void searchOnlineLibrary(); }}>{onlineSearching ? "Searching..." : "Search"}</Button></div>
-                    <p className={cl("provider-note")}>Searches <a className={cl("provider-link")} href="https://www.myinstants.com/" target="_blank" rel="noreferrer noopener">Myinstants</a>. Audio is fetched when you preview or add a sound.</p>
-                    {onlineError && <div className={cl("online-error")} role="alert">{onlineError}</div>}
-                    {onlineNotice && <div className={cl("online-notice")} role="status">{onlineNotice}</div>}
-                    {onlineSearching ? <div className={cl("empty-library")} role="status"><Icon name="search" size={28} /><strong>Searching Myinstants...</strong></div> : <div className={cl("results")} aria-label="Online sound results">
-                        {onlineResults.map(sound => <div key={sound.id} className={cl("sound-result")} aria-busy={onlineFetching.has(sound.id)}><Button variant="none" className={cl("preview-button")} disabled={busy || onlineFetching.has(sound.id) || !fetchOnline} onClick={() => { void loadOnlineClip(sound, true); }} aria-label={`Preview ${sound.name} in headphones`} title="Preview without saving to your library"><Icon name="play" size={15} /></Button><span className={cl("result-name")} title={sound.name}>{sound.name}</span>{onlineFetching.has(sound.id) && <span className={cl("duration")} role="status">Loading...</span>}<Button variant="none" className={cl("add-button")} disabled={busy || onlineFetching.has(sound.id) || !fetchOnline} onClick={() => { void loadOnlineClip(sound, false); }} aria-label={`Add ${sound.name} to soundboard`} title="Add to your library and the first empty pad"><Icon name="plus" size={20} /></Button></div>)}
-                        {onlineResults.length === 0 && <div className={cl("empty-library")}><Icon name="search" size={28} /><strong>{onlineSearchedQuery ? "No sounds found" : "Search online sounds"}</strong><span>{!searchOnline ? "Online search is unavailable in this view." : onlineSearchedQuery ? `No results for “${onlineSearchedQuery}”. Try another search.` : "Enter a sound name and choose Search. Nothing is searched automatically."}</span></div>}
-                    </div>}
-                </>}
-            </section>
-
-            <section className={cl("panel", "music")} aria-labelledby="sbst-music-title">
-                <div className={cl("section-heading")}><h2 id="sbst-music-title"><Icon name="music" size={26} />Music</h2><div className={cl("toolbar")}>
-                    <Button variant="secondary" size="small" className={cl("button", { selected: musicEqOpen })} aria-label="Music equalizer" aria-expanded={musicEqOpen} aria-controls="sbst-music-eq" onClick={() => setMusicEqOpen(!musicEqOpen)}><Icon name="sliders" size={17} />EQ</Button>
-                    <Button variant="secondary" size="small" className={cl("button")} disabled={busy} onClick={() => { void run(() => engine.importMusic()); }}><Icon name="folder" size={17} />Open file</Button>
-                    <Button variant="secondary" size="small" className={cl("button", { selected: queueOpen })} aria-expanded={queueOpen} onClick={() => setQueueOpen(!queueOpen)}><Icon name="queue" size={17} />Queue<span className={cl("count")}>{snapshot.tracks.length}</span></Button>
-                </div></div>
-                <div className={cl("music-player")}>
-                    <div className={cl("cover")} aria-hidden="true"><Icon name="music" size={35} /></div>
-                    <div className={cl("track")}><strong title={currentTrack?.name}>{currentTrack?.name ?? "No track selected"}</strong><span>{currentTrack ? "Local audio file" : "Open an audio file to start your queue"}</span></div>
-                    <div className={cl("transport")}>
-                        <Button variant="none" className={cl("icon-button")} disabled={busy || !snapshot.tracks.length} onClick={() => { void run(() => engine.previousTrack()); }} aria-label="Previous track"><Icon name="previous" /></Button>
-                        <Button variant="none" className={cl("play-button")} disabled={busy || !snapshot.tracks.length} onClick={() => { void run(() => engine.toggleMusic()); }} aria-label={snapshot.musicPlaying ? "Pause music" : "Play music"}><Icon name={snapshot.musicPlaying ? "pause" : "play"} size={24} /></Button>
-                        <Button variant="none" className={cl("icon-button")} disabled={busy || !snapshot.tracks.length} onClick={() => { void run(() => engine.nextTrack()); }} aria-label="Next track"><Icon name="next" /></Button>
-                        <Button variant="none" className={cl("icon-button", { selected: settings.shuffleMusic })} aria-label="Shuffle music" aria-pressed={settings.shuffleMusic} onClick={() => changeSettings({ shuffleMusic: !settings.shuffleMusic })}><Icon name="shuffle" /></Button>
-                        <Button variant="none" className={cl("icon-button", { selected: settings.repeatMusic })} aria-label="Repeat music" aria-pressed={settings.repeatMusic} onClick={() => changeSettings({ repeatMusic: !settings.repeatMusic })}><Icon name="repeat" /></Button>
-                    </div>
-                    <div className={cl("music-volume")}><Slider label="Music" value={settings.musicVolume} max={MAX_MUSIC_VOLUME} onChange={musicVolume => changeSettings({ musicVolume })} /></div>
-                    <div className={cl("timeline")}><input type="range" aria-label="Music position" min={0} max={Math.max(1, currentTrack?.duration ?? 1)} step={0.1} value={Math.min(snapshot.musicTime, currentTrack?.duration ?? 0)} disabled={!currentTrack} onChange={event => engine.seekMusic(Number(event.currentTarget.value))} /><span>{time(snapshot.musicTime)} / {time(currentTrack?.duration ?? 0)}</span></div>
-                </div>
-                {musicEqOpen && <div id="sbst-music-eq" className={cl("music-eq")}><Equalizer label="Music" enabled={settings.musicEqEnabled} gains={settings.musicEq} presets={MUSIC_PRESETS} disabled={busy} onEnabledChange={musicEqEnabled => changeSettings({ musicEqEnabled })} onChange={musicEq => changeSettings({ musicEq })} onPreset={musicEq => changeSettings({ musicEq, musicEqEnabled: true })} /></div>}
-                {queueOpen && <div className={cl("queue")} aria-label="Music queue">{snapshot.tracks.map((track, index) => <Button variant="none" key={track.id} className={cl("queue-track", { selected: track.id === currentTrack?.id })} disabled={busy} onClick={() => { void run(() => engine.selectTrack(track.id)); }}><span>{index + 1}</span><strong>{track.name}</strong><span>{time(track.duration)}</span></Button>)}{snapshot.tracks.length === 0 && <span className={cl("muted")}>Your queue is empty. Open one or more local audio files.</span>}</div>}
-            </section>
-
-            <footer className={cl("panel", "output")}>
-                <div className={cl("output-controls")}><Switch label="Send to voice" value={snapshot.sending} disabled={busy} onChange={value => { void run(() => engine.setSending(value)); }}><span className={cl("with-icon")}><Icon name="layers" />Send to voice</span></Switch>{snapshot.voiceTransport === "stream" ? <span className={cl("route-badge")}><Icon name="wave" size={17} />Direct voice mix</span> : <DeviceSelect label="Mixed output" value={settings.outputDeviceId} devices={snapshot.outputDevices} placeholder="Default output" disabled={busy || snapshot.sending} onChange={outputDeviceId => changeSettings({ outputDeviceId })} />}<div className={cl("output-description")}><strong>Microphone + Sounds + Music</strong><span>Voice routing is shown in the status below.</span></div><Level label="Mixed output level" value={snapshot.outputLevel} /></div>
+            {page === "voice" && <div className={cl("content")}>
+                <section className={cl("card", "output")} aria-labelledby="sbst-output-title">
+                    <h2 id="sbst-output-title"><Icon name="headphones" />Voice output</h2>
+                <div className={cl("output-controls")}>{snapshot.voiceTransport === "stream" ? null : <DeviceSelect label="Mixed output" value={settings.outputDeviceId} devices={snapshot.outputDevices} placeholder="Default output" disabled={busy || snapshot.sending} onChange={outputDeviceId => changeSettings({ outputDeviceId })} />}<div className={cl("output-description")}><strong>Mix output</strong><span>Microphone, sounds and music</span></div><Level label="Mixed output level" value={snapshot.outputLevel} /></div>
                 <div className={cl("status")} role="status" aria-live="polite">{snapshot.status}</div>
                 <div className={cl("stereo-check")}><Button variant="secondary" size="small" className={cl("button")} disabled={busy || checkingStereo || !diagnoseVoice} onClick={() => { void checkVoiceStereo(); }} title="Read the existing voice connection without changing audio or starting transmission"><Icon name="headphones" size={17} />{checkingStereo ? "Checking..." : "Check voice audio"}</Button><span className={cl("setting-note")}>Read-only connection and latency check</span></div>
                 {stereoDiagnostics && <section className={cl("stereo-result")} data-status={stereoDiagnostics.status} role="status" aria-live="polite" aria-label="Voice stereo diagnostic result"><div className={cl("stereo-result-heading")}><strong>Voice stereo check</strong><time dateTime={stereoDiagnostics.checkedAt}>{Number.isNaN(Date.parse(stereoDiagnostics.checkedAt)) ? "Check completed" : new Date(stereoDiagnostics.checkedAt).toLocaleTimeString("en-GB")}</time></div><p>{stereoDiagnostics.summary}</p>{stereoDiagnostics.details.length > 0 && <ul>{stereoDiagnostics.details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>}<span className={cl("setting-note")}>This local check cannot confirm what another participant hears.</span></section>}
-                {error && <div className={cl("error")} role="alert">{error}</div>}
-            </footer>
+                </section>
+            </div>}
         </div>
     </section>;
 }

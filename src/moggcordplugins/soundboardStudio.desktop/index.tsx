@@ -17,7 +17,7 @@ import definePlugin from "@utils/types";
 import { React, showToast, Toasts } from "@webpack/common";
 
 import { desktopMedia, routeDesktopSource, stopDesktopCaptures } from "./capture";
-import { browserFirst, browserVideoSupported, driverlessPatches, getDaveProtocolVersion, getVoiceStereoDiagnostics, markDaveStoreReady, mixedVoiceActivity, prepareVoiceResources, registerVoiceInput, replaceVoiceInputStream, reportDaveWorkerFailure, setDiscordMixedInput, shouldUseStereo, stereoAnswer, stereoOffer, stopDriverless } from "./driverless";
+import { browserFirst, browserVideoSupported, driverlessPatches, getDaveProtocolVersion, getVoiceStereoDiagnostics, markDaveStoreReady, mixedVoiceActivity, prepareVoiceResources, registerVoiceInput, replaceVoiceInputStream, reportDaveWorkerFailure, setDiscordMixedInput, shouldUseStereo, stereoAnswer, stereoOffer, stopDriverless, voiceConnected } from "./driverless";
 import { createSoundboardEngine, type SoundboardEngine } from "./engine";
 import { SoundboardIcon } from "./icons";
 import { fetchOnlineSound, searchOnlineSounds } from "./online";
@@ -33,6 +33,23 @@ let engine: SoundboardEngine | undefined;
 let opening: Promise<SoundboardEngine> | undefined;
 let modalKey: string | undefined;
 let recoveringVoice = false;
+let voiceSync: ReturnType<typeof setTimeout> | undefined;
+
+function syncVoice(connected: boolean, attempt = 0): void {
+    clearTimeout(voiceSync);
+    voiceSync = undefined;
+    if (!active || !connected && !engine) return;
+    void ensureEngine()
+        .then(controller => {
+            if (connected && !voiceConnected()) throw new Error("Discord's voice input is not ready yet.");
+            return controller.syncVoice(connected);
+        })
+        .catch(error => {
+            // Discord adopts the mix only after its encrypted voice connection is ready.
+            if (connected && active && attempt < 15) voiceSync = setTimeout(() => syncVoice(true, attempt + 1), 1000);
+            else logger.error("Could not send the soundboard mix to voice", error);
+        });
+}
 
 function fallbackToNativeVoice(reason: string): void {
     if (recoveringVoice) return;
@@ -81,7 +98,8 @@ async function ensureEngine(): Promise<SoundboardEngine> {
         load: () => DataStore.get<SavedSoundboard>(STORAGE_KEY),
         save: value => DataStore.set(STORAGE_KEY, value),
         chooseAudioFiles,
-        setDiscordMixedInput
+        setDiscordMixedInput,
+        voiceConnected
     });
     try {
         const created = await opening;
@@ -90,6 +108,7 @@ async function ensureEngine(): Promise<SoundboardEngine> {
             throw new Error("Soundboard Studio was disabled.");
         }
         engine = created;
+        if (voiceConnected()) syncVoice(true);
         return created;
     } finally { opening = undefined; }
 }
@@ -158,12 +177,20 @@ export default definePlugin({
         <Button onClick={() => { void openSoundboard(); }}>Open soundboard</Button>
     </>,
     userAreaButton: { icon: SoundboardIcon, render: ErrorBoundary.wrap(SoundboardButton, { noop: true }) as UserAreaButtonFactory },
+    flux: {
+        RTC_CONNECTION_STATE({ state, context }: { state: string; context?: string; }) {
+            if (context && context !== "default") return;
+            if (state === "RTC_CONNECTED") syncVoice(true);
+            else if (state === "RTC_DISCONNECTED") syncVoice(false);
+        }
+    },
     start() {
         active = true;
         window.addEventListener("keydown", padShortcut);
     },
     async stop() {
         active = false;
+        clearTimeout(voiceSync);
         window.removeEventListener("keydown", padShortcut);
         if (modalKey) closeModal(modalKey);
         modalKey = undefined;

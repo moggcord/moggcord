@@ -39,6 +39,7 @@ export interface SoundboardSettings {
     compressor: boolean;
     repeatMusic: boolean;
     shuffleMusic: boolean;
+    sendToVoice: boolean;
 }
 
 export interface SoundboardSnapshot {
@@ -71,6 +72,7 @@ export interface SoundboardController {
     startMicrophone(): Promise<void>;
     selectMicrophone(id: string): Promise<void>;
     setSending(value: boolean): Promise<void>;
+    syncVoice(connected: boolean): Promise<void>;
     setMicrophoneMuted(value: boolean): void;
     importSounds(): Promise<void>;
     importMusic(): Promise<void>;
@@ -102,4 +104,5 @@ export interface EngineAdapters {
     save(value: SavedSoundboard): Promise<void>;
     chooseAudioFiles(): Promise<File[]>;
     setDiscordMixedInput(enabled: boolean, mixedStream?: MediaStream): Promise<void>;
+    voiceConnected?(): boolean;
 }

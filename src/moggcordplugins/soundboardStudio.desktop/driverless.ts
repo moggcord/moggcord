@@ -662,6 +662,10 @@ export function replaceVoiceInputStream(value: unknown): void {
     }
 }
 
+export function voiceConnected(): boolean {
+    return currentInput() != null;
+}
+
 export function setDiscordMixedInput(value: boolean, stream?: MediaStream): Promise<void> {
     if (value && (typeof MediaStream !== "function" || !(stream instanceof MediaStream) || !stream.getAudioTracks().length
         || stream.getAudioTracks().some(track => track.readyState !== "live")))

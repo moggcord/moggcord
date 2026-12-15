@@ -25,7 +25,7 @@ export const defaultSettings: SoundboardSettings = {
     microphoneId: "", outputDeviceId: "", monitorDeviceId: "",
     microphoneVolume: 80, soundsVolume: 65, musicVolume: 35, masterVolume: 75,
     inputGain: 0, microphoneOutputBoost: 0, loud: false, monitor: false, noiseFilter: true, gate: false,
-    compressor: true, limiter: true, repeatMusic: false, shuffleMusic: false,
+    compressor: true, limiter: true, repeatMusic: false, shuffleMusic: false, sendToVoice: true,
     microphoneEqEnabled: false, musicEqEnabled: false,
     microphoneEq: Array.from(EQ_FREQUENCIES, () => 0), musicEq: Array.from(EQ_FREQUENCIES, () => 0),
     microphonePan: 0, microphoneStereo: false,
@@ -69,7 +69,7 @@ export function cleanSettings(value: Partial<SoundboardSettings> | undefined): S
             settings[key] = values.map(gain => typeof gain === "number" && Number.isFinite(gain) ? clamp(gain, -MAX_EQ_GAIN, MAX_EQ_GAIN) : 0);
     }
     for (const key of ["loud", "monitor", "noiseFilter", "gate", "compressor", "limiter", "repeatMusic", "shuffleMusic",
-        "microphoneEqEnabled", "musicEqEnabled", "microphoneStereo", "microphonePitchEnabled", "microphoneSpatialEnabled"] as const)
+        "microphoneEqEnabled", "musicEqEnabled", "microphoneStereo", "microphonePitchEnabled", "microphoneSpatialEnabled", "sendToVoice"] as const)
         if (typeof value[key] === "boolean") settings[key] = value[key];
     return settings;
 }
@@ -482,7 +482,7 @@ export class SoundboardEngine implements SoundboardController {
             this.microphoneSource = source;
             const actualId = track.getSettings().deviceId;
             this.emit({ microphoneReady: true, settings: { ...this.state.settings, microphoneId: actualId || requestedId },
-                status: "Microphone ready. Voice output is off until you enable Send to voice." });
+                status: this.state.settings.sendToVoice ? "Microphone ready. Your mix is sent when you are in a voice channel." : "Microphone ready. Send to voice is off." });
             previousSource?.disconnect();
             previousStream?.getTracks().forEach(item => item.stop());
             track.addEventListener("ended", () => {
@@ -538,6 +538,8 @@ export class SoundboardEngine implements SoundboardController {
         if (reroute) await this.setSending(false);
         this.emit({ settings, error: undefined });
         this.applySettings();
+        if (settings.sendToVoice !== previous.sendToVoice)
+            void this.syncVoice(this.adapters.voiceConnected?.() ?? false).catch(() => undefined);
         const track = this.microphoneStream?.getAudioTracks()[0];
         const noiseChanged = settings.noiseFilter !== previous.noiseFilter;
         const stereoChanged = settings.microphoneStereo !== previous.microphoneStereo;
@@ -620,6 +622,23 @@ export class SoundboardEngine implements SoundboardController {
         const operation = this.sendTail.then(() => this.busy(() => this.changeSending(value, request)));
         this.sendTail = operation.then(() => undefined, () => undefined);
         return operation;
+    }
+
+    async syncVoice(connected: boolean): Promise<void> {
+        this.assertActive();
+        if (connected && this.state.settings.sendToVoice) {
+            if (!this.state.sending) await this.setSending(true);
+            return;
+        }
+        if (this.state.sending) await this.setSending(false);
+        if (!connected && !this.state.settings.monitor && this.microphoneStream) {
+            this.microphoneRequest++;
+            this.microphoneSource?.disconnect();
+            this.microphoneStream.getTracks().forEach(track => track.stop());
+            this.microphoneSource = undefined;
+            this.microphoneStream = undefined;
+            this.emit({ microphoneReady: false, inputLevel: 0, status: "Join a voice channel to send your mix." });
+        }
     }
 
     private async changeSending(value: boolean, request: number): Promise<void> {
