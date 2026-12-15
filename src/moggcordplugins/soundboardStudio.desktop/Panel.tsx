@@ -34,6 +34,7 @@ const PAGES = [
     { id: "voice", name: "Voice", icon: "headphones", description: "What is sent to Discord and a check of the connection." }
 ] as const satisfies readonly { id: string; name: string; icon: IconName; description: string; }[];
 const VOICE_STATES = { live: "Live in voice", waiting: "Waiting for a call", off: "Not sending" };
+const fill = (value: number, min: number, max: number) => ({ "--sbst-fill": `${Math.max(0, Math.min(100, (value - min) / (max - min || 1) * 100))}%` }) as React.CSSProperties;
 const decibels = (value: number) => `${value > 0 ? "+" : ""}${value} dB`;
 const time = (value: number) => {
     const seconds = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
@@ -65,7 +66,7 @@ function Slider({ label, value, min = 0, max = 100, step = 1, unit = "%", icon, 
             if (event.key === "Escape") setDraft(null);
             else commit();
         }} /><span aria-hidden="true">{unit}</span></span></span>
-        <input type="range" min={min} max={max} step={step} value={value} disabled={disabled} onChange={event => { setDraft(null); onChange(Number(event.currentTarget.value)); }} aria-label={label} aria-valuetext={readout} />
+        <input type="range" style={fill(value, min, max)} min={min} max={max} step={step} value={value} disabled={disabled} onChange={event => { setDraft(null); onChange(Number(event.currentTarget.value)); }} aria-label={label} aria-valuetext={readout} />
     </div>;
 }
 
@@ -268,6 +269,7 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
     return <section className={cl("studio")} aria-label="Soundboard Studio">
         <nav className={cl("sidebar")} aria-label="Soundboard Studio sections">
             <div className={cl("brand")}><strong>moggcord<span>.</span></strong><small>Soundboard Studio</small></div>
+            <span className={cl("nav-label")}>Studio</span>
             <div className={cl("nav")}>
                 {PAGES.map(item => <Button key={item.id} variant="none" className={cl("nav-item", { selected: page === item.id })} aria-current={page === item.id ? "page" : undefined} onClick={() => setPage(item.id)}><Icon name={item.icon} size={18} />{item.name}</Button>)}
             </div>
@@ -293,10 +295,10 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
 
             {page === "soundboard" && <div className={cl("content")}>
                 <div className={cl("stats")}>
-                    <div className={cl("stat")}><span>Pads</span><strong>{assignedPads}/{SLOT_COUNT}</strong></div>
-                    <div className={cl("stat")}><span>Library</span><strong>{snapshot.sounds.length} sounds</strong></div>
-                    <div className={cl("stat")}><span>Music</span><strong>{snapshot.musicPlaying ? "Playing" : snapshot.tracks.length ? "Paused" : "No queue"}</strong></div>
-                    <div className={cl("stat", voiceState)}><span>Voice</span><strong>{VOICE_STATES[voiceState]}</strong></div>
+                    <div className={cl("stat")}><Icon name="wave" /><div><span>Pads</span><strong>{assignedPads}/{SLOT_COUNT}</strong></div></div>
+                    <div className={cl("stat")}><Icon name="folder" /><div><span>Library</span><strong>{snapshot.sounds.length} sounds</strong></div></div>
+                    <div className={cl("stat")}><Icon name="music" /><div><span>Music</span><strong>{snapshot.musicPlaying ? "Playing" : snapshot.tracks.length ? "Paused" : "No queue"}</strong></div></div>
+                    <div className={cl("stat", voiceState)}><Icon name="headphones" /><div><span>Voice</span><strong>{VOICE_STATES[voiceState]}</strong></div></div>
                 </div>
                 <section className={cl("card", "pads-panel")} aria-labelledby="sbst-pads-title">
                 <div className={cl("section-heading")}><h2 id="sbst-pads-title"><Icon name="wave" size={26} />My sounds</h2><div className={cl("toolbar")}>
@@ -364,7 +366,7 @@ function PanelView({ engine, onClose, diagnoseVoice, searchOnline, fetchOnline }
                         <Button variant="none" className={cl("icon-button", { selected: settings.repeatMusic })} aria-label="Repeat music" aria-pressed={settings.repeatMusic} onClick={() => changeSettings({ repeatMusic: !settings.repeatMusic })}><Icon name="repeat" /></Button>
                     </div>
                     <div className={cl("music-volume")}><Slider label="Music" value={settings.musicVolume} max={MAX_MUSIC_VOLUME} onChange={musicVolume => changeSettings({ musicVolume })} /></div>
-                    <div className={cl("timeline")}><input type="range" aria-label="Music position" min={0} max={Math.max(1, currentTrack?.duration ?? 1)} step={0.1} value={Math.min(snapshot.musicTime, currentTrack?.duration ?? 0)} disabled={!currentTrack} onChange={event => engine.seekMusic(Number(event.currentTarget.value))} /><span>{time(snapshot.musicTime)} / {time(currentTrack?.duration ?? 0)}</span></div>
+                    <div className={cl("timeline")}><input type="range" style={fill(snapshot.musicTime, 0, Math.max(1, currentTrack?.duration ?? 1))} aria-label="Music position" min={0} max={Math.max(1, currentTrack?.duration ?? 1)} step={0.1} value={Math.min(snapshot.musicTime, currentTrack?.duration ?? 0)} disabled={!currentTrack} onChange={event => engine.seekMusic(Number(event.currentTarget.value))} /><span>{time(snapshot.musicTime)} / {time(currentTrack?.duration ?? 0)}</span></div>
                 </div>
                 </section>
                 <div className={cl("card-grid")}>
