@@ -631,6 +631,7 @@ img[src*="35885be90179a2b4cc4e29aaf1285fe561c837f037aa805df40e921fd8db4867"] {
     position: relative;
     isolation: isolate;
     max-width: 100%;
+    min-height: 420px;
     margin-top: 4px;
     border-radius: 8px;
     background: var(--background-floating, #111214);
