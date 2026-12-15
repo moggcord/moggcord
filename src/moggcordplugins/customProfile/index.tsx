@@ -1152,8 +1152,8 @@ export default definePlugin({
         {
             find: '.CUSTOM_GIFT?""',
             replacement: {
-                match: /message:(\i),message:\{id:\i\}.{0,200}renderContentOnly:\i\}=\i;/,
-                replace: "$&$1=$self.hideProfileMessage($1);"
+                match: /\i\.memo\(function\((\i)\)\{(?=.{0,30}message:\i,message:\{id:\i\})/,
+                replace: "$&$1.message=$self.hideProfileMessage($1.message);"
             }
         },
         {

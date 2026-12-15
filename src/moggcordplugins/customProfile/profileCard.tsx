@@ -37,7 +37,7 @@ export function readSharedProfileMessage(shown: Message) {
 }
 
 export function hideProfileMessage(message: Message) {
-    if (!readSharedProfileMessage(message)) return message;
+    if (hiddenOriginals.has(message) || !readSharedProfileMessage(message)) return message;
     const existing = hiddenCopies.get(message);
     if (existing) return existing;
     const hidden: Message = Object.assign(Object.create(Object.getPrototypeOf(message)), message, { content: "", attachments: [] });
