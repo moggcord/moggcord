@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.0](1.19.0.md) | The installers for Windows, macOS and Linux are rewritten in Rust and update themselves | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.0) |
 | [1.18.99](1.18.99.md) | Screen sharing works again with Soundboard Studio, which now uses a virtual cable unless Direct voice is on | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.99) |
 | [1.18.98](1.18.98.md) | Shared profiles show only the profile card again, without the raw text above it | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.98) |
 | [1.18.97](1.18.97.md) | Shared profile cards are taller so profile frames no longer look squashed | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.18.97) |
