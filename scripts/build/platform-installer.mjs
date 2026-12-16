@@ -33,7 +33,11 @@ mkdirSync(output, { recursive: true });
 if (platform === "darwin") {
     const targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"];
     run("rustup", ["target", "add", ...targets]);
-    for (const target of targets) cargo(["build", "-p", "moggcord-patch", "--target", target]);
+    for (const target of targets) {
+        cargo(["build", "-p", "moggcord-patch", "--target", target]);
+        // Tauri builds each architecture on its own before it joins them, and looks for the helper of each.
+        copyFileSync(join(workspace, "target", target, "release", "moggcord-patch"), join(binaries, `moggcord-patch-${target}`));
+    }
     run("lipo", ["-create", "-output", join(binaries, "moggcord-patch-universal-apple-darwin"),
         ...targets.map(target => join(workspace, "target", target, "release", "moggcord-patch"))]);
     run("npx", ["--yes", "@tauri-apps/cli@2", "build", "--ci", "--target", "universal-apple-darwin", "--bundles", "app,dmg"], { cwd: join(workspace, "app") });
