@@ -8,45 +8,41 @@ import { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { definePluginSettings } from "@api/Settings";
 import { Devs, EquicordDevs } from "@utils/constants";
 import { insertTextIntoChatInputBox } from "@utils/discord";
+import { Logger } from "@utils/Logger";
+import { pluralise, sleep } from "@utils/misc";
 import definePlugin, { makeRange, OptionType } from "@utils/types";
-import type { Channel } from "@vencord/discord-types";
-import { GuildChannelStore, Menu, React, RestAPI, UserStore, VoiceStateStore } from "@webpack/common";
+import type { Channel, Guild } from "@vencord/discord-types";
+import { Alerts, ChannelStore, GuildChannelStore, Menu, PermissionsBits, PermissionStore, React, RestAPI, UserStore, VoiceStateStore } from "@webpack/common";
 
-async function runSequential<T>(promises: Promise<T>[]): Promise<T[]> {
-    const results: T[] = [];
+const logger = new Logger("VoiceChatUtilities");
 
-    for (let i = 0; i < promises.length; i++) {
-        const promise = promises[i];
-        const result = await promise;
-        results.push(result);
+async function patchUsers(guildId: string, userIds: string[], body: Record<string, any>) {
+    for (const [index, userId] of userIds.entries()) {
+        await RestAPI.patch({ url: `/guilds/${guildId}/members/${userId}`, body })
+            .catch(error => logger.error(`Could not update ${userId}`, error));
 
-        if (i % settings.store.waitAfter === 0) {
-            await new Promise(resolve => setTimeout(resolve, settings.store.waitSeconds * 1000));
-        }
+        if ((index + 1) % settings.store.waitAfter === 0) await sleep(settings.store.waitSeconds * 1000);
     }
-
-    return results;
 }
 
 function sendPatch(channel: Channel, body: Record<string, any>, bypass = false) {
-    const usersVoice = VoiceStateStore.getVoiceStatesForChannel(channel.id); // Get voice states by channel id
-    const myId = UserStore.getCurrentUser().id; // Get my user id
+    const myId = UserStore.getCurrentUser().id;
+    const userIds = Object.values(VoiceStateStore.getVoiceStatesForChannel(channel.id))
+        .map(({ userId }) => userId)
+        .filter(userId => bypass || userId !== myId);
 
-    const promises: Promise<any>[] = [];
-    Object.keys(usersVoice).forEach((key, index) => {
-        const userVoice = usersVoice[key];
+    patchUsers(channel.guild_id, userIds, body);
+}
 
-        if (bypass || userVoice.userId !== myId) {
-            promises.push(RestAPI.patch({
-                url: `/guilds/${channel.guild_id}/members/${userVoice.userId}`,
-                body: body
-            }));
-        }
-    });
+function getMovableVoiceUsers(guild: Guild) {
+    const myId = UserStore.getCurrentUser().id;
 
-    runSequential(promises).catch(error => {
-        console.error("VoiceChatUtilities failed to run", error);
-    });
+    return Object.values(VoiceStateStore.getVoiceStates(guild.id))
+        .filter(({ userId, channelId }) => {
+            const channel = channelId ? ChannelStore.getChannel(channelId) : null;
+            return userId !== myId && channel != null && PermissionStore.can(PermissionsBits.MOVE_MEMBERS, channel);
+        })
+        .map(({ userId }) => userId);
 }
 
 function mentionVoiceUsers(channel: Channel) {
@@ -156,6 +152,27 @@ const VoiceChannelContext: NavContextMenuPatchCallback = (children, { channel }:
     );
 };
 
+const GuildContext: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
+    if (!guild) return;
+    const userCount = getMovableVoiceUsers(guild).length;
+    if (!userCount) return;
+
+    children.push(
+        <Menu.MenuItem
+            id="voice-tools-disconnect-guild"
+            label="Disconnect all users"
+            color="danger"
+            action={() => Alerts.show({
+                title: "Disconnect all users?",
+                body: `This disconnects ${pluralise(userCount, "user")} from every voice channel in ${guild.name} that you can move members in.`,
+                confirmText: "Disconnect",
+                cancelText: "Cancel",
+                onConfirm: () => patchUsers(guild.id, getMovableVoiceUsers(guild), { channel_id: null })
+            })}
+        />
+    );
+};
+
 const settings = definePluginSettings({
     waitAfter: {
         type: OptionType.SLIDER,
@@ -173,13 +190,14 @@ const settings = definePluginSettings({
 
 export default definePlugin({
     name: "VoiceChatUtilities",
-    description: "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)",
+    description: "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) or disconnect everyone in a server's voice channels (originally by dutake)",
     tags: ["Chat", "Servers", "Voice"],
     authors: [Devs.D3SOX, EquicordDevs.nickwoah],
 
     settings,
 
     contextMenus: {
-        "channel-context": VoiceChannelContext
+        "channel-context": VoiceChannelContext,
+        "guild-context": GuildContext
     },
 });
