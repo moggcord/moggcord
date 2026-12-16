@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Moggcord Installer",
+  "version": "../../package.json",
+  "identifier": "dev.moggcord.installer",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; font-src data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"],
+    "publisher": "Moggcord contributors",
+    "copyright": "Copyright 2026 Moggcord contributors",
+    "category": "Utility",
+    "shortDescription": "Install, repair and uninstall Moggcord in Discord Desktop.",
+    "license": "GPL-3.0-or-later"
+  }
+}

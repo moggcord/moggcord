@@ -39,4 +39,4 @@ Native CI exercises installation, repair, ASAR restoration and selected-process 
 
 ## Source of truth
 
-[Desktop discovery](../../scripts/lib/discord-desktop.mjs) · [Permission handling](../../installer-desktop/backend.mjs) · [Linux packaging](../../installer-desktop/electron-builder.cjs)
+[Desktop discovery](../../scripts/lib/discord-desktop.mjs) · [Permission handling](../../installer/core/src/unix.rs) · [Linux packaging](../../installer/app/tauri.linux.conf.json)

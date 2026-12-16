@@ -1,0 +1,23 @@
+{
+  "bundle": {
+    "resources": {
+      "../../dist/desktop/patcher.js": "desktop/patcher.js",
+      "../../dist/desktop/preload.js": "desktop/preload.js",
+      "../../dist/desktop/renderer.js": "desktop/renderer.js",
+      "../../dist/desktop/renderer.css": "desktop/renderer.css",
+      "../../dist/desktop/community-service.cjs": "desktop/community-service.cjs",
+      "../../dist/desktop/build-info.json": "desktop/build-info.json"
+    },
+    "externalBin": [
+      "binaries/moggcord-patch"
+    ],
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "10.15"
+    }
+  }
+}

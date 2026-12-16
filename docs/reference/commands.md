@@ -25,7 +25,7 @@ Run these commands from the repository root using Node 24 and the pnpm version i
 | `pnpm test:community` | Connector, protocol, updater and release checks |
 | `pnpm test:installer` | Shared installer UI |
 | `pnpm test:platform-installer` | macOS/Linux backend and extraction; native checks require the target helper |
-| `dotnet run --project scripts/tests/installer-native --configuration Release` | Windows native installer fixtures; needs .NET 8 and Windows |
+| `cargo test --manifest-path installer/Cargo.toml` | Installer fixtures for Windows, macOS and Linux; needs Rust |
 | `pnpm testTsc` | Type checking |
 | `pnpm lint` | JavaScript/TypeScript linting |
 | `pnpm lint-styles` | Stylesheet linting |
@@ -52,7 +52,7 @@ node scripts/community/bridge.mjs --config /absolute/path/to/config.json
 
 ## Installer packaging
 
-Windows uses `scripts/build/windows-installer.ps1` after the desktop build and asset verification. macOS/Linux use `pnpm build:platform-installer` and the dedicated `installer-desktop/electron-builder.cjs` configuration. Packaging produces artifacts; publication is a separate workflow option.
+Windows uses `scripts/build/windows-installer.ps1` after the desktop build and asset verification. macOS/Linux use `pnpm build:platform-installer`, which builds the Rust installer with Tauri. Packaging produces artifacts; publication is a separate workflow option.
 
 On Windows, `scripts\windows\build-installer.bat` runs the same packaging script. Other Windows wrappers are in `scripts/windows/`; the public `install-moggcord.ps1` download entry point remains at the repository root. Run `pnpm test:performance` for the renderer cache and listener regression tests.
 

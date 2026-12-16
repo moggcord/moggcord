@@ -7,7 +7,7 @@ This guide is for repository maintainers. Publishing exposes installers to users
 ## Prepare the version
 
 1. Work from the intended clean commit and preserve unrelated/local plugin work.
-2. Update `package.json` and the Windows `.csproj` version together.
+2. Update the version in `package.json`. The installers read it from there.
 3. Add `docs/releases/<version>.md` and link it in the release index.
 4. Run the relevant [tests](testing.md), `pnpm buildStandalone` and `node scripts/build/verify-release.mjs`.
 5. Review defaults, release notes and package names before publication.
@@ -27,9 +27,9 @@ Pushing a `v*` tag also triggers the release workflow. Do not both dispatch and 
 
 ## Platform jobs
 
-**Windows** uses Node 24, pnpm 10.30.3 and .NET 8. It builds the desktop bundle, runs plugin/installer checks, collects the Windows support assets, validates the embedded installer build and produces release metadata.
+**Windows** uses Node 24, pnpm 10.30.3 and stable Rust. It builds the desktop bundle, runs plugin/installer checks, collects the Windows support assets, validates the embedded installer build and produces release metadata.
 
-**macOS and Linux** build on their own runner OS. They prepare the shared interface and verified desktop files with a pinned Equilotl helper, run native fixture checks, package the installer and launch its verification mode. macOS also checks the app signature and DMG. Linux emits AppImage and DEB packages.
+**macOS and Linux** build on their own runner OS. They run the Rust installer tests, build the `moggcord-patch` helper, package the installer with Tauri and launch its verification mode. macOS also checks the app signature and DMG. Linux emits AppImage and DEB packages.
 
 The publish job depends on all platform jobs. It merges their artifacts, creates checksums and validates the asset layout. It first publishes technical files as the prerelease `updates-v<version>` with `make_latest: false`, then publishes only the four installer packages as `v<version>` and marks that release latest. Existing inherited workflows have other purposes; the workflow named **Build & Release Moggcord** is the current installer publication path.
 
@@ -54,11 +54,11 @@ When migrating from an installer-plus-update main release, retain verified backu
 
 ## Local packaging
 
-On Windows, after `pnpm buildStandalone`, the release workflow runs asset collection and verification before `scripts/build/windows-installer.ps1`. That script embeds the freshest full bundle and verifies the installer with `--verify-bundle`. Publication bundles the .NET runtime into the single Windows executable, so users do not need a separate .NET Desktop Runtime installation. Use the current .NET 8 SDK when rebuilding to include its runtime patches.
+On Windows, after `pnpm buildStandalone`, the release workflow runs asset collection and verification before `scripts/build/windows-installer.ps1`. That script embeds the freshest full bundle and verifies the installer with `--verify-bundle`. The Windows executable is a single Rust program that uses the WebView2 runtime built into Windows 10 and 11.
 
-For macOS/Linux, run `pnpm build:platform-installer` on the target platform. Package the generated project under `.codex-temp/platform-installer/<platform>` using `installer-desktop/electron-builder.cjs`, then run `node scripts/build/verify-platform-package.mjs`. Use the workflow as the exact command reference; do not substitute the legacy configuration in `scripts/legacy/windows/`.
+For macOS/Linux, run `pnpm build:platform-installer` on the target platform. It writes the DMG, or the AppImage and DEB, to `release/platform-installers`. Then run `node scripts/build/verify-platform-package.mjs`. Use the workflow as the exact command reference; do not substitute the legacy configuration in `scripts/legacy/windows/`.
 
-The pinned helper's version and hash are in `installer-desktop/upstream.json`. Changing them requires reviewing the source release and updating the expected fingerprint deliberately. A fingerprint mismatch should stop packaging.
+Root-owned Discord installations are patched by `moggcord-patch`, which is built from this repository. On Linux the installer runs a copy it has checked by SHA-256 through `pkexec`.
 
 ## After publication
 
@@ -68,4 +68,4 @@ Do not treat artifact verification as an account-login or voice-session test. Ke
 
 ## Source of truth
 
-[Release workflow](../../.github/workflows/release.yml) · [Asset layout](../../scripts/build/release-layout.mjs) · [Windows packaging](../../scripts/build/windows-installer.ps1) · [Native preparation](../../scripts/build/platform-installer.mjs) · [Pinned helper](../../installer-desktop/upstream.json) · [Small archive](../../scripts/build/update-archive.mjs) · [Version verification](../../scripts/build/verify-release.mjs)
+[Release workflow](../../.github/workflows/release.yml) · [Asset layout](../../scripts/build/release-layout.mjs) · [Windows packaging](../../scripts/build/windows-installer.ps1) · [Native preparation](../../scripts/build/platform-installer.mjs) · [Rust installer](../../installer) · [Small archive](../../scripts/build/update-archive.mjs) · [Version verification](../../scripts/build/verify-release.mjs)

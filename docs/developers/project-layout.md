@@ -23,8 +23,8 @@ The injected client and desktop shell are separate entry paths. A file named `up
 
 | Directory or file | Responsibility |
 | --- | --- |
-| `installer-src/` | Windows .NET backend, shared installer interface and embedded assets |
-| `installer-desktop/` | macOS/Linux Electron host, backend, preload and packaging configuration |
+| `installer/` | Rust installer for Windows, macOS and Linux: shared core, Tauri window and the `moggcord-patch` helper |
+| `installer-src/` | Shared installer interface, icons, fonts and default settings |
 | `scripts/build/` | Bundle generation, packaging preparation and release verification |
 | `scripts/windows/` | Windows command wrappers, development injection and manual installation helpers |
 | `scripts/legacy/windows/` | Older desktop packaging and bootstrap sources, separate from the published installer workflow |

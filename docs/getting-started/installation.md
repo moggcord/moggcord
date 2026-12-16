@@ -42,6 +42,6 @@ Continue with [First steps](first-steps.md). If Moggcord is missing, use [Instal
 
 ## Source of truth
 
-- [Windows installer backend](../../installer-src/Program.cs)
-- [macOS and Linux backend](../../installer-desktop/backend.mjs)
+- [Windows installer backend](../../installer/core/src/windows.rs)
+- [macOS and Linux backend](../../installer/core/src/unix.rs)
 - [Native desktop discovery](../../scripts/lib/discord-desktop.mjs)

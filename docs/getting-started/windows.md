@@ -4,7 +4,7 @@
 
 Use `Moggcord-Installer.exe` from the [latest release](https://github.com/caedesdev/moggcord/releases/latest). This package is for Windows x64. You do not need Node.js, pnpm or a source checkout for the normal graphical installer.
 
-Starting with version 1.18.50, the Windows installer includes the required .NET runtime. No separate .NET Desktop Runtime installation is needed for these installer files.
+The Windows installer is a single program and needs no extra runtime. It uses the WebView2 runtime that comes with Windows 10 and 11.
 
 ## Install or repair
 
@@ -42,4 +42,4 @@ See [Installer troubleshooting](../troubleshooting/installation.md) for missing 
 
 ## Source of truth
 
-[Windows backend](../../installer-src/Program.cs) · [Installer interface](../../installer-src/index.html) · [Native installer checks](../../scripts/tests/installer-native)
+[Windows backend](../../installer/core/src/windows.rs) · [Installer interface](../../installer-src/index.html) · [Installer checks](../../installer/core/src)

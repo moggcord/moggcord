@@ -36,10 +36,13 @@ jobs:
         with:
           version: 10.30.3
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - name: Setup Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update; rustup default stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
         with:
-          dotnet-version: "8.0.x"
+          workspaces: installer
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -74,7 +77,7 @@ jobs:
         run: |
           pnpm test:installer
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet run --project scripts/tests/installer-native --configuration Release
+          cargo test --locked --manifest-path installer/Cargo.toml
 
       - name: Create version metadata
         id: metadata
@@ -154,25 +157,30 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.30.3
+      - name: Install Linux build packages
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Setup Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: installer
       - run: pnpm install --frozen-lockfile
       - run: pnpm buildStandalone
-      - run: pnpm build:platform-installer
-      - name: Test native patching and restoration
+      - name: Test installer
         shell: bash
         run: |
-          MOGGCORD_NATIVE_INSTALLER="$PWD/.codex-temp/platform-installer/${{ matrix.platform }}/resources/equilotl" pnpm test:platform-installer
+          cargo test --locked --manifest-path installer/Cargo.toml -p moggcord-installer-core -p moggcord-patch
+          pnpm test:platform-installer
           pnpm test:installer
           node --test scripts/tests/community.test.mjs scripts/tests/updater.test.mjs scripts/tests/update-download.test.mjs scripts/tests/release.test.mjs
       - name: Package native installer
-        shell: bash
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm exec electron-builder --projectDir "$PWD/.codex-temp/platform-installer/${{ matrix.platform }}" --config "$PWD/installer-desktop/electron-builder.cjs" --publish never
+        run: pnpm build:platform-installer
       - name: Verify packaged Linux installer
         if: matrix.platform == 'linux'
         shell: bash
         run: |
-          xvfb-run -a node scripts/build/verify-platform-package.mjs
+          node scripts/build/verify-platform-package.mjs
           test -s release/platform-installers/Moggcord-Installer-Linux.AppImage
           test -s release/platform-installers/Moggcord-Installer-Linux.deb
       - name: Verify packaged macOS installer
@@ -180,7 +188,7 @@ jobs:
         shell: bash
         run: |
           node scripts/build/verify-platform-package.mjs
-          codesign --verify --deep --strict "release/platform-installers/mac-universal/Moggcord Installer.app"
+          codesign --verify --deep --strict "release/platform-installers/Moggcord Installer.app"
           hdiutil verify release/platform-installers/Moggcord-Installer-macOS.dmg
       - uses: actions/upload-artifact@v4
         if: always()

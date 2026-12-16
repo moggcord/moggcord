@@ -32,4 +32,4 @@ These checks do not certify every plugin, account-login flow or voice setup. If 
 
 ## Source of truth
 
-[Desktop installer backend](../../installer-desktop/backend.mjs) · [Native discovery](../../scripts/lib/discord-desktop.mjs) · [Packaging configuration](../../installer-desktop/electron-builder.cjs)
+[Desktop installer backend](../../installer/core/src/unix.rs) · [Native discovery](../../installer/core/src/discord.rs) · [Packaging configuration](../../installer/app/tauri.macos.conf.json)

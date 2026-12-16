@@ -11,7 +11,7 @@ Use a separate checkout for development so a build, connector setup or branch ch
 | Node.js | 24, as used by the release workflow |
 | pnpm | The `packageManager` version in `package.json`, currently 10.30.3 |
 | Git | Required for the checkout and version context |
-| .NET SDK | 8.x, only for the Windows installer and its native tests |
+| Rust | stable, only for the installers and their tests; on Windows with the Visual Studio C++ build tools |
 | Native packaging tools | Target-platform tools used by the release workflow; see [Releasing](releasing.md) |
 
 The generic Node version guard accepts older versions than the release workflow uses. That does not make those versions the tested baseline for the current installer/connector toolchain.

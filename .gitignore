@@ -33,6 +33,10 @@ installer-src/obj/
 scripts/tests/installer-native/bin/
 scripts/tests/installer-native/obj/
 installer-src/moggcord-dist.zip
+installer/target/
+installer/app/ui/
+installer/app/gen/
+installer/app/binaries/
 
 # .NET / Visual Studio
 .vs/

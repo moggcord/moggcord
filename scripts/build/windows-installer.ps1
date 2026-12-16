@@ -1,5 +1,6 @@
 # windows-installer.ps1 - Compile Moggcord-Installer.exe
 # Usage: .\scripts\build\windows-installer.ps1
+# Builds the Rust installer in installer/ with the desktop build embedded.
 
 $ErrorActionPreference = "Stop"
 $Root   = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
@@ -12,26 +13,22 @@ Write-Host "  [Moggcord] Compiling installer..." -ForegroundColor Cyan
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-# Requires .NET 8 SDK (installer targets net8.0-windows; csc.exe cannot compile Program.cs)
-$sdkLine = $null
-try {
-    $sdkLine = & dotnet --list-sdks 2>$null | Select-String "8\." | Select-Object -First 1
-} catch { }
-
-if (-not $sdkLine) {
-    Write-Host "  [ERROR] .NET 8 SDK is required to build Moggcord-Installer.exe." -ForegroundColor Red
-    Write-Host "          (The old csc.exe fallback does not support modern C# syntax.)" -ForegroundColor DarkGray
+# The installer is written in Rust (installer/). It needs the stable Rust
+# toolchain with the MSVC target and the Visual Studio C++ build tools.
+$cargo = Get-Command cargo -ErrorAction SilentlyContinue
+if (-not $cargo -and (Test-Path (Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe"))) {
+    $cargo = Get-Command (Join-Path $env:USERPROFILE ".cargo\bin\cargo.exe")
+}
+if (-not $cargo) {
+    Write-Host "  [ERROR] Rust is required to build Moggcord-Installer.exe." -ForegroundColor Red
     Write-Host ""
     Write-Host "  Install with winget:" -ForegroundColor Yellow
-    Write-Host "    winget install Microsoft.DotNet.SDK.8" -ForegroundColor White
-    Write-Host ""
-    Write-Host "  Or download: https://dotnet.microsoft.com/download/dotnet/8.0" -ForegroundColor Yellow
-    Write-Host "  Then open a NEW terminal and run scripts\windows\publish-release.bat again." -ForegroundColor Yellow
+    Write-Host "    winget install Rustlang.Rustup" -ForegroundColor White
+    Write-Host '    winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"' -ForegroundColor White
+    Write-Host "  Then open a NEW terminal and run this script again." -ForegroundColor Yellow
     exit 1
 }
-
-$sdkVersion = ($sdkLine -split "\s+")[0]
-Write-Host "  [1/1] dotnet publish (SDK $sdkVersion)..." -ForegroundColor DarkGray
+Write-Host "  [1/1] cargo build (Rust installer)..." -ForegroundColor DarkGray
 
 # Always embed the freshest dist zip so offline installs still work as a fallback.
 $distZip = Join-Path $Root "release\installer\moggcord-dist.zip"
@@ -68,25 +65,17 @@ if (Test-Path $distZip) {
     exit 1
 }
 
-& dotnet publish "$SrcDir\MoggcordInstaller.csproj" `
-    -c Release `
-    -o $OutDir `
-    --nologo `
-    -v quiet `
-    -p:PublishSingleFile=true `
-    -p:PublishSelfContained=true `
-    -p:Version=$packageVersion `
-    -r win-x64
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "  [ERROR] dotnet publish failed." -ForegroundColor Red
+$workspace = Join-Path $Root "installer"
+# Cargo reports progress on stderr, which Windows PowerShell would treat as an error.
+$ErrorActionPreference = "Continue"
+& $cargo.Source build --release --locked --manifest-path (Join-Path $workspace "Cargo.toml") -p moggcord-installer
+$cargoExit = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+if ($cargoExit -ne 0) {
+    Write-Host "  [ERROR] cargo build failed." -ForegroundColor Red
     exit 1
 }
-
-$built = Get-ChildItem $OutDir -Recurse -Filter "Moggcord-Installer.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($built -and $built.FullName -ne $OutExe) {
-    Copy-Item $built.FullName $OutExe -Force
-}
+Copy-Item (Join-Path $workspace "target\release\moggcord-installer.exe") $OutExe -Force
 
 # Result
 if (Test-Path $OutExe) {

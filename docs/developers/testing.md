@@ -14,11 +14,11 @@ Run checks that exercise the changed behavior. A fixture test can verify file ha
 | Connector and updater | `pnpm test:community` | Package validation, local HTTP behavior, compile/install rollback, download limits, cancellation and release fingerprints |
 | Installer interface | `pnpm test:installer` | Action selection, custom paths, replacement guards, progress and notification behavior |
 | macOS/Linux backend | `pnpm test:platform-installer` | Platform paths, install/repair/restore, permission staging and archive extraction |
-| Windows native backend | `dotnet run --project scripts/tests/installer-native --configuration Release` | Temporary installation fixtures, target resolution and selected-process shutdown |
+| Installer core | `cargo test --manifest-path installer/Cargo.toml` | Temporary installation fixtures for all three platforms, target resolution, downloads and loader files |
 | Desktop compilation | `pnpm buildStandalone` | Current renderer/main/preload and local-service bundles with build information |
 | Built desktop files | `node scripts/build/verify-release.mjs` | Build version and the five desktop file fingerprints |
 
-The Windows native tests need the .NET 8 SDK and Windows. Target-platform native tests can skip on another OS or without the pinned helper. A skip is not evidence that native installation succeeded.
+The installer tests need Rust. The file changes of all three platforms run on every OS; closing and starting Discord and the permission prompt are only exercised on the real platform.
 
 ## Native macOS and Linux checks
 
