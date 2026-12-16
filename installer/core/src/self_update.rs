@@ -3,9 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-//! Keeps the Windows installer itself current. A newer installer is
-//! downloaded, checked against GitHub's SHA-256 digest and its version
-//! resource, started, and takes over once its window is ready.
+//! Keeps the installer itself current on every platform. A newer installer
+//! is downloaded and checked against GitHub's SHA-256 digest (on Windows also
+//! its version resource), then takes over: the Windows exe is started and
+//! signals when its window is ready, the Linux AppImage and the macOS app
+//! replace the running copy and start again.
 
 use crate::fsutil::sha256_file;
 use crate::version::Version;
@@ -18,7 +20,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+#[cfg(windows)]
 pub const ASSET: &str = "Moggcord-Installer.exe";
+#[cfg(target_os = "macos")]
+pub const ASSET: &str = "Moggcord-Installer-macOS.dmg";
+#[cfg(not(any(windows, target_os = "macos")))]
+pub const ASSET: &str = "Moggcord-Installer-Linux.AppImage";
 const MAX_SIZE: u64 = 512 * 1024 * 1024;
 /// The product name both the old .NET and the Rust installer carry.
 pub const PRODUCT_NAME: &str = "Moggcord Installer";
@@ -94,7 +101,7 @@ impl Updater<'_> {
     fn download(&self, url: &str, path: &Path, digest: &str, size: u64, version: &Version, report: &dyn Fn(UpdateStatus)) -> Result<()> {
         let folder = path.parent().context("The update folder is invalid.")?;
         fs::create_dir_all(folder)?;
-        let temporary = folder.join(format!("{}.exe", std::process::id()));
+        let temporary = folder.join(format!("{}.part", std::process::id()));
         let result = (|| -> Result<()> {
             report(UpdateStatus::new("downloading", format!("Downloading installer {version}…")));
             let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(120)).build();
@@ -127,15 +134,101 @@ impl Updater<'_> {
     }
 }
 
-/// True when `path` has the expected size, digest, product name and version.
-pub fn is_valid(path: &Path, digest: &str, size: u64, version: &Version) -> bool {
+/// True when this copy of the installer can replace itself: always on
+/// Windows, on Linux only when it runs as an AppImage (DEB installs are
+/// updated by the package manager), on macOS when its app folder is writable.
+pub fn available() -> bool {
+    #[cfg(windows)]
+    { true }
+    #[cfg(target_os = "macos")]
+    { current_bundle().is_some_and(|bundle| bundle.parent().is_some_and(crate::fsutil::is_writable_dir)) }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    { std::env::var_os("APPIMAGE").map(PathBuf::from).is_some_and(|image| image.is_file() && image.parent().is_some_and(crate::fsutil::is_writable_dir)) }
+}
+
+/// True when `path` has the expected size and digest, and on Windows the
+/// expected product name and version.
+pub fn is_valid(path: &Path, digest: &str, size: u64, _version: &Version) -> bool {
     if fs::metadata(path).map(|meta| meta.len()) .ok() != Some(size) { return false; }
     if !sha256_file(path).is_ok_and(|actual| actual.eq_ignore_ascii_case(digest)) { return false; }
-    file_version(path).is_some_and(|(product, found)| product == PRODUCT_NAME && found.major() == version.major()
-        && found.minor() == version.minor() && found.patch() == version.patch())
+    #[cfg(windows)]
+    { file_version(path).is_some_and(|(product, found)| product == PRODUCT_NAME && found.major() == _version.major()
+        && found.minor() == _version.minor() && found.patch() == _version.patch()) }
+    #[cfg(not(windows))]
+    { true }
+}
+
+/// Replaces the running AppImage with the downloaded one and starts it.
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn launch(path: &Path, _cancelled: &AtomicBool) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(image) = std::env::var_os("APPIMAGE").map(PathBuf::from) else { return false };
+    let staged = image.with_extension("update");
+    let replaced = (|| -> Result<()> {
+        fs::copy(path, &staged)?;
+        fs::set_permissions(&staged, fs::Permissions::from_mode(0o755))?;
+        // The running copy stays mounted, so the file can be swapped underneath it.
+        fs::rename(&staged, &image)?;
+        Ok(())
+    })();
+    if let Err(error) = replaced {
+        let _ = fs::remove_file(&staged);
+        crate::log::write(format!("The new installer could not replace {}: {error:#}", image.display()));
+        return false;
+    }
+    std::process::Command::new(&image).arg("--skip-installer-update").spawn().is_ok()
+}
+
+/// The `.app` folder this installer runs from.
+#[cfg(target_os = "macos")]
+fn current_bundle() -> Option<PathBuf> {
+    let bundle = std::env::current_exe().ok()?.canonicalize().ok()?.parent()?.parent()?.parent()?.to_path_buf();
+    (bundle.extension().is_some_and(|extension| extension == "app")).then_some(bundle)
+}
+
+/// Copies the app out of the downloaded DMG over the running one and opens it.
+#[cfg(target_os = "macos")]
+pub fn launch(path: &Path, _cancelled: &AtomicBool) -> bool {
+    use std::process::Command;
+    let Some(bundle) = current_bundle() else { return false };
+    let mount = path.with_extension("mount");
+    let staged = bundle.with_extension("app-update");
+    let previous = bundle.with_extension("app-previous");
+    let replaced = (|| -> Result<()> {
+        let _ = Command::new("/usr/bin/hdiutil").args(["detach", "-force"]).arg(&mount).status();
+        fs::create_dir_all(&mount)?;
+        let attached = Command::new("/usr/bin/hdiutil").args(["attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint"]).arg(&mount).arg(path).status()?;
+        if !attached.success() { bail!("The installer image could not be opened."); }
+        let copied = (|| -> Result<()> {
+            let app = fs::read_dir(&mount)?.flatten().map(|entry| entry.path())
+                .find(|entry| entry.extension().is_some_and(|extension| extension == "app"))
+                .context("The installer image contains no app.")?;
+            let _ = fs::remove_dir_all(&staged);
+            if !Command::new("/usr/bin/ditto").arg(&app).arg(&staged).status()?.success() { bail!("The new installer could not be copied."); }
+            Ok(())
+        })();
+        let _ = Command::new("/usr/bin/hdiutil").args(["detach", "-force"]).arg(&mount).status();
+        copied?;
+        let _ = fs::remove_dir_all(&previous);
+        fs::rename(&bundle, &previous)?;
+        if let Err(error) = fs::rename(&staged, &bundle) {
+            let _ = fs::rename(&previous, &bundle);
+            return Err(error.into());
+        }
+        let _ = fs::remove_dir_all(&previous);
+        Ok(())
+    })();
+    let _ = fs::remove_dir(&mount);
+    if let Err(error) = replaced {
+        let _ = fs::remove_dir_all(&staged);
+        crate::log::write(format!("The new installer could not replace {}: {error:#}", bundle.display()));
+        return false;
+    }
+    Command::new("/usr/bin/open").arg("-n").arg(&bundle).args(["--args", "--skip-installer-update"]).spawn().is_ok()
 }
 
 /// The product name and file version from a Windows executable's resources.
+#[cfg(windows)]
 pub fn file_version(path: &Path) -> Option<(String, Version)> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO};
@@ -166,6 +259,7 @@ pub fn file_version(path: &Path) -> Option<(String, Version)> {
 
 /// Starts the downloaded installer and waits until it signals that its window
 /// is ready. A new installer that does not answer in time is stopped again.
+#[cfg(windows)]
 pub fn launch(path: &Path, cancelled: &AtomicBool) -> bool {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
@@ -192,6 +286,7 @@ pub fn launch(path: &Path, cancelled: &AtomicBool) -> bool {
 }
 
 /// Sets the ready event an older installer created, if `name` is one of ours.
+#[cfg(windows)]
 pub fn signal_ready(name: &str) {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::CloseHandle;
@@ -203,6 +298,7 @@ pub fn signal_ready(name: &str) {
     unsafe { SetEvent(event); CloseHandle(event); }
 }
 
+#[cfg(windows)]
 fn random() -> u128 {
     use std::hash::{BuildHasher, Hasher};
     let mut value = 0u128;
@@ -214,7 +310,7 @@ fn random() -> u128 {
     value
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

@@ -24,7 +24,6 @@ pub mod unix;
 pub mod version;
 pub mod windows;
 
-#[cfg(windows)]
 pub mod self_update;
 
 /// The GitHub repository that publishes Moggcord releases.

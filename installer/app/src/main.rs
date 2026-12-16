@@ -116,7 +116,6 @@ fn operation_status(installer: State<'_, Installer>) -> Status {
 #[tauri::command]
 fn start_installer_update(app: tauri::AppHandle, installer: State<'_, Installer>) -> bool {
     if !installer.updates_enabled || installer.update_started.swap(true, Ordering::SeqCst) { return false; }
-    #[cfg(windows)]
     {
         let view = installer.update.clone();
         let closing = installer.closing.clone();
@@ -137,8 +136,6 @@ fn start_installer_update(app: tauri::AppHandle, installer: State<'_, Installer>
             if updater.run(&report, &|path| self_update::launch(path, &closing)) { app.exit(0); }
         });
     }
-    #[cfg(not(windows))]
-    let _ = app;
     true
 }
 
@@ -324,7 +321,7 @@ fn main() {
     }
     log::write(format!("Moggcord Installer {version} started on {} {}.", std::env::consts::OS, std::env::consts::ARCH));
 
-    let updates_enabled = cfg!(windows) && !flag(&arguments, "--skip-installer-update");
+    let updates_enabled = moggcord_installer_core::self_update::available() && !flag(&arguments, "--skip-installer-update");
     let ready_event = value(&arguments, "--installer-update-ready");
     let script = bridge(&version, updates_enabled);
     let result = tauri::Builder::default()
