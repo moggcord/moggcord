@@ -130,6 +130,14 @@ jobs:
           node scripts/build/update-archive.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Package Moggcord Web
+        shell: pwsh
+        run: |
+          node browser/extension/rebuild.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $files = Get-ChildItem browser/extension | Where-Object { $_.Name -notin @("rebuild.cjs", "quickcss.html", "preview.webp") }
+          Compress-Archive -Path $files.FullName -DestinationPath release/release-assets/Moggcord-Web.zip -Force
+
       - name: Retain Windows assets
         uses: actions/upload-artifact@v4
         with:

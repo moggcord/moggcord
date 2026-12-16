@@ -52,7 +52,7 @@ test("public release staging contains exactly the four installers and moves tech
     const directory = mkdtempSync(join(tmpdir(), "moggcord-release-layout-"));
     t.after(() => { assert.equal(dirname(resolve(directory)), resolve(tmpdir())); rmSync(directory, { recursive: true, force: true }); });
     for (const name of [...installerNames, ...updateNames]) writeFileSync(join(directory, name), name);
-    assert.deepEqual(await stageReleaseLayout(directory), { installers: 4, updates: 10 });
+    assert.deepEqual(await stageReleaseLayout(directory), { installers: 5, updates: 10 });
     assert.deepEqual(readdirSync(join(directory, "installers")).sort(), [...installerNames].sort());
     assert.deepEqual(readdirSync(join(directory, "updates")).sort(), [...updateNames].sort());
     assert.equal(existsSync(join(directory, "updates", "moggcord-community-compiler.tar.gz")), true);

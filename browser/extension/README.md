@@ -8,7 +8,7 @@ Moggcord for Discord Web as a Manifest V3 extension for Chrome, Edge, Brave, Ope
 
 ## Install
 
-Download the packaged extension from [moggcord.cc](https://moggcord.cc/#browser-guide) and extract it to a permanent folder. Open your browser's extension manager, turn on **Developer mode** and choose **Load unpacked**. Then open https://discord.com/app and find **Moggcord Settings** in Discord's settings.
+Download `Moggcord-Web.zip` from the [latest release](https://github.com/moggcord/moggcord/releases/latest) or from [moggcord.cc](https://moggcord.cc/#browser-guide) and extract it to a permanent folder. Open your browser's extension manager, turn on **Developer mode** and choose **Load unpacked**. Then open https://discord.com/app and find **Moggcord Settings** in Discord's settings.
 
 ## Build from this repository
 

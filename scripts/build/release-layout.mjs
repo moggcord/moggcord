@@ -11,7 +11,8 @@ export const installerNames = Object.freeze([
     "Moggcord-Installer.exe",
     "Moggcord-Installer-macOS.dmg",
     "Moggcord-Installer-Linux.AppImage",
-    "Moggcord-Installer-Linux.deb"
+    "Moggcord-Installer-Linux.deb",
+    "Moggcord-Web.zip"
 ]);
 
 export const updateNames = Object.freeze([

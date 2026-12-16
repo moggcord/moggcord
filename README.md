@@ -22,6 +22,7 @@
 | <img src="https://raw.githubusercontent.com/moggcord/.github/main/profile/assets/apple.svg" width="20" height="20" alt=""> **macOS · Intel / Apple Silicon** | [DMG](https://github.com/moggcord/moggcord/releases/latest/download/Moggcord-Installer-macOS.dmg) | ~230 MiB | [Setup](docs/getting-started/macos.md) |
 | <img src="https://raw.githubusercontent.com/moggcord/.github/main/profile/assets/linux.svg" width="20" height="20" alt=""> **Linux x64** | [AppImage](https://github.com/moggcord/moggcord/releases/latest/download/Moggcord-Installer-Linux.AppImage) | ~141 MiB | [Setup](docs/getting-started/linux.md) |
 | <img src="https://raw.githubusercontent.com/moggcord/.github/main/profile/assets/linux.svg" width="20" height="20" alt=""> **Linux x64** | [DEB](https://github.com/moggcord/moggcord/releases/latest/download/Moggcord-Installer-Linux.deb) | ~108 MiB | [Setup](docs/getting-started/linux.md) |
+| **Browser · Chrome, Edge, Brave, Opera** | [ZIP](https://github.com/moggcord/moggcord/releases/latest/download/Moggcord-Web.zip) | ~10 MiB | [Setup](browser/extension/README.md) |
 
 macOS and Linux installers are previews. Download sizes are approximate. Installed storage varies with the Discord installation.
 
