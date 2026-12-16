@@ -5,7 +5,7 @@
  */
 
 import * as DataStore from "@api/DataStore";
-import { Settings, SettingsStore } from "@api/Settings";
+import { definePluginSettings, Settings, SettingsStore } from "@api/Settings";
 import { UserAreaButton, type UserAreaButtonFactory, type UserAreaRenderProps } from "@api/UserArea";
 import { Button } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
@@ -13,8 +13,8 @@ import { Paragraph } from "@components/Paragraph";
 import { classNameFactory } from "@utils/css";
 import { Logger } from "@utils/Logger";
 import { closeModal, ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalRoot, ModalSize, openModal } from "@utils/modal";
-import definePlugin from "@utils/types";
-import { React, showToast, Toasts } from "@webpack/common";
+import definePlugin, { OptionType } from "@utils/types";
+import { React, SelectedChannelStore, showToast, Toasts } from "@webpack/common";
 
 import { desktopMedia, routeDesktopSource, stopDesktopCaptures } from "./capture";
 import { browserFirst, browserVideoSupported, driverlessPatches, getDaveProtocolVersion, getVoiceStereoDiagnostics, markDaveStoreReady, mixedVoiceActivity, prepareVoiceResources, registerVoiceInput, replaceVoiceInputStream, reportDaveWorkerFailure, setDiscordMixedInput, shouldUseStereo, stereoAnswer, stereoOffer, stopDriverless, voiceConnected } from "./driverless";
@@ -35,18 +35,31 @@ let modalKey: string | undefined;
 let recoveringVoice = false;
 let voiceSync: ReturnType<typeof setTimeout> | undefined;
 
+const settings = definePluginSettings({
+    directVoice: {
+        type: OptionType.BOOLEAN,
+        description: "Send the mix straight into voice without a virtual cable. This replaces Discord's voice engine with the browser one, which breaks screen sharing.",
+        default: false,
+        restartNeeded: true
+    }
+});
+
+function inVoice(): boolean {
+    return settings.store.directVoice ? voiceConnected() : SelectedChannelStore.getVoiceChannelId() != null;
+}
+
 function syncVoice(connected: boolean, attempt = 0): void {
     clearTimeout(voiceSync);
     voiceSync = undefined;
     if (!active || !connected && !engine) return;
     void ensureEngine()
         .then(controller => {
-            if (connected && !voiceConnected()) throw new Error("Discord's voice input is not ready yet.");
+            if (connected && !inVoice()) throw new Error("Discord's voice input is not ready yet.");
             return controller.syncVoice(connected);
         })
         .catch(error => {
             // Discord adopts the mix only after its encrypted voice connection is ready.
-            if (connected && active && attempt < 15) voiceSync = setTimeout(() => syncVoice(true, attempt + 1), 1000);
+            if (connected && active && settings.store.directVoice && attempt < 15) voiceSync = setTimeout(() => syncVoice(true, attempt + 1), 1000);
             else logger.error("Could not send the soundboard mix to voice", error);
         });
 }
@@ -94,12 +107,12 @@ async function ensureEngine(): Promise<SoundboardEngine> {
     if (!active) throw new Error("Enable Soundboard Studio first.");
     if (engine) return engine;
     opening ??= createSoundboardEngine({
-        voiceTransport: "stream",
+        voiceTransport: settings.store.directVoice ? "stream" : "cable",
         load: () => DataStore.get<SavedSoundboard>(STORAGE_KEY),
         save: value => DataStore.set(STORAGE_KEY, value),
         chooseAudioFiles,
-        setDiscordMixedInput,
-        voiceConnected
+        setDiscordMixedInput: settings.store.directVoice ? setDiscordMixedInput : async () => { },
+        voiceConnected: inVoice
     });
     try {
         const created = await opening;
@@ -108,7 +121,7 @@ async function ensureEngine(): Promise<SoundboardEngine> {
             throw new Error("Soundboard Studio was disabled.");
         }
         engine = created;
-        if (voiceConnected()) syncVoice(true);
+        if (inVoice()) syncVoice(true);
         return created;
     } finally { opening = undefined; }
 }
@@ -154,7 +167,8 @@ export default definePlugin({
     description: "Mix your microphone, sounds and music with independent controls, effects and a sound library.",
     authors: [{ name: "Moggcord contributors", id: 0n }],
     enabledByDefault: false,
-    patches: driverlessPatches,
+    settings,
+    patches: driverlessPatches.map(patch => ({ ...patch, predicate: () => settings.store.directVoice })),
     browserFirst,
     browserVideoSupported,
     desktopMedia,
@@ -173,6 +187,7 @@ export default definePlugin({
     settingsAboutComponent: () => <>
         <Paragraph>Import local audio, assign twelve sound pads, and mix music with your microphone. Alt+1 through Alt+0, Alt+- and Alt+= play assigned pads.</Paragraph>
         <Paragraph>Pitch and 8D affect your microphone. Music and sound pads keep their own controls. Pitch adds processing delay; stereo playback also depends on the voice connection and the listener's setup. The limiter controls peaks and does not remove pitch artifacts.</Paragraph>
+        <Paragraph>By default the mix plays into VB-Audio Virtual Cable: pick CABLE Output as your microphone in Discord's voice settings. Direct voice skips the cable but swaps Discord's voice engine, so screen sharing stops working while it is on.</Paragraph>
         <Paragraph>Use Check voice audio to inspect the current connection. Restart Discord after enabling or disabling this plugin.</Paragraph>
         <Button onClick={() => { void openSoundboard(); }}>Open soundboard</Button>
     </>,

@@ -17,7 +17,8 @@ const bundle = build({
         inject: [fileURLToPath(new URL("../../../scripts/build/inject/react.mjs", import.meta.url))]
     });
 
-async function fixture({ persist = async () => {} } = {}) {
+async function fixture({ persist = async () => {}, directVoice = false } = {}) {
+    const pluginStore = { directVoice };
     const result = await bundle;
     const module = { exports: {} };
     const unexpected = label => () => { throw new Error(`Unexpected bootstrap side effect: ${label}`); };
@@ -26,7 +27,7 @@ async function fixture({ persist = async () => {} } = {}) {
     const calls = { saved: [], reloads: 0, errors: [], logs: [] };
     const imports = {
         "@api/DataStore": { get: unexpected("reading saved files"), set: unexpected("saving files") },
-        "@api/Settings": { Settings: settings, SettingsStore: { plain: settings } },
+        "@api/Settings": { Settings: settings, SettingsStore: { plain: settings }, definePluginSettings: definition => ({ definition, store: pluginStore }) },
         "@api/UserArea": { UserAreaButton() {} },
         "@components/Button": { Button() {} },
         "@components/ErrorBoundary": { __esModule: true, default: { wrap: component => component } },
@@ -39,7 +40,7 @@ async function fixture({ persist = async () => {} } = {}) {
             debug(...args) { calls.logs.push(args); }
         } },
         "@utils/modal": {},
-        "@utils/types": { __esModule: true, default: plugin => plugin },
+        "@utils/types": { __esModule: true, default: plugin => plugin, OptionType: { BOOLEAN: "boolean" } },
         "@webpack/common": common
     };
     vm.runInNewContext(result.outputFiles[0].text, {
@@ -54,7 +55,7 @@ async function fixture({ persist = async () => {} } = {}) {
         setInterval: unexpected("interval"), setTimeout: unexpected("timeout"),
         console: { info: unexpected("unexpected console output"), warn() {}, error() {} }
     });
-    return { plugin: module.exports.default, calls, settings };
+    return { plugin: module.exports.default, calls, settings, pluginStore };
 }
 
 test("the complete plugin imports before Discord React without capture, playback, timers or activation", async () => {
@@ -65,6 +66,16 @@ test("the complete plugin imports before Discord React without capture, playback
     assert.equal(typeof plugin.stop, "function");
     assert.equal(calls.saved.length, 0);
     assert.equal(calls.reloads, 0);
+});
+
+test("Discord's native voice engine, and with it screen sharing, stays unless direct voice is opted into", async () => {
+    const { plugin, pluginStore } = await fixture();
+    assert.equal(plugin.settings.definition.directVoice.default, false);
+    assert.equal(plugin.settings.definition.directVoice.restartNeeded, true);
+    assert.ok(plugin.patches.length > 0);
+    assert.ok(plugin.patches.every(patch => patch.predicate() === false));
+    pluginStore.directVoice = true;
+    assert.ok(plugin.patches.every(patch => patch.predicate() === true));
 });
 
 test("native recovery saves the disabled setting before a single renderer reload", async () => {
