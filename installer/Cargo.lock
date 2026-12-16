@@ -1767,6 +1767,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "moggcord-desktop"
+version = "0.0.0"
+dependencies = [
+ "moggcord-installer-core",
+ "tauri",
+ "tauri-build",
+ "webview2-com",
+ "windows-core",
+]
+
+[[package]]
 name = "moggcord-installer"
 version = "0.0.0"
 dependencies = [

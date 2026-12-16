@@ -1,0 +1,23 @@
+[package]
+name = "moggcord-desktop"
+description = "Moggcord's own Discord app: Discord in a window of its own with every Moggcord plugin built in."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "moggcord-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+moggcord-installer-core = { path = "../core" }
+tauri = { version = "2", features = [] }
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"

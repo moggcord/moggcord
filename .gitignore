@@ -36,6 +36,7 @@ installer-src/moggcord-dist.zip
 installer/target/
 installer/app/ui/
 installer/app/gen/
+installer/desktop/gen/
 installer/app/binaries/
 
 # .NET / Visual Studio

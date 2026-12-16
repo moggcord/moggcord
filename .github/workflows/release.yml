@@ -77,7 +77,7 @@ jobs:
         run: |
           pnpm test:installer
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked --manifest-path installer/Cargo.toml
+          cargo test --locked --manifest-path installer/Cargo.toml --workspace --exclude moggcord-desktop
 
       - name: Create version metadata
         id: metadata
@@ -135,6 +135,25 @@ jobs:
         with:
           name: release-windows
           path: release/release-assets/*
+          if-no-files-found: error
+
+      - name: Build Moggcord Desktop
+        shell: pwsh
+        run: |
+          pnpm buildWeb
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --locked --manifest-path installer/Cargo.toml -p moggcord-desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $app = Get-Item installer/target/release/moggcord-desktop.exe
+          if ($app.Length -lt 8MB) { Write-Error "Moggcord Desktop was built without Moggcord's web build."; exit 1 }
+          New-Item -ItemType Directory -Force release/desktop-app | Out-Null
+          Copy-Item $app.FullName release/desktop-app/Moggcord-Desktop.exe
+
+      - name: Retain Moggcord Desktop
+        uses: actions/upload-artifact@v4
+        with:
+          name: moggcord-desktop-windows
+          path: release/desktop-app/Moggcord-Desktop.exe
           if-no-files-found: error
 
   desktop:
