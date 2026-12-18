@@ -19,23 +19,11 @@
 import "./style.css";
 
 import { addServerListElement, removeServerListElement, ServerListRenderPosition } from "@api/ServerList";
-import { definePluginSettings } from "@api/Settings";
 import { TextButton } from "@components/Button";
 import ErrorBoundary from "@components/ErrorBoundary";
-import { Devs, EquicordDevs } from "@utils/constants";
-import definePlugin, { OptionType } from "@utils/types";
+import { Devs } from "@utils/constants";
+import definePlugin from "@utils/types";
 import { ActiveJoinedThreadsStore, FluxDispatcher, GuildChannelStore, GuildStore, React, ReadStateStore } from "@webpack/common";
-
-import { DoubleCheckmarkIcon } from "./DoubleCheckmarkIcon";
-import { ServerListItem } from "./ServerListItem";
-
-const settings = definePluginSettings({
-    compact: {
-        type: OptionType.BOOLEAN,
-        default: false,
-        description: "Show a small text button instead of a server list icon"
-    }
-});
 
 function onClick() {
     const channels: Array<any> = [];
@@ -65,34 +53,22 @@ function onClick() {
     });
 }
 
-function ReadAllButton() {
-    const { compact } = settings.use(["compact"]);
-
-    return compact ? (
-        <TextButton
-            variant="secondary"
-            onClick={onClick}
-            className="vc-ranb-button"
-        >
-            Read All
-        </TextButton>
-    ) : (
-        <ServerListItem
-            id="vc-ranb-button-container"
-            icon={DoubleCheckmarkIcon}
-            tooltip="Read All"
-            onClick={onClick}
-        />
-    );
-}
+const ReadAllButton = () => (
+    <TextButton
+        variant="secondary"
+        onClick={onClick}
+        className="vc-ranb-button"
+    >
+        Read All
+    </TextButton>
+);
 
 export default definePlugin({
     name: "ReadAllNotificationsButton",
     description: "Read all server notifications with a single button click!",
     tags: ["Notifications", "Shortcuts"],
-    authors: [Devs.kemo, EquicordDevs.KrystalSkull],
+    authors: [Devs.kemo],
     dependencies: ["ServerListAPI"],
-    settings,
 
     renderReadAllButton: ErrorBoundary.wrap(ReadAllButton, { noop: true }),
 
