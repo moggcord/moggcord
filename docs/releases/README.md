@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.3](1.19.3.md) | The Read All button shows under the DM button again | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.3) |
 | [1.19.2](1.19.2.md) | Custom Profile is the same on your phone and PC, pictures included | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.2) |
 | [1.19.1](1.19.1.md) | Disconnect all users from a server's voice channels, Moggcord Web in every release | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.1) |
 | [1.19.0](1.19.0.md) | The installers for Windows, macOS and Linux are rewritten in Rust and update themselves | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.0) |
