@@ -25,6 +25,14 @@ export default definePlugin({
     description: "Api required for plugins that modify the server list",
     patches: [
         {
+            // Discord no longer exports the round server-list button, which ServerListItem and Questify draw with
+            find: '="DOWNLOAD_APPS"',
+            replacement: {
+                match: /(?<=\i\.\i\(\i,\{)(?=\i:\(\)=>\i.{0,30000}?let (\i)=function\(\i\)\{let\{ref:)/,
+                replace: "GuildlessServerListItemComponent:()=>$1,"
+            }
+        },
+        {
             find: "#{intl::DISCODO_DISABLED}",
             replacement: {
                 match: /(?<=#{intl::DISCODO_DISABLED}.+?return)(\(.{0,150}?tutorialId:"friends-list".+?}\))(?=}function)/,
