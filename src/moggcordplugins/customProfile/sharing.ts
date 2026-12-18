@@ -69,6 +69,13 @@ let passiveTimer: ReturnType<typeof setTimeout> | undefined;
 let askedFor: string | null = null;
 /** The signed-in account and its profile, or null without one */
 let getMine: () => { id: string; data: CustomProfileData | null; } | null = () => null;
+/**
+ * Takes in the profile this account saved on another device (null: taken back there). Returns whether it did: a look
+ * copied from someone else stays
+ */
+let adoptMine: (data: CustomProfileData | null) => boolean = () => false;
+/** Following this account's profile from other devices, one change at a time */
+let following: Promise<void> = Promise.resolve();
 
 export const isSharingConfigured = () => !!PROFILES_CHANNEL_ID;
 export const isInProfilesServer = () => !!GuildStore?.getGuild?.(PROFILES_GUILD_ID);
@@ -324,6 +331,8 @@ async function sync() {
         onChange(changed);
         await DataStore.set(CACHE_KEY, cache);
     }
+    // Only reading the whole channel shows that this account's profile is gone
+    await followMine(full);
 }
 
 function syncSoon() {
@@ -339,6 +348,7 @@ function onMessageCreate({ message, channelId }: any) {
     if (takeMessage(message)) {
         onChange([message.author.id]);
         DataStore.set(CACHE_KEY, cache).catch(err => logger.warn("Couldn't save shared profiles", err));
+        if (message.author.id === getMine()?.id) void followMine(false);
     }
 }
 
@@ -348,6 +358,67 @@ function onMessageDelete({ id, channelId }: any) {
     if (author) {
         onChange([author]);
         DataStore.set(CACHE_KEY, cache).catch(err => logger.warn("Couldn't save shared profiles", err));
+        if (author === getMine()?.id) void followMine(true);
+    }
+}
+
+// ---- This account's profile on its other devices -------------------------------------------------------------------
+
+/** A picture on Discord's servers as a data: link, so it stays after the message it came with is replaced */
+async function keepPicture(url: string): Promise<string> {
+    try {
+        const response = await fetch(url);
+        if (!response.ok) return url;
+        const blob = await response.blob();
+        const read: string = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(blob);
+        });
+        const base64 = read.slice(read.indexOf(",") + 1);
+        const type = /^data:(image\/(?:png|jpeg|gif|webp))[;,]/.exec(read)?.[1]
+            ?? `image/${/\.(png|gif|webp)(?:\?|$)/i.exec(url)?.[1]?.toLowerCase() ?? "jpeg"}`;
+        return base64 ? `data:${type};base64,${base64}` : url;
+    } catch (err) {
+        logger.warn("Couldn't keep a profile picture", err);
+        return url;
+    }
+}
+
+/**
+ * Saving the profile on another device (a phone, or this account on another computer) posts a newer message. When
+ * nothing saved here is still waiting to go out, this computer takes that profile in, so every device shows the same
+ * one. When the whole channel was read and the profile is gone, it was taken back elsewhere: it's turned off here, not
+ * deleted
+ */
+function followMine(gone: boolean) {
+    following = following.then(() => follow(gone)).catch(err => logger.warn("Couldn't take in the profile from another device", err));
+    return following;
+}
+
+async function follow(gone: boolean) {
+    const mine = getMine();
+    if (!mine) return;
+    const last = (await readPublished())[mine.id];
+    // Something saved here hasn't gone out yet, so this computer's profile is the newest
+    if (last ? last.f !== fingerprint(mine.data) : mine.data) return;
+
+    const entry = cache.profiles[mine.id];
+    if (entry) {
+        if (entry.m === last?.m || (last?.m && !newer(entry.m, last.m))) return;
+        const data: CustomProfileData = { ...entry.d };
+        for (const key of ["avatar", "banner"] as const) {
+            if (data[key]) data[key] = await keepPicture(data[key]!);
+        }
+        const now = getMine();
+        // Saved here, switched accounts or replaced again meanwhile
+        if (now?.id !== mine.id || fingerprint(now.data) !== fingerprint(mine.data) || cache.profiles[mine.id]?.m !== entry.m) return;
+        if (!adoptMine(data)) return;
+        await rememberPublished(mine.id, getMine()?.data ?? data, entry.m);
+    } else if (gone && last?.m && mine.data) {
+        if (!adoptMine(null)) return;
+        await rememberPublished(mine.id, null, undefined);
     }
 }
 
@@ -381,9 +452,10 @@ function onPassiveUpdate(event?: any) {
  * signed-in account's profile is shared if it changed since it last was: saved before joining the server, saved on
  * another account, or saved while sharing failed
  */
-export async function startSharing(changed: (userIds: string[]) => void, { read, mine }: { read: boolean; mine: typeof getMine; }) {
+export async function startSharing(changed: (userIds: string[]) => void, { read, mine, adopt }: { read: boolean; mine: typeof getMine; adopt?: typeof adoptMine; }) {
     onChange = changed;
     getMine = mine;
+    adoptMine = adopt ?? (() => false);
     FluxDispatcher.subscribe("CONNECTION_OPEN", sharePendingSoon);
     sharePendingSoon();
     cache = { channel: PROFILES_CHANNEL_ID, newest: null, fullAt: 0, profiles: {} };
@@ -421,6 +493,7 @@ export function stopSharing() {
     askedFor = null;
     clearTimeout(retryTimer);
     retryAt = 0;
+    adoptMine = () => false;
     const ids = sharedProfileIds();
     cache = { ...cache, profiles: {} };
     if (ids.length) onChange(ids);

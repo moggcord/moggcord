@@ -45,7 +45,7 @@ const getOthersProfile = (userId: string) => settings.store.showOthers ? getShar
 
 function restartSharing() {
     stopSharing();
-    startSharing(onSharedProfilesChanged, { read: settings.store.showOthers, mine: currentSharable }).catch(err => logger.error("Couldn't start profile sharing", err));
+    startSharing(onSharedProfilesChanged, { read: settings.store.showOthers, mine: currentSharable, adopt: adoptOwnProfile }).catch(err => logger.error("Couldn't start profile sharing", err));
     onSharedProfilesChanged([]);
 }
 
@@ -390,13 +390,27 @@ async function copyUserProfile(userId: string) {
 function applyCopiedProfile(userId: string, newData: CustomProfileData) {
     const myId = AuthenticationStore.getId();
     if (!myId) return false;
+    storeOwnProfile(myId, { ...newData, copiedUserId: userId }, true);
+    return true;
+}
 
-    const copiedData = { ...newData, copiedUserId: userId };
-    allAccountsData[myId] = copiedData;
-    allAccountsEnabled[myId] = true;
-    storedData = copiedData;
-    isEnabled = true;
-    saveDataSync(copiedData, true);
+/**
+ * The same profile on every device: one saved on a phone or another computer is taken in here, and one taken back there
+ * is turned off here and kept. A look copied from someone else stays
+ */
+function adoptOwnProfile(data: CustomProfileData | null) {
+    const myId = AuthenticationStore.getId();
+    if (!myId || storedData.copiedUserId) return false;
+    storeOwnProfile(myId, data ?? storedData, !!data);
+    return true;
+}
+
+function storeOwnProfile(myId: string, data: CustomProfileData, enabled: boolean) {
+    allAccountsData[myId] = data;
+    allAccountsEnabled[myId] = enabled;
+    storedData = data;
+    isEnabled = enabled;
+    saveDataSync(data, enabled);
     saveAllDataSync();
     DataStore.set(DS_ALL_DATA, allAccountsData).catch(() => { });
     DataStore.set(DS_ALL_ENABLED, allAccountsEnabled).catch(() => { });
@@ -407,7 +421,6 @@ function applyCopiedProfile(userId: string, newData: CustomProfileData) {
     _dataVersion++;
     updateCachedRealData();
     forceAccountPanelRerender();
-    return true;
 }
 
 function copySharedProfile(message: Message) {

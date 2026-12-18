@@ -11,7 +11,7 @@ import ts from "typescript";
 
 const source = readFileSync(new URL("../../src/moggcordplugins/customProfile/index.tsx", import.meta.url), "utf8");
 const file = ts.createSourceFile("customProfile.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const names = ["applyCopiedProfile", "copySharedProfile", "syncCurrentUserData", "saveDataSync", "saveAllDataSync", "loadDataSync", "isMe", "updateCachedRealData"];
+const names = ["applyCopiedProfile", "adoptOwnProfile", "storeOwnProfile", "copySharedProfile", "syncCurrentUserData", "saveDataSync", "saveAllDataSync", "loadDataSync", "isMe", "updateCachedRealData"];
 const functions = file.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text));
 assert.equal(functions.length, names.length);
 let fakeCurrentUser;
