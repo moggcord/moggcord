@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.5](1.19.5.md) | ChannelTabs no longer crashes, tabs can be dragged again | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.5) |
 | [1.19.4](1.19.4.md) | Read All is a text button again, like in Vencord | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.4) |
 | [1.19.3](1.19.3.md) | The Read All button shows under the DM button again | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.3) |
 | [1.19.2](1.19.2.md) | Custom Profile is the same on your phone and PC, pictures included | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.2) |
