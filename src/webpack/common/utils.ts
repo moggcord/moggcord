@@ -268,8 +268,9 @@ export const ApplicationStreamingStore = findByPropsLazy("getAnyStreamForUser", 
 export const ApplicationStreamPreviewStore = findByPropsLazy("getPreviewURL");
 export const fetchApplicationsRPC = findByCodeLazy("APPLICATION_RPC(");
 
-// React DnD hooks
-export const useDrag = findByCodeLazy("useDrag", "DragSourceMonitor");
-export const useDrop = findByCodeLazy("useDrop", "DropTargetMonitor");
+// React DnD hooks. Discord's build has no names or type names left in them, so they're found by react-dnd's own code:
+// the old search for "useDrop" and "DropTargetMonitor" found nothing, and ChannelTabs' bookmark bar crashed
+export const useDrag = findByCodeLazy("useDrag::spec.begin was deprecated");
+export const useDrop = findByCodeLazy(".disconnectDropTarget()", ".dropTargetOptions=");
 
 // ConfirmModal is exported from ./modals (Discord's new Modal API)
