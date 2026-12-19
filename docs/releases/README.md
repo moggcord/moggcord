@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.6](1.19.6.md) | Custom Profile works with real Nitro | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.6) |
 | [1.19.5](1.19.5.md) | ChannelTabs no longer crashes, tabs can be dragged again | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.5) |
 | [1.19.4](1.19.4.md) | Read All is a text button again, like in Vencord | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.4) |
 | [1.19.3](1.19.3.md) | The Read All button shows under the DM button again | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.3) |
