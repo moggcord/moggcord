@@ -50,7 +50,7 @@ async function editor() {
         window: { Vencord: { Webpack: { findByProps: () => ({ getUsers: () => [{ id: "self" }, { id: "other" }] }) } } },
         allAccountsData: { self: { bio: "Original" }, other: { bio: "Other original" } },
         allAccountsEnabled: { self: true, other: true }, storedData: {}, isEnabled: true,
-        cachedFakeUser: null, cachedOriginalUser: null, _trueOriginalUser: null, _dataVersion: 0,
+        cachedFakeUser: null, cachedOriginalUser: null, _trueOriginalUser: null, _dataVersion: 0, hasRealNitro: () => false,
         saveDataSync() {}, saveAllDataSync() {}, updateCachedRealData() {}, forceAccountPanelRerender() {},
         DataStore: { set: async (...args) => { writes.push(args); } },
         DS_ALL_DATA: "profiles", DS_ALL_ENABLED: "enabled", DS_KEY: "profile", DS_ENABLED: "profile-enabled",

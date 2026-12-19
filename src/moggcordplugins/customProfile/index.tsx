@@ -122,6 +122,13 @@ const _profileCache = new WeakMap<object, { v: number; pd: CustomProfileData; re
 
 const profileDataFor = (userId: string | null | undefined) => isMe(userId) ? (isEnabled ? storedData : null) : userId ? getOthersProfile(userId) : null;
 
+/** Whether your real account has Nitro, from your own user record rather than the one Custom Profile shows */
+function hasRealNitro() {
+    const real = _trueOriginalUser ?? (UserStore.getCurrentUser() as any);
+    const premiumType = real?.__cp_isClone ? real._realPremiumType : real?.premiumType;
+    return (premiumType ?? 0) > 0;
+}
+
 function boostSinceDate(pd: CustomProfileData) {
     const months = BOOST_MONTHS[pd.boostMonths ?? -1];
     if (months == null) return null;
@@ -266,6 +273,32 @@ function applyAvatarPatchEarly() {
         };
         _avatarPatchApplied = true;
     } catch { }
+}
+
+const serverAvatarOriginals = new Map<string, Function>();
+
+/** The custom avatar of the user a server avatar belongs to, if they have one */
+function customServerAvatar(key: string, args: any[]) {
+    const first = args[0];
+    return profileDataFor(key === "getGuildMemberAvatarURLSimple" ? first?.userId : first?.userId ?? first?.id)?.avatar || null;
+}
+
+function patchServerAvatars() {
+    const icons = IconUtils as any;
+    for (const key of ["getGuildMemberAvatarURLSimple", "getGuildMemberAvatarURL"]) {
+        const original = icons?.[key];
+        if (typeof original !== "function" || serverAvatarOriginals.has(key)) continue;
+        serverAvatarOriginals.set(key, original);
+        icons[key] = function (this: unknown, ...args: any[]) {
+            return customServerAvatar(key, args) || original.apply(this, args);
+        };
+    }
+}
+
+function unpatchServerAvatars() {
+    const icons = IconUtils as any;
+    for (const [key, original] of serverAvatarOriginals) if (icons) icons[key] = original;
+    serverAvatarOriginals.clear();
 }
 
 async function loadData() {
@@ -1072,7 +1105,7 @@ function CustomProfileModal({ rootProps }: { rootProps: any; }) {
                     </>}
                     {activeTab === "appearance" && <>
                         <Toggle label={t("Simulate Nitro")} sublabel={t("Enables banner and profile color")} checked={data.nitro ?? false} onChange={v => set("nitro", v)} />
-                        {data.nitro && <ImageUpload label={t("Banner")} value={data.banner ?? ""} onChange={v => set("banner", v)} />}
+                        {(data.nitro || hasRealNitro()) && <ImageUpload label={t("Banner")} value={data.banner ?? ""} onChange={v => set("banner", v)} />}
                         <div className="cp-field">
                             <SectionLabel>{t("Profile color (Nitro — gradient possible)")}</SectionLabel>
                             <div className="cp-color-row" style={{ marginBottom: 6 }}>
@@ -1344,18 +1377,13 @@ export default definePlugin({
         clone.publicFlags = wantedFlags;
         clone.flags = wantedFlags;
 
+        // With Simulate Nitro off, a real Nitro account keeps its Nitro: taking premiumType away made Discord drop the
+        // banner, profile colors and animated avatar, the custom ones included. The Nitro badge is filtered out of the
+        // profile's badges either way
         if (isEnabled && storedData.nitro) {
             clone.premiumType = 2;
             clone.premiumSince = nitroSinceDate(storedData);
             clone.premiumGuildSince = boostSinceDate(storedData);
-        } else if (isEnabled) {
-            // Si le plugin est activé mais Nitro simulation OFF
-            // On force la suppression des badges Nitro/Boost si demandés ou si simulés par erreur
-            if (storedData.nitro === false) {
-                clone.premiumType = 0;
-                clone.premiumSince = null;
-                clone.premiumGuildSince = null;
-            }
         }
 
         // Save real values for next cloning cycle
@@ -1397,17 +1425,19 @@ export default definePlugin({
 
             if (pd.profileFrameId) merged.profileFrame = { expiresAt: null, skuId: pd.profileFrameId };
 
+            // A real Nitro account shows its banner and profile colors like a simulated one: Discord draws them from
+            // themeColors and only for Nitro, so with Simulate Nitro off they were left out, and the real ones shown
+            const realNitro = (profile.premiumType ?? 0) > 0;
+            if ((pd.nitro || realNitro) && pd.accentColor != null) merged.themeColors = [pd.accentColor, pd.accentColor2 ?? pd.accentColor];
+
             if (pd.nitro || pd.badgeFlags != null) {
-                merged.premiumType = pd.nitro ? 2 : 0;
+                // Real Nitro stays: set to 0, Discord treated the profile as one without Nitro and drew no banner
+                merged.premiumType = pd.nitro ? 2 : realNitro ? profile.premiumType : 0;
 
                 if (pd.nitro) {
-                    if (pd.accentColor != null) {
-                        const c2 = pd.accentColor2 ?? pd.accentColor;
-                        merged.themeColors = [pd.accentColor, c2];
-                    }
                     merged.premiumSince = nitroSinceDate(pd);
                     merged.premiumGuildSince = boostSinceDate(pd);
-                } else {
+                } else if (!realNitro) {
                     merged.premiumSince = null;
                     merged.premiumGuildSince = null;
                 }
@@ -1456,7 +1486,7 @@ export default definePlugin({
     patchBannerUrl({ displayProfile }: any) {
         const userId = displayProfile?.userId;
         if (userId && !isMe(userId)) return getOthersProfile(userId)?.banner ?? null;
-        if (!isEnabled || !storedData.nitro || !storedData.banner) return null;
+        if (!isEnabled || !storedData.banner || !storedData.nitro && !hasRealNitro()) return null;
         try { return isMe(displayProfile?.userId) ? storedData.banner : null; } catch { return null; }
     },
 
@@ -1643,6 +1673,9 @@ export default definePlugin({
             (IconUtils as any).getUserAvatarURL = (user: any, ...args: any[]) => profileDataFor(user?.id ?? user?.userId)?.avatar || orig(user, ...args);
             _avatarPatchApplied = true;
         }
+        // A server avatar, which Nitro accounts can set, is drawn instead of the account's own: the custom avatar
+        // goes there too, or it only showed in DMs
+        patchServerAvatars();
     },
 
     userProfileBadges: [
@@ -1694,6 +1727,7 @@ export default definePlugin({
             (IconUtils as any).getUserAvatarURL = this._origGetUserAvatarURL;
             this._origGetUserAvatarURL = null;
         }
+        unpatchServerAvatars();
         // Nettoyer le patch avatarDecoration
         try {
             const myUser = UserStore.getCurrentUser() as any;

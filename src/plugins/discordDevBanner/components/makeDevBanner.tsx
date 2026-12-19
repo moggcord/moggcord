@@ -25,6 +25,8 @@ export function makeDevBanner(state?: string): string | JSX.Element {
         .replace(/{buildChannel}/g, buildChannel)
         .replace(/{buildNumber}/g, BUILD_NUMBER)
         .replace(/{buildHash}/g, VERSION_HASH.slice(0, 9))
+        // In the default format, and was left as written
+        .replace(/{equicordName}/g, "Moggcord")
         .replace(/{equicordVersion}/g, VERSION)
         .replace(/{equicordHash}/g, gitHashShort)
         .replace(/{equicordPlatform}/g, getVersionInfo(false))
