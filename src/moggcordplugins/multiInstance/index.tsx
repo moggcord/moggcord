@@ -11,7 +11,7 @@ import { DataStore } from "@api/index";
 import { t } from "@utils/i18n";
 import { ModalCloseButton, ModalContent, ModalHeader, ModalRoot, openModal } from "@utils/modal";
 import definePlugin, { PluginNative } from "@utils/types";
-import { findByProps, findStoreLazy } from "@webpack";
+import { findByCode, findByProps, findStoreLazy } from "@webpack";
 import { FluxDispatcher, Forms, React, ReactDOM, Toasts, UserStore } from "@webpack/common";
 
 const Native = VencordNative.pluginHelpers.MultiInstance as PluginNative<typeof import("./native")>;
@@ -159,13 +159,22 @@ function getAvatarUrl(id: string, hash?: string | null, discriminator?: string):
     return `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
 }
 
+/** The token Discord itself keeps for one of the accounts in its account switcher */
+function discordToken(userId: string): string {
+    try {
+        return findByProps("getToken", "encryptAndStoreTokens")?.getToken?.(userId) ?? "";
+    } catch {
+        return "";
+    }
+}
+
 function getNativeAccounts(): SavedAccount[] {
     try {
         const store = getMultiAccountStore();
         const users: any[] = store?.getUsers?.() ?? [];
         return users.filter(u => u?.id).map(u => ({
             id: u.id,
-            token: tokenCache[u.id] ?? "",
+            token: tokenCache[u.id] || discordToken(u.id),
             username: u.globalName || u.username || `User_${u.id.slice(-4)}`,
             discriminator: u.discriminator ?? "0",
             avatar: getAvatarUrl(u.id, u.avatar, u.discriminator),
@@ -175,66 +184,48 @@ function getNativeAccounts(): SavedAccount[] {
     }
 }
 
-/** Switch with token (same flow as TokenImporter). */
-function switchWithToken(token: string, userId?: string) {
-    try {
-        const isMultiInstance = window.location.href.includes("multi-instance=true") || (window as any).IS_MULTI_INSTANCE;
-        if (isMultiInstance && userId) {
-            void Native.openInstanceWindow(token, userId, true).then(() => window.close());
-            return;
-        }
-
-        const TokenStore = findByProps("getToken", "setToken");
-        if (TokenStore && typeof (TokenStore as any).setToken === "function") {
-            (TokenStore as any).setToken(token);
-        }
-
-        FluxDispatcher.dispatch({
-            type: "LOGIN_SUCCESS",
-            token,
-        });
-
-        try { window.localStorage.setItem("token", `"${token}"`); } catch { }
-        setTimeout(() => location.reload(), 350);
-    } catch (err) {
-        console.warn("[MultiInstance] switchWithToken failed", err);
-        try { window.localStorage.setItem("token", `"${token}"`); } catch { }
-        location.reload();
-    }
+function isMultiInstanceWindow() {
+    return window.location.href.includes("multi-instance=true") || !!(window as any).IS_MULTI_INSTANCE;
 }
 
-/** Native Discord account switch (no token in cache). */
-async function switchNativeAccount(userId: string): Promise<boolean> {
+/**
+ * Switches this window to the account as Discord's own account switcher does, without reloading. Discord's switch
+ * function has a minified name in its build now, so it's found by its code: looked up by name it wasn't found, and
+ * every Quick switch to an account Discord knows failed.
+ */
+export async function switchAccount(acc: AccountEntry): Promise<boolean> {
     try {
-        const store = getMultiAccountStore();
-        if (store && typeof store.switchAccount === "function") {
-            store.switchAccount(userId);
-            return waitForUserSwitch(userId);
+        // Discord's switch needs its own token for the account; without one the account is logged out
+        if (acc.isNative && discordToken(acc.id)) {
+            const discordSwitch = findByCode("MULTI_ACCOUNT_SWITCH_START", ".switchAccountToken(");
+            if (typeof discordSwitch === "function") {
+                await discordSwitch(acc.id);
+                return await waitForUserSwitch(acc.id);
+            }
         }
 
-        const actions = findByProps("switchAccount", "loginToken") ?? findByProps("switchAccount");
-        if (actions?.switchAccount) {
-            actions.switchAccount(userId);
-            return waitForUserSwitch(userId);
+        // Other accounts log in with their token, as an account added to Discord does
+        const token = acc.token || discordToken(acc.id);
+        if (!token) return false;
+        const auth = findByProps("switchAccountToken", "loginToken");
+        if (typeof auth?.switchAccountToken === "function") {
+            await auth.switchAccountToken(token);
+            return await waitForUserSwitch(acc.id);
         }
 
-        let failed = false;
-        const onFail = (event: any) => {
-            const id = event?.userId ?? event?.user_id ?? event?.id;
-            if (id === userId) failed = true;
-        };
-        FluxDispatcher.subscribe("MULTI_ACCOUNT_SWITCH_FAILURE", onFail);
-        FluxDispatcher.dispatch({ type: "MULTI_ACCOUNT_SWITCH_ATTEMPT", userId });
-        const ok = await waitForUserSwitch(userId, 4000);
-        FluxDispatcher.unsubscribe("MULTI_ACCOUNT_SWITCH_FAILURE", onFail);
-        return ok && !failed;
+        // Without Discord's login: the token is stored and Discord loads again with it
+        findByProps("getToken", "setToken")?.setToken?.(token);
+        try { window.localStorage.setItem("token", JSON.stringify(token)); } catch { }
+        setTimeout(() => location.reload(), 350);
+        return true;
     } catch (err) {
-        console.warn("[MultiInstance] switchNativeAccount failed for", userId, err);
+        console.warn("[MultiInstance] Switching to", acc.id, "failed", err);
         return false;
     }
 }
 
-function waitForUserSwitch(userId: string, timeoutMs = 3000): Promise<boolean> {
+// A switch is done once Discord connected as the account, which can take a few seconds
+function waitForUserSwitch(userId: string, timeoutMs = 15000): Promise<boolean> {
     return new Promise(resolve => {
         const start = Date.now();
         const tick = () => {
@@ -247,32 +238,30 @@ function waitForUserSwitch(userId: string, timeoutMs = 3000): Promise<boolean> {
                 resolve(false);
                 return;
             }
-            requestAnimationFrame(tick);
+            setTimeout(tick, 100);
         };
         tick();
     });
 }
 
-async function handleAccountSwitch(acc: AccountEntry, setStatus: (s: string | null) => void) {
-    if (acc.token) {
-        setStatus("Wechsle Account…");
-        switchWithToken(acc.token, acc.id);
+async function handleAccountSwitch(acc: AccountEntry, setStatus: (s: string | null) => void, close: () => void) {
+    // A second Discord window belongs to its account: switching there opens the other account's window instead
+    if (isMultiInstanceWindow() && acc.token) {
+        void Native.openInstanceWindow(acc.token, acc.id, true).then(() => window.close());
         return;
     }
 
-    setStatus("Wechsle über Discord…");
-    const ok = await switchNativeAccount(acc.id);
-    if (ok) {
-        setStatus("Account gewechselt ✓");
-        captureCurrentToken();
-    } else {
-        setStatus(null);
-        Toasts.show({
-            id: Toasts.genId(),
-            type: Toasts.Type.FAILURE,
-            message: "Wechsel fehlgeschlagen. Einmal unten links in Discord auf den Account klicken, oder TokenImporter nutzen.",
-        });
+    setStatus("Wechsle Account…");
+    if (await switchAccount(acc)) {
+        close();
+        return;
     }
+    setStatus(null);
+    Toasts.show({
+        id: Toasts.genId(),
+        type: Toasts.Type.FAILURE,
+        message: "Wechsel fehlgeschlagen. Der Account ist abgemeldet: in Discord neu anmelden oder den Token in TokenImporter erneuern.",
+    });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -491,7 +480,7 @@ function MultiInstanceModal({ rootProps }: { rootProps: any; }) {
                     <strong>{t("Left click")}</strong> {t("or")} <strong>{t("right click")}</strong> → {t("options menu")}
                     <br />
                     <span style={{ opacity: 0.75, fontSize: 11 }}>
-                        Nur „Quick switch“? Token fehlt noch — einmal in Discord unten links auf den Account wechseln, dann hier „Aktualisieren“.
+                        „Abgemeldet“? Dann hat Discord keinen Token mehr für den Account: in Discord neu anmelden oder den Token in TokenImporter hinzufügen, dann hier „Accounts aktualisieren“.
                     </span>
                 </p>
                 <button
@@ -547,7 +536,7 @@ function MultiInstanceModal({ rootProps }: { rootProps: any; }) {
                         const isOpen = openInstances.includes(acc.id);
                         const tagText = acc.hasToken
                             ? (acc.isNative ? "🔗 Discord · Token OK" : "🔑 Token")
-                            : "⚠ Nur Quick switch (Token fehlt)";
+                            : "⚠ Abgemeldet (Token fehlt)";
                         return (
                             <div
                                 key={acc.id}
@@ -591,7 +580,7 @@ function MultiInstanceModal({ rootProps }: { rootProps: any; }) {
                         onNewWindow={() => handleNewWindow(acc)}
                         onNewDetached={() => handleNewDetached(acc)}
                         onNewGrouped={() => handleNewGrouped(acc)}
-                        onSwitch={() => { void handleAccountSwitch(acc, setStatus); }}
+                        onSwitch={() => { void handleAccountSwitch(acc, setStatus, rootProps.onClose); }}
                     />
                 );
             })()}

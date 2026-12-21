@@ -1,0 +1,29 @@
+.vc-user-area-btns {
+    display: contents;
+}
+
+/* The buttons keep their size: squeezed, they'd hide that the row is too full to measure */
+.vc-user-area-btns > *,
+div:has(> .vc-user-area-btns) > * {
+    flex-shrink: 0;
+}
+
+/* Buttons that don't fit beside the name get a row of their own above Discord's, so settings stays in the panel */
+.vc-user-area-row {
+    display: flex;
+    flex: 1 0 100%;
+    order: -1;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-8, 8px);
+}
+
+/* Discord's buttons join the name's row, and the panel grows to hold both rows */
+div:has(> .vc-user-area-row) {
+    display: contents !important;
+}
+
+div:has(> div > .vc-user-area-row) {
+    flex-wrap: wrap !important;
+    height: auto !important;
+}

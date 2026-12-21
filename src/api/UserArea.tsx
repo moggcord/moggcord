@@ -4,11 +4,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import "./UserArea.css";
+
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Logger } from "@utils/Logger";
+import { classes } from "@utils/misc";
 import { findComponentByCodeLazy } from "@webpack";
-import { useEffect, useState } from "@webpack/common";
+import { useEffect, useLayoutEffect, useRef, useState } from "@webpack/common";
 import type { ComponentType, MouseEventHandler, ReactNode } from "react";
+
 import { addStealthListener, isStealthModeEnabled, removeStealthListener } from "./HeaderBar";
 
 const PanelButton = findComponentByCodeLazy("tooltipPositionKey", "positionKeyStemOverride") as ComponentType<UserAreaButtonProps>;
@@ -91,8 +95,39 @@ export function removeUserAreaButton(id: string) {
     buttons.delete(id);
 }
 
+// The name and avatar keep at least this much room beside the buttons, so the avatar is never covered
+const MIN_ACCOUNT_WIDTH = 48;
+
+const widthOf = (elements: Element[], gap: number) =>
+    elements.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) + Math.max(0, elements.length - 1) * gap;
+
+/**
+ * Whether the plugin buttons need a row of their own in the account panel. Beside Discord's buttons they squeezed the
+ * name below the room Discord keeps for it, and then pushed Discord's last button, settings, out of the panel.
+ */
+export function _needsOwnRow(row: HTMLElement) {
+    const buttons = row.parentElement;
+    const panel = buttons?.parentElement;
+    const own = Array.from(row.children);
+    if (!buttons || !panel || !own.length) return false;
+
+    const gap = parseFloat(getComputedStyle(buttons).columnGap) || 0;
+    const discordButtons = Array.from(buttons.children).filter(el => el !== row);
+    const needed = widthOf(own, gap) + gap + widthOf(discordButtons, gap);
+
+    const style = getComputedStyle(panel);
+    const account = Array.from(panel.children).find(el => el !== buttons);
+    const accountWidth = Math.max(parseFloat(account ? getComputedStyle(account).minWidth : "") || 0, MIN_ACCOUNT_WIDTH);
+    const room = panel.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
+        - accountWidth - (parseFloat(style.columnGap) || 0);
+    return needed > room;
+}
+
 function UserAreaButtons({ props }: { props: UserAreaRenderProps; }) {
     const [, forceUpdate] = useState(0);
+    const [ownRow, setOwnRow] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+    const hidden = isStealthModeEnabled();
 
     useEffect(() => {
         const listener = () => forceUpdate(n => n + 1);
@@ -104,10 +139,33 @@ function UserAreaButtons({ props }: { props: UserAreaRenderProps; }) {
         };
     }, []);
 
-    if (isStealthModeEnabled()) return null;
+    // Measured again when the panel is resized and when buttons come or go
+    useLayoutEffect(() => {
+        const row = ref.current;
+        const panel = row?.parentElement?.parentElement;
+        if (!row || !panel) return;
+
+        let frame = 0;
+        const check = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => setOwnRow(_needsOwnRow(row)));
+        };
+        const resize = new ResizeObserver(check);
+        resize.observe(panel);
+        const mutation = new MutationObserver(check);
+        mutation.observe(row, { childList: true });
+        setOwnRow(_needsOwnRow(row));
+        return () => {
+            cancelAnimationFrame(frame);
+            resize.disconnect();
+            mutation.disconnect();
+        };
+    }, [hidden]);
+
+    if (hidden) return null;
 
     return (
-        <div className="vc-user-area-btns" style={{ display: "contents" }}>
+        <div ref={ref} className={classes("vc-user-area-btns", ownRow && "vc-user-area-row")}>
             {Array.from(buttons)
                 .sort(([, a], [, b]) => a.priority - b.priority)
                 .map(([id, { render: Button }]) => (
