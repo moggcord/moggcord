@@ -1,0 +1,22 @@
+/*
+ * Themes like Dapple paint every popout dialog as a glass surface. The emoji, GIF and sticker picker's
+ * dialog spans the whole chat only to place the picker in it, so painted it covered the chat.
+ * The glass goes behind the picker itself instead. Without such a theme these rules change nothing.
+ */
+[role="dialog"]:has(> [class*="drawerSizingWrapper_"]) {
+    overflow: visible !important;
+    background: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+}
+
+[role="dialog"] > [class*="drawerSizingWrapper_"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-lg);
+    background: var(--dp-menu-bg, none);
+    box-shadow: var(--dp-menu-shadow, none);
+    backdrop-filter: var(--dp-menu-filter, none);
+    pointer-events: none;
+}
