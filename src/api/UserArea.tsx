@@ -123,6 +123,24 @@ export function _needsOwnRow(row: HTMLElement) {
     return needed > room;
 }
 
+// UserArea.css finds Discord's button row and the panel by these marks
+const BUTTONS_MARK = "data-vc-user-area-buttons";
+const PANEL_MARK = "data-vc-user-area-panel";
+
+/** Marks Discord's button row, and the panel while the plugin buttons have a row of their own. Returns the unmarking */
+export function _markPanel(row: HTMLElement, ownRow: boolean) {
+    const buttons = row.parentElement;
+    const panel = buttons?.parentElement;
+    if (!buttons || !panel) return () => { };
+    buttons.setAttribute(BUTTONS_MARK, ownRow ? "row" : "");
+    if (ownRow) panel.setAttribute(PANEL_MARK, "row");
+    else panel.removeAttribute(PANEL_MARK);
+    return () => {
+        buttons.removeAttribute(BUTTONS_MARK);
+        panel.removeAttribute(PANEL_MARK);
+    };
+}
+
 function UserAreaButtons({ props }: { props: UserAreaRenderProps; }) {
     const [, forceUpdate] = useState(0);
     const [ownRow, setOwnRow] = useState(false);
@@ -161,6 +179,11 @@ function UserAreaButtons({ props }: { props: UserAreaRenderProps; }) {
             mutation.disconnect();
         };
     }, [hidden]);
+
+    useLayoutEffect(() => {
+        const row = ref.current;
+        return row ? _markPanel(row, ownRow) : undefined;
+    }, [ownRow, hidden]);
 
     if (hidden) return null;
 

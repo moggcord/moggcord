@@ -2,9 +2,14 @@
     display: contents;
 }
 
+/*
+ * UserArea.tsx marks Discord's button row and the panel for these rules. Found with :has() instead, every change
+ * anywhere on the page restyled nearly all of it, and Discord lagged behind the mouse.
+ */
+
 /* The buttons keep their size: squeezed, they'd hide that the row is too full to measure */
 .vc-user-area-btns > *,
-div:has(> .vc-user-area-btns) > * {
+div[data-vc-user-area-buttons] > * {
     flex-shrink: 0;
 }
 
@@ -19,11 +24,11 @@ div:has(> .vc-user-area-btns) > * {
 }
 
 /* Discord's buttons join the name's row, and the panel grows to hold both rows */
-div:has(> .vc-user-area-row) {
+div[data-vc-user-area-buttons="row"] {
     display: contents !important;
 }
 
-div:has(> div > .vc-user-area-row) {
+div[data-vc-user-area-panel="row"] {
     flex-wrap: wrap !important;
     height: auto !important;
 }

@@ -5,6 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { build } from "esbuild";
@@ -17,18 +18,19 @@ const bundled = build({
 }).then(r => r.outputFiles[0].text);
 
 const styles = new Map();
-async function load() {
+async function load({ hooks = {}, createElement = () => null, globals = {} } = {}) {
     const imports = {
         "@components/ErrorBoundary": { __esModule: true, default: { wrap: component => component } },
         "@utils/Logger": { Logger: class { error() { } } },
         "@utils/misc": { classes: (...names) => names.filter(Boolean).join(" ") },
         "@webpack": { findComponentByCodeLazy: () => () => null },
-        "@webpack/common": { useEffect() { }, useLayoutEffect() { }, useRef: () => ({}), useState: v => [v, () => { }] },
+        "@webpack/common": { useEffect() { }, useLayoutEffect() { }, useRef: () => ({}), useState: v => [v, () => { }], ...hooks },
         "./HeaderBar": { addStealthListener() { }, removeStealthListener() { }, isStealthModeEnabled: () => false },
     };
     const module = { exports: {} };
     vm.runInNewContext(await bundled, {
-        module, exports: module.exports, VencordCreateElement: () => null,
+        ...globals,
+        module, exports: module.exports, VencordCreateElement: createElement,
         getComputedStyle: el => styles.get(el) ?? {},
         require: name => {
             assert(Object.hasOwn(imports, name), `Unexpected import: ${name}`);
@@ -69,4 +71,57 @@ test("Plugin buttons get their own row before they push settings out or cover th
     // Discord lets the name shrink away in narrow panels, but the avatar keeps its place
     assert.equal(_needsOwnRow(panel({ width: 224, plugins: 0, nameRoom: 0 })), false);
     assert.equal(_needsOwnRow(panel({ width: 224, plugins: 1, nameRoom: 0 })), true);
+});
+
+// Discord's button row and the panel, keeping the attributes set on them
+function markable(row) {
+    for (const el of [row.parentElement, row.parentElement.parentElement]) {
+        el.marks = new Map();
+        el.setAttribute = (name, value) => el.marks.set(name, String(value));
+        el.removeAttribute = name => el.marks.delete(name);
+    }
+    return { row, buttons: row.parentElement, panelEl: row.parentElement.parentElement };
+}
+
+test("Discord's button row and the panel are marked for the CSS while the plugin buttons are there", async () => {
+    const { _markPanel } = await load();
+    const { row, buttons, panelEl } = markable(panel({ width: 284, plugins: 2, nameRoom: 112 }));
+
+    let unmark = _markPanel(row, false);
+    assert.equal(buttons.marks.get("data-vc-user-area-buttons"), "");
+    assert.equal(panelEl.marks.has("data-vc-user-area-panel"), false);
+    unmark();
+
+    unmark = _markPanel(row, true);
+    assert.equal(buttons.marks.get("data-vc-user-area-buttons"), "row");
+    assert.equal(panelEl.marks.get("data-vc-user-area-panel"), "row");
+    unmark();
+    assert.equal(buttons.marks.size + panelEl.marks.size, 0);
+});
+
+test("The account panel's plugin buttons mark Discord's panel, and take the marks with them when they go", async () => {
+    const { row, buttons, panelEl } = markable(panel({ width: 284, plugins: 2, nameRoom: 112 }));
+    const effects = [];
+    const { _renderButtons } = await load({
+        // The buttons have a row of their own
+        hooks: { useLayoutEffect: effect => effects.push(effect), useRef: () => ({ current: row }), useState: v => [v === false ? true : v, () => { }] },
+        createElement: (type, props) => ({ type, props }),
+        globals: { ResizeObserver: class { observe() { } disconnect() { } }, MutationObserver: class { observe() { } disconnect() { } }, requestAnimationFrame: () => 0, cancelAnimationFrame() { } },
+    });
+    const [element] = _renderButtons({});
+    element.type(element.props);
+
+    const cleanups = effects.map(effect => effect()).filter(Boolean);
+    assert.equal(buttons.marks.get("data-vc-user-area-buttons"), "row");
+    assert.equal(panelEl.marks.get("data-vc-user-area-panel"), "row");
+    for (const cleanup of cleanups) cleanup();
+    assert.equal(buttons.marks.size + panelEl.marks.size, 0);
+});
+
+test("The CSS finds Discord's row and panel by those marks, not :has(), which restyled nearly the whole page on every change", async () => {
+    const css = (await readFile(new URL("../../src/api/UserArea.css", import.meta.url), "utf8")).replace(/\/\*[\s\S]*?\*\//g, "");
+    assert.doesNotMatch(css, /:has\(/);
+    assert.match(css, /div\[data-vc-user-area-buttons\] > \* \{\s*flex-shrink: 0;/);
+    assert.match(css, /div\[data-vc-user-area-buttons="row"\] \{\s*display: contents !important;/);
+    assert.match(css, /div\[data-vc-user-area-panel="row"\] \{\s*flex-wrap: wrap !important;\s*height: auto !important;/);
 });
