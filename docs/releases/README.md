@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.9](1.19.9.md) | Discord no longer lags behind the mouse | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.9) |
 | [1.19.8](1.19.8.md) | Profiles are readable with the Dapple theme | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.8) |
 | [1.19.7](1.19.7.md) | Double-click to edit or reply, account switching works again | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.7) |
 | [1.19.6](1.19.6.md) | Custom Profile works with real Nitro | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.6) |
