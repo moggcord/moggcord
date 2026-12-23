@@ -8,7 +8,6 @@ import "./UserArea.css";
 
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Logger } from "@utils/Logger";
-import { classes } from "@utils/misc";
 import { findComponentByCodeLazy } from "@webpack";
 import { useEffect, useLayoutEffect, useRef, useState } from "@webpack/common";
 import type { ComponentType, MouseEventHandler, ReactNode } from "react";
@@ -98,52 +97,32 @@ export function removeUserAreaButton(id: string) {
 // The name and avatar keep at least this much room beside the buttons, so the avatar is never covered
 const MIN_ACCOUNT_WIDTH = 48;
 
-const widthOf = (elements: Element[], gap: number) =>
-    elements.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) + Math.max(0, elements.length - 1) * gap;
-
-/**
- * Whether the plugin buttons need a row of their own in the account panel. Beside Discord's buttons they squeezed the
- * name below the room Discord keeps for it, and then pushed Discord's last button, settings, out of the panel.
- */
-export function _needsOwnRow(row: HTMLElement) {
-    const buttons = row.parentElement;
-    const panel = buttons?.parentElement;
-    const own = Array.from(row.children);
-    if (!buttons || !panel || !own.length) return false;
-
-    const gap = parseFloat(getComputedStyle(buttons).columnGap) || 0;
-    const discordButtons = Array.from(buttons.children).filter(el => el !== row);
-    const needed = widthOf(own, gap) + gap + widthOf(discordButtons, gap);
-
-    const style = getComputedStyle(panel);
-    const account = Array.from(panel.children).find(el => el !== buttons);
-    const accountWidth = Math.max(parseFloat(account ? getComputedStyle(account).minWidth : "") || 0, MIN_ACCOUNT_WIDTH);
-    const room = panel.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
-        - accountWidth - (parseFloat(style.columnGap) || 0);
-    return needed > room;
-}
-
 // UserArea.css finds Discord's button row and the panel by these marks
 const BUTTONS_MARK = "data-vc-user-area-buttons";
 const PANEL_MARK = "data-vc-user-area-panel";
 
-/** Marks Discord's button row, and the panel while the plugin buttons have a row of their own. Returns the unmarking */
-export function _markPanel(row: HTMLElement, ownRow: boolean) {
-    const buttons = row.parentElement;
-    const panel = buttons?.parentElement;
-    if (!buttons || !panel) return () => { };
-    buttons.setAttribute(BUTTONS_MARK, ownRow ? "row" : "");
-    if (ownRow) panel.setAttribute(PANEL_MARK, "row");
-    else panel.removeAttribute(PANEL_MARK);
-    return () => {
-        buttons.removeAttribute(BUTTONS_MARK);
-        panel.removeAttribute(PANEL_MARK);
-    };
+/** Whether the buttons in one row cover the avatar, or push Discord's last one, settings, out of the panel */
+function runOver(row: HTMLElement, buttons: HTMLElement, panel: HTMLElement) {
+    const rects = [...row.children, ...buttons.children].map(el => el.getBoundingClientRect()).filter(rect => rect.width);
+    const { left, right } = panel.getBoundingClientRect();
+    const { paddingLeft, paddingRight, columnGap } = getComputedStyle(panel);
+    const accountEnd = Math.min(...rects.map(rect => rect.left)) - (parseFloat(columnGap) || 0);
+    const buttonsEnd = Math.max(...rects.map(rect => rect.right));
+    return accountEnd - left - parseFloat(paddingLeft) < MIN_ACCOUNT_WIDTH || buttonsEnd - right + parseFloat(paddingRight) >= 1;
+}
+
+/** Gives the plugin buttons a row of their own in the account panel unless they fit beside Discord's */
+function layOut(row: HTMLElement, buttons: HTMLElement, panel: HTMLElement) {
+    // Tried in one row first, as only the browser knows what takes room there. The nameplate, behind the name, doesn't
+    buttons.setAttribute(BUTTONS_MARK, "");
+    panel.removeAttribute(PANEL_MARK);
+    if (!row.children.length || !runOver(row, buttons, panel)) return;
+    buttons.setAttribute(BUTTONS_MARK, "row");
+    panel.setAttribute(PANEL_MARK, "row");
 }
 
 function UserAreaButtons({ props }: { props: UserAreaRenderProps; }) {
     const [, forceUpdate] = useState(0);
-    const [ownRow, setOwnRow] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
     const hidden = isStealthModeEnabled();
 
@@ -157,38 +136,40 @@ function UserAreaButtons({ props }: { props: UserAreaRenderProps; }) {
         };
     }, []);
 
-    // Measured again when the panel is resized and when buttons come or go
+    // Laid out again when the panel or a button changes size, and when buttons come or go
     useLayoutEffect(() => {
         const row = ref.current;
-        const panel = row?.parentElement?.parentElement;
-        if (!row || !panel) return;
+        const buttons = row?.parentElement;
+        const panel = buttons?.parentElement;
+        if (!row || !buttons || !panel) return;
 
         let frame = 0;
-        const check = () => {
+        const resize = new ResizeObserver(() => {
             cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => setOwnRow(_needsOwnRow(row)));
+            frame = requestAnimationFrame(() => layOut(row, buttons, panel));
+        });
+        const update = () => {
+            resize.disconnect();
+            for (const el of [panel, ...buttons.children, ...row.children]) resize.observe(el);
+            layOut(row, buttons, panel);
         };
-        const resize = new ResizeObserver(check);
-        resize.observe(panel);
-        const mutation = new MutationObserver(check);
+        const mutation = new MutationObserver(update);
+        mutation.observe(buttons, { childList: true });
         mutation.observe(row, { childList: true });
-        setOwnRow(_needsOwnRow(row));
+        update();
         return () => {
             cancelAnimationFrame(frame);
             resize.disconnect();
             mutation.disconnect();
+            buttons.removeAttribute(BUTTONS_MARK);
+            panel.removeAttribute(PANEL_MARK);
         };
     }, [hidden]);
-
-    useLayoutEffect(() => {
-        const row = ref.current;
-        return row ? _markPanel(row, ownRow) : undefined;
-    }, [ownRow, hidden]);
 
     if (hidden) return null;
 
     return (
-        <div ref={ref} className={classes("vc-user-area-btns", ownRow && "vc-user-area-row")}>
+        <div ref={ref} className="vc-user-area-btns">
             {Array.from(buttons)
                 .sort(([, a], [, b]) => a.priority - b.priority)
                 .map(([id, { render: Button }]) => (

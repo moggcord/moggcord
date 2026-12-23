@@ -14,7 +14,7 @@ div[data-vc-user-area-buttons] > * {
 }
 
 /* Buttons that don't fit beside the name get a row of their own above Discord's, so settings stays in the panel */
-.vc-user-area-row {
+div[data-vc-user-area-buttons="row"] > .vc-user-area-btns {
     display: flex;
     flex: 1 0 100%;
     order: -1;
@@ -31,4 +31,9 @@ div[data-vc-user-area-buttons="row"] {
 div[data-vc-user-area-panel="row"] {
     flex-wrap: wrap !important;
     height: auto !important;
+}
+
+/* The name gives way before settings would wrap onto a third row */
+div[data-vc-user-area-panel="row"] > * {
+    min-width: 0;
 }
