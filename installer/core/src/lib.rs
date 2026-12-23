@@ -27,7 +27,7 @@ pub mod windows;
 pub mod self_update;
 
 /// The GitHub repository that publishes Moggcord releases.
-pub const REPOSITORY: &str = "caedesdev/moggcord";
+pub const REPOSITORY: &str = "moggcord/moggcord";
 
 /// Receives progress while an operation runs: percent, label and optional
 /// downloaded and total megabytes.

@@ -125,7 +125,6 @@ fn start_installer_update(app: tauri::AppHandle, installer: State<'_, Installer>
             let current = Version::parse(&app.package_info().version.to_string()).unwrap_or_else(|| Version::parse("0.0.0").unwrap());
             let updater = Updater {
                 api: format!("https://api.github.com/repos/{}", moggcord_installer_core::REPOSITORY),
-                downloads: format!("https://github.com/{}/releases/download", moggcord_installer_core::REPOSITORY),
                 current,
                 cache: Paths::current().local_dir.parent().map(|local| local.join("MoggcordInstaller").join("updates")).unwrap_or_default(),
                 cancelled: &closing,

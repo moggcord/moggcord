@@ -49,7 +49,6 @@ impl UpdateStatus {
 
 pub struct Updater<'a> {
     pub api: String,
-    pub downloads: String,
     pub current: Version,
     pub cache: PathBuf,
     pub cancelled: &'a AtomicBool,
@@ -84,15 +83,14 @@ impl Updater<'_> {
         if version <= self.current { return Ok(None); }
         let asset = release["assets"].as_array().and_then(|assets| assets.iter().find(|asset| asset["name"] == ASSET))
             .ok_or_else(|| anyhow!("The latest installer is not available yet."))?;
-        let url = format!("{}/{tag}/{ASSET}", self.downloads);
         let digest = asset["digest"].as_str().and_then(|digest| digest.strip_prefix("sha256:")).unwrap_or_default().to_lowercase();
         let size = asset["size"].as_u64().unwrap_or(0);
-        if asset["state"] != "uploaded" || asset["browser_download_url"].as_str() != Some(url.as_str())
-            || digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) || size == 0 || size > MAX_SIZE {
+        let Some(url) = download_url(asset, tag).filter(|_| asset["state"] == "uploaded" && digest.len() == 64
+            && digest.bytes().all(|byte| byte.is_ascii_hexdigit()) && size > 0 && size <= MAX_SIZE) else {
             bail!("The installer download could not be verified.");
-        }
+        };
         let path = self.cache.join(version.to_string()).join(&digest).join(ASSET);
-        if !is_valid(&path, &digest, size, &version) { self.download(&url, &path, &digest, size, &version, report)?; }
+        if !is_valid(&path, &digest, size, &version) { self.download(url, &path, &digest, size, &version, report)?; }
         if self.cancelled.load(Ordering::SeqCst) { bail!("The installer window was closed."); }
         report(UpdateStatus { percent: 100.0, ..UpdateStatus::new("launching", format!("Opening installer {version}…")) });
         Ok(Some(launch(&path)))
@@ -132,6 +130,11 @@ impl Updater<'_> {
         let _ = fs::remove_file(&temporary);
         result
     }
+}
+
+fn download_url<'a>(asset: &'a Value, tag: &str) -> Option<&'a str> {
+    asset["browser_download_url"].as_str()
+        .filter(|url| url.starts_with("https://github.com/") && url.ends_with(&format!("/releases/download/{tag}/{ASSET}")))
 }
 
 /// True when this copy of the installer can replace itself: always on
@@ -310,10 +313,20 @@ fn random() -> u128 {
     value
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn finds_the_download_after_the_repository_moved() {
+        let asset = |url: &str| serde_json::json!({ "browser_download_url": url });
+        let moved = format!("https://github.com/new-name/moggcord/releases/download/v1.2.3/{ASSET}");
+        assert_eq!(download_url(&asset(&moved), "v1.2.3"), Some(moved.as_str()));
+        assert_eq!(download_url(&asset(&moved), "v1.2.4"), None);
+        assert_eq!(download_url(&asset(&moved.replace("github.com", "example.com")), "v1.2.3"), None);
+    }
+
+    #[cfg(windows)]
     #[test]
     fn reads_the_version_resource_of_windows_programs() {
         let system = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into());
@@ -323,6 +336,7 @@ mod tests {
         assert!(!is_valid(&Path::new(&system).join("System32").join("kernel32.dll"), &"0".repeat(64), 1, &version));
     }
 
+    #[cfg(windows)]
     #[test]
     fn ignores_events_that_are_not_ours() {
         signal_ready("Global\\Something");
