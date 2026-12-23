@@ -27,6 +27,12 @@ test("the high-resolution installer artwork fits the WebView2 navigation limit",
     assert(Buffer.byteLength(page, "utf16le") < 2 * 1024 * 1024, "Embedded artwork must fit the WebView2 HTML limit.");
 });
 
+test("the page's inline styles stay allowed in the installer window", () => {
+    const { security } = JSON.parse(readFileSync("installer/app/tauri.conf.json", "utf8")).app;
+    assert.match(security.csp, /style-src [^;]*'unsafe-inline'/);
+    assert(security.dangerousDisableAssetCspModification.includes("style-src"), "Tauri's nonce blocks inline styles, and the hidden icons then push the footer out of the window.");
+});
+
 class Element {
     constructor() { this.children = []; this.events = new Map(); this.attrs = new Map(); this.style = { setProperty(name, value) { this[name] = value; } }; this.dataset = {}; this.hidden = false; this.disabled = false; this.checked = false; this.value = ""; this._text = ""; }
     get textContent() { return this._text + this.children.map(child => child.textContent).join(""); }
