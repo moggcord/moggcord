@@ -18,6 +18,7 @@
 
 // DO NOT REMOVE UNLESS YOU WISH TO FACE THE WRATH OF THE CIRCULAR DEPENDENCY DEMON!!!!!!!
 import "~plugins";
+import "./fixWeirdAppRegionBug.css";
 
 import { t } from "@utils/i18n";
 console.log("%c[Moggcord]", "color: #5865f2; font-weight: bold;", "Injection successful! Starting services...");

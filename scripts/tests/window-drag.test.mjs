@@ -108,6 +108,12 @@ test("window drag protection never excludes the whole document or application fr
     for (const selector of ["button", "input", '[role="checkbox"]', '[role="dialog"]']) assert(shared.NO_DRAG_GUARD_CSS.includes(selector));
 });
 
+test("a page that finishes loading after the app never leaves the whole window as a drag handle", async () => {
+    const { code } = await transform(await readFile("src/fixWeirdAppRegionBug.css", "utf8"), { loader: "css", minify: true });
+    assert.equal(code.trim(), "body{app-region:unset}");
+    assert.match(await readFile("src/Vencord.ts", "utf8"), /^import "\.\/fixWeirdAppRegionBug\.css";$/m);
+});
+
 test("main-process protection inserts one scoped user stylesheet per document without polling or channel-change duplicates", async () => {
     const listeners = new Map(), styles = [];
     let destroyed = false;
