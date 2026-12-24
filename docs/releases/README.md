@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.12](1.19.12.md) | A better update: many plugins work again, safe mode, profiles and Theme Studio | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.12) |
 | [1.19.11](1.19.11.md) | The installer updates itself again | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.11) |
 | [1.19.10](1.19.10.md) | The settings gear stays in the account panel, with a nameplate too | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.10) |
 | [1.19.9](1.19.9.md) | Discord no longer lags behind the mouse | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.9) |
