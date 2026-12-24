@@ -73,8 +73,8 @@ function inspectChannelMessages(channelId: string) {
                 if (!msg) continue;
                 if (ackId && msg.id <= ackId) break;
 
-                const isMe = msg.mentions?.some((u: any) => String(u.id) === String(myId));
-                const isMyRole = msg.mention_roles?.some((r: string) => myRoles.includes(r));
+                const isMe = msg.mentions?.some((u: any) => String(u?.id ?? u) === String(myId));
+                const isMyRole = msg.mentionRoles?.some((r: string) => myRoles.includes(r));
 
                 if (isMe || isMyRole) {
                     foundDirect = true;

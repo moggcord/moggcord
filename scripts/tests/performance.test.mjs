@@ -121,8 +121,8 @@ async function headerBar(initialStealth = false) {
         "@components/ErrorBoundary": { __esModule: true, default: { wrap: render => render } },
         "@utils/Logger": { Logger: class {} },
         "@utils/misc": { classes: (...names) => names.join(" ") },
-        "@webpack": { onceReady: Promise.resolve(), filters: { byClassNames() {} }, find() {}, findComponentByCodeLazy() {} },
-        "@webpack/common": { useEffect: effect => effects.push(effect), useState: () => [0, () => { renders++; }] }
+        "@webpack": { onceReady: Promise.resolve(), filters: { byClassNames() {} }, find() {}, findComponentByCodeLazy() {}, findCssClassesLazy: () => ({}) },
+        "@webpack/common": { React, useEffect: effect => effects.push(effect), useState: () => [0, () => { renders++; }] }
     }, {
         React, Event, window: new EventTarget(),
         document: {

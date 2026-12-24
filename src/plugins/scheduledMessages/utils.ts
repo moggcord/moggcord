@@ -5,6 +5,7 @@
  */
 
 import * as DataStore from "@api/DataStore";
+import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
 import { Message } from "@vencord/discord-types";
 import { CloudUploadPlatform } from "@vencord/discord-types/enums";
@@ -28,6 +29,9 @@ const REACTION_COOLDOWN_MS = 2000;
 
 const pendingRecreations = new Map<string, ReturnType<typeof setTimeout>>();
 const RECREATE_DEBOUNCE_MS = 300;
+
+const failedSends = new Map<string, { count: number; retryAt: number; }>();
+const sendingIds = new Set<string>();
 
 export async function loadScheduledMessages(): Promise<void> {
     const saved = await DataStore.get<ScheduledMessage[]>(STORAGE_KEY);
@@ -342,23 +346,34 @@ async function addReactionsToMessage(channelId: string, messageId: string, react
 }
 
 async function sendScheduledMessage(msg: ScheduledMessage): Promise<boolean> {
+    if (sendingIds.has(msg.id)) return false;
+    sendingIds.add(msg.id);
+
     try {
         if (!ChannelStore.getChannel(msg.channelId)) return false;
-
-        const reactions = pendingReactions.get(msg.id) ?? msg.reactions ?? [];
-        removePhantomMessage(msg);
-        pendingReactions.delete(msg.id);
 
         if (msg.attachments?.length) {
             const uploaded = (await Promise.all(msg.attachments.map((att, i) =>
                 uploadAttachment(msg.channelId, att).then(r => r ? { ...r, id: String(i) } : null)
             ))).filter(Boolean) as { id: string; filename: string; uploaded_filename: string; }[];
+            if (uploaded.length !== msg.attachments.length) return false;
 
-            await postMessage(msg.channelId, msg.content, uploaded.length ? uploaded : undefined);
+            await postMessage(msg.channelId, msg.content, uploaded);
         } else {
             await postMessage(msg.channelId, msg.content);
         }
+    } catch (e) {
+        logger.error("Failed to send scheduled message", e);
+        return false;
+    } finally {
+        sendingIds.delete(msg.id);
+    }
 
+    const reactions = pendingReactions.get(msg.id) ?? msg.reactions ?? [];
+    pendingReactions.delete(msg.id);
+    await removeScheduledMessage(msg.id);
+
+    try {
         if (reactions.length) {
             await new Promise(r => setTimeout(r, 1500));
             const msgArray = (MessageStore.getMessages(msg.channelId) as { _array?: Message[]; })?._array ?? [];
@@ -372,15 +387,14 @@ async function sendScheduledMessage(msg: ScheduledMessage): Promise<boolean> {
                 }
             }
         }
-
-        if (settings.store.showNotifications) {
-            showToast(`Scheduled message sent to ${getChannelDisplayInfo(msg.channelId).name}`, Toasts.Type.SUCCESS);
-        }
-        return true;
-    } catch {
-        if (settings.store.showNotifications) showToast("Failed to send scheduled message", Toasts.Type.FAILURE);
-        return false;
+    } catch (e) {
+        logger.error("Failed to add the reactions to a scheduled message", e);
     }
+
+    if (settings.store.showNotifications) {
+        showToast(`Scheduled message sent to ${getChannelDisplayInfo(msg.channelId).name}`, Toasts.Type.SUCCESS);
+    }
+    return true;
 }
 
 export async function addScheduledMessage(
@@ -438,6 +452,7 @@ export async function updateScheduledMessageTime(id: string, scheduledTime: numb
     }
 
     removePhantomMessage(message);
+    failedSends.delete(id);
     message.scheduledTime = scheduledTime;
     scheduledMessages.sort((left, right) => left.scheduledTime - right.scheduledTime);
     await saveScheduledMessages();
@@ -451,7 +466,6 @@ export async function sendScheduledMessageNow(id: string): Promise<{ success: bo
         return { success: false, error: "Scheduled message not found" };
     }
 
-    await removeScheduledMessage(id);
     const sent = await sendScheduledMessage(message);
     if (!sent) {
         return { success: false, error: "Failed to send scheduled message" };
@@ -463,6 +477,7 @@ export async function sendScheduledMessageNow(id: string): Promise<{ success: bo
 export async function removeScheduledMessage(id: string): Promise<void> {
     const msg = scheduledMessages.find(m => m.id === id);
     if (msg) removePhantomMessage(msg);
+    failedSends.delete(id);
     scheduledMessages = scheduledMessages.filter(m => m.id !== id);
     await saveScheduledMessages();
 }
@@ -484,8 +499,16 @@ async function checkAndSendMessages(): Promise<void> {
         const dueMessages = scheduledMessages.filter(m => m.scheduledTime <= now);
 
         for (const msg of dueMessages) {
-            await removeScheduledMessage(msg.id);
-            await sendScheduledMessage(msg);
+            const failed = failedSends.get(msg.id);
+            if (failed && failed.retryAt > now) continue;
+            if (!scheduledMessages.includes(msg) || sendingIds.has(msg.id) || !ChannelStore.getChannel(msg.channelId)) continue;
+            if (await sendScheduledMessage(msg)) continue;
+
+            const count = (failed?.count ?? 0) + 1;
+            failedSends.set(msg.id, { count, retryAt: Date.now() + Math.min(2 ** (count - 1), 30) * 60_000 });
+            if (count === 1 && settings.store.showNotifications) {
+                showToast(t("A scheduled message could not be sent. It stays in the list and is sent again later."), Toasts.Type.FAILURE);
+            }
         }
     } finally {
         isProcessingMessages = false;

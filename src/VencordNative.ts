@@ -7,6 +7,7 @@
 import type { Settings } from "@api/Settings";
 import type { CspRequestResult } from "@main/csp/manager";
 import type { PluginIpcMappings } from "@main/ipcPlugins";
+import type { BootState } from "@shared/bootGuard";
 import { IpcEvents } from "@shared/IpcEvents";
 import type { UpdateProgress } from "@shared/updater";
 import type { IpcRes } from "@utils/types";
@@ -51,6 +52,15 @@ export default {
         rebuild: () => invoke<IpcRes<boolean>>(IpcEvents.BUILD),
         getRepo: () => invoke<IpcRes<string>>(IpcEvents.GET_REPO),
         downloadAndRun: (url: string) => invoke<boolean>(IpcEvents.MOGGCORD_DOWNLOAD_AND_RUN, url),
+        confirmUpdate: (version: string) => invoke<void>(IpcEvents.CONFIRM_UPDATE, version),
+        takeRollbackNotice: () => invoke<string | null>(IpcEvents.TAKE_ROLLBACK_NOTICE),
+    },
+
+    boot: {
+        begin: () => sendSync<BootState>(IpcEvents.BOOT_BEGIN),
+        confirm: (enabledPlugins: string[]) => invoke<void>(IpcEvents.BOOT_CONFIRM, enabledPlugins),
+        reportCrash: (plugins: string[]) => invoke<void>(IpcEvents.BOOT_REPORT_CRASH, plugins),
+        requestSafeMode: () => invoke<void>(IpcEvents.BOOT_REQUEST_SAFE_MODE),
     },
 
     settings: {

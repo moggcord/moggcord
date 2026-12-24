@@ -18,13 +18,13 @@
 
 import { Logger } from "@utils/Logger";
 import { LazyComponent, LazyComponentWrapper } from "@utils/react";
-import { FilterFn, filters, lazyWebpackSearchHistory, waitFor } from "@webpack";
+import { cache, FilterFn, filters, lazyWebpackSearchHistory, moduleListeners, waitFor } from "@webpack";
 import { ComponentType } from "react";
 
 const logger = new Logger("Webpack");
 
 export function waitForComponent<T extends ComponentType<any> = ComponentType<any> & Record<string, any>>(name: string, filter: FilterFn | string | string[], fallbackValue: ComponentType<any> | null = null) {
-    if (IS_REPORTER) lazyWebpackSearchHistory.push(["waitForComponent", Array.isArray(filter) ? filter : [filter]]);
+    if (IS_REPORTER) lazyWebpackSearchHistory.push(["waitForComponent", Array.isArray(filter) ? filter : [filter], new Error().stack]);
 
     let myValue: T | null = null;
 
@@ -51,8 +51,46 @@ export function waitForComponent<T extends ComponentType<any> = ComponentType<an
     return lazyComponent;
 }
 
-export function waitForStore(name: string, cb: (v: any) => void) {
-    if (IS_REPORTER) lazyWebpackSearchHistory.push(["waitForStore", [name]]);
+const pendingStores = new Map<string, (store: any) => void>();
 
-    waitFor(filters.byStoreName(name), cb, { isIndirect: true });
+function resolveStore(value: any) {
+    try {
+        const name = value?.constructor?.displayName;
+        const callback = pendingStores.get(name);
+        if (callback) {
+            pendingStores.delete(name);
+            callback(value);
+        }
+    } catch (err) {
+        logger.error("Error while resolving a Flux store", err);
+    }
+}
+
+function resolveModuleStores(exports: any) {
+    resolveStore(exports);
+    if (typeof exports === "object") {
+        for (const key in exports) {
+            try {
+                resolveStore(exports[key]);
+            } catch {
+                continue;
+            }
+        }
+    }
+
+    if (!pendingStores.size) {
+        moduleListeners.delete(resolveModuleStores);
+    }
+}
+
+export function waitForStore(name: string, cb: (v: any) => void) {
+    if (IS_REPORTER) lazyWebpackSearchHistory.push(["waitForStore", [name], new Error().stack]);
+
+    if (cache || IS_ANTI_CRASH_TEST || pendingStores.has(name)) {
+        waitFor(filters.byStoreName(name), cb, { isIndirect: true });
+        return;
+    }
+
+    pendingStores.set(name, cb);
+    moduleListeners.add(resolveModuleStores);
 }

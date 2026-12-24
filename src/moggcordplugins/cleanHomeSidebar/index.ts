@@ -18,7 +18,7 @@ export default definePlugin({
                     replace: "$&&&undefined"
                 },
                 {
-                    match: /\.QUEST_HOME\},"quests"\)/,
+                    match: /\.QUEST_HOME\)\},"quests"\)/,
                     replace: "$&&&undefined"
                 },
             ],

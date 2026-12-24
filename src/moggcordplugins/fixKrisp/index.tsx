@@ -1,37 +1,18 @@
-import { find, filters } from "@webpack";
+import { find, filters, findByPropsLazy } from "@webpack";
+import { MediaEngineStore } from "@webpack/common";
 import definePlugin from "@utils/types";
 
-function getMediaSettingsStore(): Record<string, unknown> | null {
-    return find(filters.byProps("setNoiseSuppressionLevel", "getNoiseSuppression"), { isIndirect: true }) as Record<string, unknown> | null
-        ?? find(filters.byProps("setNoiseSuppression"), { isIndirect: true }) as Record<string, unknown> | null;
-}
+const VoiceActions = findByPropsLazy("setNoiseCancellation", "setKrispModelOverride");
 
 function getFluxDispatcher(): { subscribe?: (t: string, h: (e: unknown) => void) => void; unsubscribe?: (t: string, h: (e: unknown) => void) => void; } | null {
     return find(filters.byProps("dispatch", "subscribe"), { isIndirect: true }) as ReturnType<typeof getFluxDispatcher>;
 }
 
-/**
- * Simulate the Studio → Voice Isolation cycle that users discovered as a
- * workaround. This resets the WebRTC audio pipeline and makes Krisp process
- * only background noise instead of muting the whole microphone signal.
- */
 function resetKrispPipeline() {
-    try {
-        const MediaSettingsStore = getMediaSettingsStore();
-        if (!MediaSettingsStore) return;
+    if (!MediaEngineStore.getNoiseCancellation()) return;
 
-        const setLevel = MediaSettingsStore.setNoiseSuppressionLevel as ((level: string) => void) | undefined;
-        if (typeof setLevel !== "function") return;
-
-        setLevel("studio");
-
-        setTimeout(() => {
-            try {
-                setLevel("krisp");
-                console.log("[FixKrisp] Pipeline reset complete — Krisp correctly initialised.");
-            } catch { /* ignore */ }
-        }, 400);
-    } catch { /* ignore */ }
+    VoiceActions.setNoiseCancellation(false);
+    VoiceActions.setNoiseCancellation(true);
 }
 
 export default definePlugin({
@@ -73,27 +54,6 @@ export default definePlugin({
     },
 
     patches: [
-        {
-            find: "MediaEngineStore",
-            replacement: [
-                {
-                    match: /isKrispAvailable\(\){return !?1}/,
-                    replace: "isKrispAvailable(){return true}"
-                },
-                {
-                    match: /isKrispSupported\(\){return !?1}/,
-                    replace: "isKrispSupported(){return true}"
-                },
-                {
-                    match: /getIsEligible\(\){return !?1}/,
-                    replace: "getIsEligible(){return true}"
-                },
-                {
-                    match: /setKrispEnabled\(\i\){/,
-                    replace: "$&return Promise.resolve({ok:true});"
-                }
-            ]
-        },
         {
             find: "getKrispExperiment",
             replacement: {

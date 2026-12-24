@@ -5,8 +5,7 @@
  */
 
 import * as DataStore from "@api/DataStore";
-import { HeadingSecondary } from "@components/Heading";
-import { classNameFactory } from "@utils/css";
+import { Heading } from "@components/Heading";
 import { Margins } from "@utils/margins";
 import { RenderModalProps } from "@vencord/discord-types";
 import { Modal, SearchableSelect, useEffect, useMemo, useState } from "@webpack/common";
@@ -14,12 +13,10 @@ import { Modal, SearchableSelect, useEffect, useMemo, useState } from "@webpack/
 import { DATASTORE_KEY, getSystemTimezone, resolveUserTimezone, settings, timezones } from ".";
 import { setTimezone, setUserDatabaseTimezone } from "./database";
 
-export async function setUserTimezone(userId: string, timezone: string | null) {
+export function setUserTimezone(userId: string, timezone: string | null) {
     timezones[userId] = timezone;
-    await DataStore.set(DATASTORE_KEY, timezones);
+    DataStore.set(DATASTORE_KEY, timezones);
 }
-
-const cl = classNameFactory("vc-timezone-");
 
 export function SetTimezoneModal({ userId, modalProps, database }: { userId: string, modalProps: RenderModalProps; database?: boolean; }) {
     const [currentValue, setCurrentValue] = useState<string | null>(null);
@@ -51,7 +48,7 @@ export function SetTimezoneModal({ userId, modalProps, database }: { userId: str
                         await setUserDatabaseTimezone(userId, currentValue);
                     }
                 } else {
-                    await setUserTimezone(userId, currentValue);
+                    setUserTimezone(userId, currentValue);
                 }
 
                 modalProps.onClose();
@@ -65,7 +62,7 @@ export function SetTimezoneModal({ userId, modalProps, database }: { userId: str
             variant: "dangerPrimary",
             disabled: false,
             onClick: async () => {
-                await setUserTimezone(userId, null);
+                setUserTimezone(userId, null);
                 modalProps.onClose();
             }
         });
@@ -79,9 +76,9 @@ export function SetTimezoneModal({ userId, modalProps, database }: { userId: str
             actions={actions}
         >
             <section className={Margins.bottom16}>
-                <HeadingSecondary>
+                <Heading tag="h3" className={Margins.bottom8}>
                     Select Timezone
-                </HeadingSecondary>
+                </Heading>
 
                 <SearchableSelect
                     options={options}

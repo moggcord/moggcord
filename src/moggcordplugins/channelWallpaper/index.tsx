@@ -5,15 +5,24 @@
  */
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import * as DataStore from "@api/DataStore";
 import { definePluginSettings } from "@api/Settings";
+import { Button } from "@components/Button";
+import { HeadingTertiary } from "@components/Heading";
+import { Paragraph } from "@components/Paragraph";
 import definePlugin, { OptionType } from "@utils/types";
 import { Devs } from "@utils/constants";
 import { findStoreLazy, findByPropsLazy } from "@webpack";
-import { ChannelStore, Menu, React, Toasts, showToast, SelectedChannelStore, FluxDispatcher, RelationshipStore, UserStore } from "@webpack/common";
+import { ChannelStore, Menu, React, TextInput, Toasts, showToast, SelectedChannelStore, FluxDispatcher, RelationshipStore, UserStore } from "@webpack/common";
 import { sendMessage } from "@utils/discord";
+import { t } from "@utils/i18n";
+import { parseUrl } from "@utils/misc";
+import { ModalContent, ModalFooter, ModalHeader, ModalProps, ModalRoot, openModal } from "@utils/modal";
 
 const MessageActions = findByPropsLazy("deleteMessage");
 const SYNC_PREFIX = "\u200b\u200c\u200bNC_WP:";
+const SYNC_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net", "i.imgur.com"]);
+const LOCAL_FILE = "local-file";
 
 // ── Settings ───────────────────────────────────────────────────────────────────
 
@@ -55,7 +64,7 @@ const settings = definePluginSettings({
     },
     vpsUrl: {
         type: OptionType.STRING,
-        description: "VPS URL (e.g. ws://your-vps:3000). Empty = use hidden messages.",
+        description: "VPS URL (e.g. wss://your-vps:3000). Empty = use hidden messages.",
         default: "",
         restartNeeded: true,
     },
@@ -77,6 +86,21 @@ function getWallpapers(): Record<string, string> {
     }
 }
 
+const fileKey = (channelId: string) => `ChannelWallpaper_${channelId}`;
+
+function isSyncableUrl(url: string) {
+    const parsed = parseUrl(url);
+    return parsed?.protocol === "https:" && SYNC_HOSTS.has(parsed.hostname);
+}
+
+function getSyncTarget(channelId: string) {
+    if (!settings.store.syncWithFriends) return null;
+    const channel = ChannelStore.getChannel(channelId);
+    if (channel?.type !== 1) return null; // 1 = DM
+    if (settings.store.vpsUrl && vpsSocket?.readyState === WebSocket.OPEN) return "server";
+    return RelationshipStore.isFriend(channel.recipients[0]) ? "message" : null;
+}
+
 function saveWallpaper(channelId: string, url: string, skipSync = false) {
     const wp = getWallpapers();
     if (url) {
@@ -84,46 +108,48 @@ function saveWallpaper(channelId: string, url: string, skipSync = false) {
     } else {
         delete wp[channelId];
     }
+    if (url !== LOCAL_FILE) DataStore.del(fileKey(channelId));
     settings.store.wallpapers = JSON.stringify(wp);
     applyWallpaper(channelId);
 
     // Peer-to-peer sync
-    if (!skipSync) {
-        const channel = ChannelStore.getChannel(channelId);
-        if (channel?.type === 1) { // 1 = DM
-            // VPS Sync (Primary if configured)
-            if (settings.store.vpsUrl && vpsSocket?.readyState === WebSocket.OPEN) {
-                vpsSocket.send(JSON.stringify({
-                    type: "SET",
-                    channelId,
-                    url,
-                    password: settings.store.vpsPassword
-                }));
-            } else {
-                // Ghost Message Sync (Fallback)
-                const otherUserId = channel.recipients[0];
-                if (RelationshipStore.isFriend(otherUserId)) {
-                    const payload = url || "DELETE";
-                    sendMessage(channelId, { content: SYNC_PREFIX + payload });
-                }
-            }
-        }
+    if (skipSync || (url && !isSyncableUrl(url))) return;
+    const target = getSyncTarget(channelId);
+    if (target === "server") {
+        vpsSocket!.send(JSON.stringify({
+            type: "SET",
+            channelId,
+            url,
+            password: settings.store.vpsPassword
+        }));
+    } else if (target === "message") {
+        sendMessage(channelId, { content: SYNC_PREFIX + (url || "DELETE") });
     }
 }
 
 function saveLocalWallpaperOnly(channelId: string, url: string) {
-    const wp = getWallpapers();
-    if (url) wp[channelId] = url;
-    else delete wp[channelId];
-    settings.store.wallpapers = JSON.stringify(wp);
-    if (SelectedChannelStore.getChannelId() === channelId) {
-        applyWallpaper(channelId);
-    }
+    if (url && !isSyncableUrl(url)) return;
+    saveWallpaper(channelId, url, true);
 }
 
 function getWallpaper(channelId: string): string {
     const wp = getWallpapers();
     return wp[channelId] || settings.store.defaultWallpaper || "";
+}
+
+function takeSyncMessage(channelId: string, message: any) {
+    if (!message.content?.startsWith(SYNC_PREFIX)) return false;
+
+    const channel = ChannelStore.getChannel(channelId);
+    if (channel?.type !== 1) return false;
+    const isFromMe = message.author.id === UserStore.getCurrentUser().id;
+    if (!isFromMe && (channel.recipients[0] !== message.author.id || !RelationshipStore.isFriend(message.author.id))) return false;
+
+    if (isFromMe) MessageActions?.deleteMessage?.(channelId, message.id);
+    if (!settings.store.syncWithFriends) return false;
+    const payload = message.content.slice(SYNC_PREFIX.length);
+    saveLocalWallpaperOnly(channelId, payload === "DELETE" ? "" : payload);
+    return true;
 }
 
 function hasWallpaper(channelId: string): boolean {
@@ -164,35 +190,71 @@ function pickFileRaw(): Promise<File | null> {
     });
 }
 
-function promptUrl(): Promise<string | null> {
-    return new Promise(resolve => {
-        const url = prompt("Enter the URL for the image, gif, or video:");
-        resolve(url?.trim() || null);
-    });
+function WallpaperUrlModal({ modalProps, onApply }: { modalProps: ModalProps; onApply(url: string): void; }) {
+    const [url, setUrl] = React.useState("");
+    const address = url.trim();
+    const valid = parseUrl(address)?.protocol === "https:";
+
+    function apply() {
+        if (!valid) return;
+        onApply(address);
+        modalProps.onClose();
+    }
+
+    return (
+        <ModalRoot {...modalProps}>
+            <ModalHeader>
+                <HeadingTertiary>{t("Wallpaper from a link")}</HeadingTertiary>
+            </ModalHeader>
+            <ModalContent>
+                <Paragraph style={{ margin: "12px 0" }}>{t("Paste a link to an image or GIF. Links from Discord, Imgur, ImgBB, Pinterest, Tenor and Catbox work.")}</Paragraph>
+                <TextInput
+                    autoFocus
+                    placeholder="https://"
+                    value={url}
+                    onChange={setUrl}
+                    onKeyDown={(e: React.KeyboardEvent) => { if (e.key === "Enter") apply(); }}
+                    style={{ marginBottom: 16 }}
+                />
+            </ModalContent>
+            <ModalFooter>
+                <Button onClick={apply} disabled={!valid}>{t("Apply")}</Button>
+                <Button variant="secondary" onClick={modalProps.onClose} style={{ marginRight: 8 }}>{t("Cancel")}</Button>
+            </ModalFooter>
+        </ModalRoot>
+    );
 }
 
 // ── CSS Injection ──────────────────────────────────────────────────────────────
 
 const STYLE_ID = "channel-wallpaper-style";
 const CONTAINER_ID = "channel-wallpaper-container";
+let objectUrl: string | undefined;
+let injectObserver: MutationObserver | undefined;
 
 function removeWallpaperElements() {
+    injectObserver?.disconnect();
     document.getElementById(STYLE_ID)?.remove();
     document.getElementById(CONTAINER_ID)?.remove();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = undefined;
 }
 
-function applyWallpaper(channelId?: string) {
-    removeWallpaperElements();
-
+async function applyWallpaper(channelId?: string) {
     const cid = channelId || SelectedChannelStore?.getChannelId?.();
     if (!cid) return;
 
-    const url = getWallpaper(cid);
-    if (!url) return;
+    let url = getWallpaper(cid);
+    const file = url === LOCAL_FILE ? await DataStore.get<File>(fileKey(cid)) : null;
+    if (cid !== SelectedChannelStore.getChannelId()) return;
+
+    removeWallpaperElements();
+    if (file instanceof Blob) url = objectUrl = URL.createObjectURL(file);
+    if (!url || url === LOCAL_FILE) return;
 
     const opacity = settings.store.opacity ?? 0.3;
     const blur = settings.store.blur ?? 0;
-    const isVideo = /\.(mp4|webm|mov)(\?|$)/i.test(url) || url.startsWith("data:video/");
+    const isVideo = file?.type?.startsWith("video/") || /\.(mp4|webm|mov)(\?|$)/i.test(url) || url.startsWith("data:video/");
 
     if (!document.getElementById(STYLE_ID)) {
         const style = document.createElement("style");
@@ -277,6 +339,7 @@ function applyWallpaper(channelId?: string) {
         const observer = new MutationObserver((_, obs) => {
             if (tryInject()) obs.disconnect();
         });
+        injectObserver = observer;
         observer.observe(document.body, { childList: true, subtree: true });
         setTimeout(() => observer.disconnect(), 3000);
     }
@@ -288,30 +351,34 @@ async function setWallpaperFromFile(channelId: string) {
     const file = await pickFileRaw();
     if (!file) return;
 
-    showToast("Uploading wallpaper to Imgur for sync...", Toasts.Type.MESSAGE);
-    const imgurUrl = await uploadToImgur(file);
+    if (getSyncTarget(channelId)) {
+        showToast("Uploading wallpaper to Imgur for sync...", Toasts.Type.MESSAGE);
+        const imgurUrl = await uploadToImgur(file);
 
-    if (imgurUrl) {
-        saveWallpaper(channelId, imgurUrl, false);
-        showToast("Wallpaper uploaded and synced!", Toasts.Type.SUCCESS);
+        if (imgurUrl) {
+            saveWallpaper(channelId, imgurUrl, false);
+            showToast("Wallpaper uploaded and synced!", Toasts.Type.SUCCESS);
+            return;
+        }
+        showToast("Imgur upload failed. Wallpaper applied locally only.", Toasts.Type.FAILURE);
     } else {
-        // Fallback local si l'upload échoue
-        const reader = new FileReader();
-        reader.onload = () => {
-            const dataUrl = reader.result as string;
-            saveWallpaper(channelId, dataUrl, true);
-            showToast("Imgur upload failed. Wallpaper applied locally only.", Toasts.Type.FAILURE);
-        };
-        reader.readAsDataURL(file);
+        showToast("Wallpaper applied!", Toasts.Type.SUCCESS);
     }
+
+    await DataStore.set(fileKey(channelId), file);
+    saveWallpaper(channelId, LOCAL_FILE, true);
 }
 
-async function setWallpaperFromUrl(channelId: string) {
-    const url = await promptUrl();
-    if (url) {
-        saveWallpaper(channelId, url, false);
-        showToast("Wallpaper applied and synced!", Toasts.Type.SUCCESS);
-    }
+function setWallpaperFromUrl(channelId: string) {
+    openModal(props => (
+        <WallpaperUrlModal
+            modalProps={props}
+            onApply={url => {
+                saveWallpaper(channelId, url, false);
+                showToast(getSyncTarget(channelId) && isSyncableUrl(url) ? "Wallpaper applied and synced!" : "Wallpaper applied!", Toasts.Type.SUCCESS);
+            }}
+        />
+    ));
 }
 
 function removeWallpaper(channelId: string) {
@@ -331,8 +398,7 @@ function WallpaperIcon() {
 
 function buildWallpaperMenu(channelId: string): React.ReactElement {
     const has = hasWallpaper(channelId);
-    const channel = ChannelStore.getChannel(channelId);
-    const isDM = channel?.type === 1;
+    const isSynced = getSyncTarget(channelId) != null;
 
     return (
         <Menu.MenuItem
@@ -355,7 +421,7 @@ function buildWallpaperMenu(channelId: string): React.ReactElement {
                     <Menu.MenuSeparator />
                     <Menu.MenuItem
                         id="wallpaper-remove"
-                        label={isDM ? "🗑️ Delete for both" : "🗑️ Delete wallpaper"}
+                        label={isSynced ? "🗑️ Delete for both" : "🗑️ Delete wallpaper"}
                         color="danger"
                         action={() => removeWallpaper(channelId)}
                     />
@@ -368,6 +434,7 @@ function buildWallpaperMenu(channelId: string): React.ReactElement {
 // ── VPS Sync logic ─────────────────────────────────────────────────────────────
 
 let vpsSocket: WebSocket | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 function initVPSSync() {
     if (!settings.store.vpsUrl) return;
     try {
@@ -384,7 +451,7 @@ function initVPSSync() {
             const channelId = SelectedChannelStore.getChannelId();
             if (channelId) vpsSocket?.send(JSON.stringify({ type: "JOIN", channelId, password: settings.store.vpsPassword }));
         };
-        vpsSocket.onclose = () => setTimeout(initVPSSync, 5000);
+        vpsSocket.onclose = () => { reconnectTimer = setTimeout(initVPSSync, 5000); };
     } catch (err) {
         console.error("[ChannelWallpaper] VPS Connection failed:", err);
     }
@@ -438,44 +505,13 @@ export default definePlugin({
                 removeWallpaperElements();
             }
         },
-        MESSAGE_CREATE(data: { channelId: string, message: any; }) {
-            if (!settings.store.syncWithFriends) return;
-            const { message, channelId } = data;
-
-            if (message.content?.startsWith(SYNC_PREFIX)) {
-                const isFromMe = message.author.id === UserStore.getCurrentUser().id;
-                const isFromFriend = RelationshipStore.isFriend(message.author.id);
-
-                if (isFromFriend || isFromMe) {
-                    const payload = message.content.slice(SYNC_PREFIX.length);
-                    const wpUrl = payload === "DELETE" ? "" : payload;
-                    saveLocalWallpaperOnly(channelId, wpUrl);
-                    if (MessageActions?.deleteMessage) {
-                        MessageActions.deleteMessage(channelId, message.id);
-                    }
-                }
-            }
+        MESSAGE_CREATE({ channelId, message }: { channelId: string; message: any; }) {
+            takeSyncMessage(channelId, message);
         },
-        LOAD_MESSAGES_SUCCESS(d: any) {
-            if (!settings.store.syncWithFriends) return;
-            const msgs = d.messages || [];
-            let changed = false;
-            for (const msg of msgs) {
-                if (msg.content?.startsWith(SYNC_PREFIX)) {
-                    const isFromMe = msg.author.id === UserStore.getCurrentUser().id;
-                    const isFromFriend = RelationshipStore.isFriend(msg.author.id);
-                    if (isFromFriend || isFromMe) {
-                        const payload = msg.content.slice(SYNC_PREFIX.length);
-                        saveLocalWallpaperOnly(d.channelId, payload === "DELETE" ? "" : payload);
-                        if (MessageActions?.deleteMessage) {
-                            MessageActions.deleteMessage(d.channelId, msg.id);
-                        }
-                        changed = true;
-                    }
-                }
-            }
-            if (changed) {
-                setTimeout(() => applyWallpaper(d.channelId), 100);
+        LOAD_MESSAGES_SUCCESS({ channelId, messages }: { channelId: string; messages: any[]; }) {
+            const changed = messages.filter(message => takeSyncMessage(channelId, message));
+            if (changed.length) {
+                setTimeout(() => applyWallpaper(channelId), 100);
             }
         }
     },
@@ -490,6 +526,8 @@ export default definePlugin({
 
     stop() {
         removeWallpaperElements();
+        clearTimeout(reconnectTimer);
+        if (vpsSocket) vpsSocket.onclose = null;
         vpsSocket?.close();
     }
 });

@@ -25,6 +25,7 @@ A settings backup does not contain:
 - Local theme files from the themes directory.
 - Discord itself or the Moggcord installer.
 - The connector's website/channel configuration and startup registration.
+- API keys, upload accounts and saved InvisibleChat passwords. Write them down before you reinstall or move.
 
 It can preserve a theme's enabled filename or URL without including the local stylesheet. When moving PCs, copy local themes and community source separately and [set up the connector](../community/setup.md) on the new computer.
 
@@ -39,6 +40,10 @@ It can preserve a theme's enabled filename or URL without including the local st
 The import merges saved values into current settings; imported values can override existing choices. A backup containing 181 saved plugin entries can still result in far fewer enabled visible plugins. Some entries are disabled, internal, platform-specific or unavailable. The preview explains these groups.
 
 Restarting loads code already present in your build. It does not fetch missing plugins. Install compatible missing code separately, then import or enable its settings as appropriate.
+
+## Go back to earlier settings
+
+Moggcord keeps a snapshot of your settings once a day while Discord runs fine, and one before you switch plugin profiles. Open **Moggcord Settings → Backup & Restore → Snapshots** and select **Go back** next to a date. Discord restarts, and what you had before is saved as a snapshot too. Snapshots stay on this device and leave out keys and tokens.
 
 ## Keep backups private
 

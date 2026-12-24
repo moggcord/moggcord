@@ -113,9 +113,9 @@ export interface ToastOptions {
 interface ToastsExports {
     showToast: (data: {
         text: string;
-        variant: "default" | "success" | "critical";
-        position: "top" | "bottom";
-        duration: number;
+        variant?: t.ToastVariant;
+        position?: t.ToastPosition;
+        duration?: number;
         __dangerouslyRenderContent?: () => React.ReactNode;
     }) => void;
     popToast(): void;
@@ -165,7 +165,12 @@ export const Toasts = {
 /**
  * Show a simple toast. If you need more options, use Toasts.show manually
  */
-export function showToast(message: string, type = ToastType.MESSAGE, options?: ToastOptions) {
+export function showToast(message: string | t.ToastData, type = ToastType.MESSAGE, options?: ToastOptions) {
+    if (typeof message === "object") {
+        ToastsExports.showToast(message);
+        return;
+    }
+
     Toasts.show(Toasts.create(message, type, options));
 }
 
@@ -175,7 +180,7 @@ export const UserUtils = {
 
 export const UploadManager = findByPropsLazy("clearAll", "addFile");
 export const UploadHandler = {
-    promptToUpload: findByCodeLazy("Unexpected mismatch between files and file metadata") as (files: File[], channel: t.Channel, draftType: Number) => void
+    promptToUpload: findByCodeLazy("Unexpected mismatch between files and file metadata") as (files: File[], channel: t.Channel, draftType: Number) => Promise<void>
 };
 
 export const ApplicationAssetUtils = mapMangledModuleLazy("getAssetImage: size must === [", {
@@ -192,12 +197,13 @@ export const NavigationRouter: t.NavigationRouter = mapMangledModuleLazy("transi
     forward: filters.byCode("goForward()"),
 });
 export const ChannelRouter: t.ChannelRouter = mapMangledModuleLazy('"Thread must have a parent ID."', {
-    transitionToChannel: filters.byCode(".preload"),
+    transitionToChannel: filters.byCode(/\.openTextInVoiceIfVoiceChannel|"transitionToChannelFromDirectNavigation"/),
     transitionToThread: filters.byCode('"Thread must have a parent ID."')
 });
 
-export let SettingsRouter: any;
-waitFor(["openUserSettings", "USER_SETTINGS_MODAL_KEY"], m => SettingsRouter = m);
+export const SettingsRouter: t.SettingsRouter = mapMangledModuleLazy('type:"USER_SETTINGS_MODAL_OPEN"', {
+    openUserSettings: filters.byCode('type:"USER_SETTINGS_MODAL_OPEN"')
+});
 
 export const PermissionsBits: t.PermissionsBits = findLazy(m => typeof m.ADMINISTRATOR === "bigint");
 
@@ -211,7 +217,7 @@ export const { zustandPersist } = mapMangledModuleLazy(".onRehydrateStorage)?", 
 
 export const MessageActions = findByPropsLazy("editMessage", "sendMessage");
 export const MessageCache = findByPropsLazy("clearCache", "_channelMessages");
-export const UserProfileActions = findByPropsLazy("openUserProfileModal", "closeUserProfileModal");
+export const openUserProfileModal: t.OpenUserProfileModal = findByCodeLazy('type:"USER_PROFILE_MODAL_OPEN"');
 export const InviteActions = findByPropsLazy("resolveInvite");
 export const ChannelActionCreators = findByPropsLazy("openPrivateChannel");
 
@@ -221,7 +227,7 @@ export const ExpressionPickerStore: t.ExpressionPickerStore = mapMangledModuleLa
     openExpressionPicker: filters.byCode(/setState\({activeView:(?:(?!null)\i),activeViewType:/),
     closeExpressionPicker: filters.byCode("setState({activeView:null"),
     toggleMultiExpressionPicker: filters.byCode(".EMOJI,"),
-    toggleExpressionPicker: filters.byCode(/getState\(\)\.activeView===\i\?\i\(\):\i\(/),
+    toggleExpressionPicker: filters.byCode(/\i\.activeView===\i&&\i\.activeViewType===\i&&/),
     setExpressionPickerView: filters.byCode(/setState\({activeView:\i,lastActiveView:/),
     setSearchQuery: filters.byCode("searchQuery:"),
     useExpressionPickerStore: filters.byCode(/\(\i,\i=\i\)=>/)
@@ -249,7 +255,7 @@ export const DateUtils: t.DateUtils = mapMangledModuleLazy("millisecondsInUnit:"
 export const MessageTypeSets: t.MessageTypeSets = findByPropsLazy("REPLYABLE", "FORWARDABLE");
 
 export const CloudUploader = findLazy(m => m.prototype?.trackUploadFinished);
-export const ChannelActions = findByPropsLazy("selectChannel", "preload");
+export const ChannelActions = findByPropsLazy("selectChannel", "selectVoiceChannel");
 
 // ─── Re-exports for compatibility with Equicord/Vencord plugins ────────────────
 
@@ -258,15 +264,24 @@ export { ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalRoot } f
 
 // Actions
 export const VoiceActions = findByPropsLazy("toggleSelfMute", "setSelfMute", "toggleSelfDeaf");
-export const GuildActions = findByPropsLazy("requestMembersById", "leaveGuild");
+export const GuildActions = findByPropsLazy("setServerMute", "setServerDeaf");
 export const PinActions = findByPropsLazy("pinMessage", "unpinMessage");
 
 // Utils
-export const ReadStateUtils = findByPropsLazy("ackMessage", "hasUnread");
-export const ColorUtils = findByPropsLazy("hex2int", "int2hex");
-export const ApplicationStreamingStore = findByPropsLazy("getAnyStreamForUser", "getStreamForUser");
-export const ApplicationStreamPreviewStore = findByPropsLazy("getPreviewURL");
-export const fetchApplicationsRPC = findByCodeLazy("APPLICATION_RPC(");
+export const ReadStateUtils = mapMangledModuleLazy('type:"ENABLE_AUTOMATIC_ACK",', {
+    ackChannel: filters.byCode(".isForumLikeChannel(")
+});
+export const ColorUtils = mapMangledModuleLazy("Invalid hex color format", {
+    rgbToHex: filters.byCode(".toString(16).slice(1)"),
+    hexToRgba: filters.byCode("`rgba(${"),
+    hexToRgb: filters.byCode(".rgb();return"),
+    rgbToHsl: filters.byCode("saturation:", "lightness:"),
+    mixColors: filters.byCode(".substring(1,3),16)"),
+    hexWithAlpha: filters.byCode("Invalid hex color format"),
+    getDominantColor: filters.byCode("hex:", "hsv:"),
+    generatePalette: filters.byCode("360/("),
+});
+export const fetchApplicationsRPC = findByCodeLazy('"Invalid Origin"', ".application");
 
 // React DnD hooks. Discord's build has no names or type names left in them, so they're found by react-dnd's own code:
 // the old search for "useDrop" and "DropTargetMonitor" found nothing, and ChannelTabs' bookmark bar crashed
@@ -274,3 +289,5 @@ export const useDrag = findByCodeLazy("useDrag::spec.begin was deprecated");
 export const useDrop = findByCodeLazy(".disconnectDropTarget()", ".dropTargetOptions=");
 
 // ConfirmModal is exported from ./modals (Discord's new Modal API)
+
+export const Humanize: t.Humanize = findByPropsLazy("filesize", "relativeTime", "ordinal");

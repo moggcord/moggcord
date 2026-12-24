@@ -8,38 +8,49 @@ import type { Settings } from "@api/Settings";
 import { IpcEvents } from "@shared/IpcEvents";
 import { SettingsStore } from "@shared/SettingsStore";
 import { mergeDefaults } from "@utils/mergeDefaults";
-import { ipcMain } from "electron";
-import { readFileSync, writeFileSync } from "fs";
+import { app, ipcMain } from "electron";
 
 import { initializeClientSettings } from "../../scripts/lib/client-settings.mjs";
 import { CLIENT_IDENTITY, DATA_DIR, NATIVE_SETTINGS_FILE, SETTINGS_DIR, SETTINGS_FILE } from "./utils/constants";
+import { readJsonDurably, writeFileDurably } from "./utils/durableFile";
 
 initializeClientSettings(DATA_DIR, CLIENT_IDENTITY);
 
 function readSettings<T = object>(name: string, file: string): Partial<T> {
     try {
-        return JSON.parse(readFileSync(file, "utf-8"));
-    } catch (err: any) {
-        if (err?.code !== "ENOENT")
-            console.error(`Failed to read ${name} settings`, err);
-
+        return readJsonDurably<Partial<T>>(file) ?? {};
+    } catch (err) {
+        console.error(`Failed to read ${name} settings`, err);
         return {};
     }
 }
 
 import { debounce } from "@shared/debounce";
 
+const pendingWrites = new Set<() => void>();
+
+function createSaver(name: string, file: string, getData: () => unknown) {
+    const write = () => {
+        pendingWrites.delete(write);
+        try {
+            writeFileDurably(file, JSON.stringify(getData(), null, 4));
+        } catch (e) {
+            console.error(`Failed to write ${name} settings`, e);
+        }
+    };
+    const writeSoon = debounce(write, 500);
+
+    return () => {
+        pendingWrites.add(write);
+        writeSoon();
+    };
+}
+
+app.on("quit", () => pendingWrites.forEach(write => write()));
+
 export const RendererSettings = new SettingsStore(readSettings<Settings>("renderer", SETTINGS_FILE));
 
-const saveRendererSettings = debounce(() => {
-    try {
-        writeFileSync(SETTINGS_FILE, JSON.stringify(RendererSettings.plain, null, 4));
-    } catch (e) {
-        console.error("Failed to write renderer settings", e);
-    }
-}, 500);
-
-RendererSettings.addGlobalChangeListener(saveRendererSettings);
+RendererSettings.addGlobalChangeListener(createSaver("renderer", SETTINGS_FILE, () => RendererSettings.plain));
 
 ipcMain.handle(IpcEvents.GET_SETTINGS_DIR, () => SETTINGS_DIR);
 ipcMain.on(IpcEvents.GET_SETTINGS, e => e.returnValue = RendererSettings.plain);
@@ -67,12 +78,4 @@ mergeDefaults(nativeSettings, DefaultNativeSettings);
 
 export const NativeSettings = new SettingsStore(nativeSettings as NativeSettings);
 
-const saveNativeSettings = debounce(() => {
-    try {
-        writeFileSync(NATIVE_SETTINGS_FILE, JSON.stringify(NativeSettings.plain, null, 4));
-    } catch (e) {
-        console.error("Failed to write native settings", e);
-    }
-}, 500);
-
-NativeSettings.addGlobalChangeListener(saveNativeSettings);
+NativeSettings.addGlobalChangeListener(createSaver("native", NATIVE_SETTINGS_FILE, () => NativeSettings.plain));

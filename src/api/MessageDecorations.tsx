@@ -20,6 +20,8 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { Channel, Message } from "@vencord/discord-types";
 import { JSX } from "react";
 
+import { HideInStealthMode } from "./HeaderBar";
+
 export interface MessageDecorationProps {
     author: {
         /**
@@ -69,8 +71,10 @@ export function __addDecorationsToMessage(props: MessageDecorationProps): JSX.El
     );
 
     return (
-        <div className="vc-message-decorations-wrapper">
-            {decorations}
-        </div>
+        <HideInStealthMode>
+            <div className="vc-message-decorations-wrapper">
+                {decorations}
+            </div>
+        </HideInStealthMode>
     );
 }

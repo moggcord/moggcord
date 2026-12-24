@@ -9,15 +9,17 @@ import "./VencordTab.css";
 import { isStealthModeEnabled, toggleStealthMode } from "@api/HeaderBar";
 import { openNotificationLogModal } from "@api/Notifications/notificationLog";
 import { plugins } from "@api/PluginManager";
+import { IS_SAFE_MODE, restartInSafeMode } from "@api/SafeMode";
 import { useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { Divider } from "@components/Divider";
 import { Flex } from "@components/Flex";
 import { FormSwitch } from "@components/FormSwitch";
 import { Heading } from "@components/Heading";
-import { LogIcon, OwnerCrownIcon, PaintbrushIcon, PlanetIcon,RestartIcon } from "@components/Icons";
+import { LogIcon, OwnerCrownIcon, PaintbrushIcon, PlanetIcon, RestartIcon, SafetyIcon } from "@components/Icons";
 import { Notice } from "@components/Notice";
 import { Paragraph } from "@components/Paragraph";
+import { restartNormally } from "@components/safeMode";
 import { openPluginModal, SettingsTab, wrapTab } from "@components/settings";
 import { QuickAction, QuickActionCard } from "@components/settings/QuickAction";
 import { IS_MAC, IS_WINDOWS } from "@utils/constants";
@@ -55,6 +57,13 @@ function DevTeamSection() {
                         Icon={RestartIcon}
                         text={t("Relaunch Discord")}
                         action={relaunch}
+                    />
+                )}
+                {!IS_WEB && (
+                    <QuickAction
+                        Icon={SafetyIcon}
+                        text={IS_SAFE_MODE ? t("Restart normally") : t("Restart in safe mode")}
+                        action={IS_SAFE_MODE ? restartNormally : restartInSafeMode}
                     />
                 )}
                 <QuickAction

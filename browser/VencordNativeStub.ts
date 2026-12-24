@@ -76,6 +76,8 @@ window.VencordNative = {
         getStatus: async () => ({ ok: true, value: { phase: "idle", receivedBytes: 0, totalBytes: null } }),
         cancel: async () => ({ ok: true, value: false }),
         rebuild: async () => ({ ok: true, value: true }),
+        confirmUpdate: NOOP_ASYNC,
+        takeRollbackNotice: async () => null,
     },
 
     quickCss: {

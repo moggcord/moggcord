@@ -92,7 +92,7 @@ export default definePlugin({
                     replace: "return true;",
                 },
                 {
-                    match: /(?<=\{)(?=return"high"===\i\?\i\(\i\.\i\.STREAM_HIGH_QUALITY,\i\))/,
+                    match: /(?<=\{)(?=return"high"===\i\?.{0,130}?\i\(\i\.\i\.STREAM_HIGH_QUALITY,\i\))/,
                     replace: "return true;",
                 },
             ],

@@ -4,23 +4,25 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { BaseText } from "@components/BaseText";
 import { Button } from "@components/Button";
+import { Text } from "@components/Text";
 import { LazyComponentWrapper } from "@utils/lazyReact";
-import { Message, MessageAttachment, ScrollerBaseRef } from "@vencord/discord-types";
+import { Embed, ListRow, Message, MessageAttachment, ScrollerBaseRef } from "@vencord/discord-types";
 import { ChannelType } from "@vencord/discord-types/enums";
 import { findByCodeLazy, findComponentByCode, findComponentByCodeLazy, findCssClassesLazy, proxyLazyWebpack } from "@webpack";
 import { ChannelStore, ExpressionPickerStore, ListScrollerThin, lodash, PermissionsBits, PermissionStore, React, useCallback, useEffect, useMemo, useRef, useState, useStateFromStores } from "@webpack/common";
-import { ReactNode } from "react";
+import { ComponentProps, ReactNode } from "react";
 
-import { AttachmentContext, EmbedContext, EmbedMosaicContext } from ".";
 import { SignedUrlsStore } from "./stores";
-import { AttachmentItem, AttachmentsComponentProps, CustomItemFormat, FavoriteButtonProps, FavouriteItemFormat, FilePickerItemProps, FilePickerProps, ManaSearchBarProps, MessageComponentClass } from "./types";
-import { cl, defs, hasPermission, ImageUtils, sendAttachment, useFavourites, useListScroller, useResizeObserver } from "./utils";
+import { AttachmentContextProviderProps, AttachmentItem, AttachmentsComponentProps, CustomItemFormat, FavoriteButtonProps, FavoriteItemFormat, FilePickerItemProps, FilePickerProps, ManaSearchBarProps, MessageComponentClass } from "./types";
+import { cl, getFileThumbnailUrl, hasPermission, ImageUtils, sendAttachment, transformAttachment, useFavorites, useListScroller, useResizeObserver } from "./utils";
 
-const ManaSearchBar = findComponentByCodeLazy<ManaSearchBarProps>("#{intl::SEARCH}),ref");
+export const EmbedContext = proxyLazyWebpack(() => React.createContext<null | Embed>(null));
+export const EmbedMosaicContext = proxyLazyWebpack(() => React.createContext<null | number>(null));
+const AttachmentContext = proxyLazyWebpack(() => React.createContext<null | AttachmentItem>(null));
+
+const ManaSearchBar = findComponentByCodeLazy<ManaSearchBarProps>(".MagnifyingGlassIcon,onClear");
 const FavoriteButton = findComponentByCodeLazy<FavoriteButtonProps>("#{intl::GIF_TOOLTIP_ADD_TO_FAVORITES}");
-const SendIcon = findComponentByCodeLazy("M6.6 10.02 14 11.4a.6.6");
 
 const createChannelRecordFromServer = findByCodeLazy(".GUILD_TEXT]", "fromServer)");
 const createMessageRecord = findByCodeLazy(".createFromServer(", ".isBlockedForMessage", "messageReference:");
@@ -29,7 +31,7 @@ const Classes = findCssClassesLazy("gifFavoriteButton", "ctaButtonContainer");
 
 function createPreviewMessage(attachment: MessageAttachment, channelId: string) {
     const previewMessage = {
-        id: `favourite-anything-preview-${attachment.id}`,
+        id: `favorite-anything-preview-${attachment.id}`,
         attachments: [attachment],
         channel_id: channelId,
         content: "",
@@ -80,14 +82,16 @@ export function FilePicker({ onSelectItem }: FilePickerProps) {
 
     const channel = useStateFromStores([ChannelStore], () => ChannelStore.getChannel(channelId), [channelId]);
 
-    const favs = useFavourites(CustomItemFormat.ATTACHMENT, query);
+    const favs = useFavorites(CustomItemFormat.ATTACHMENT, query);
     const count = useMemo(() => (favs ? Object.keys(favs).length : 0), [favs]);
 
     const [rowHeights, handleResize] = useListScroller();
 
     const handleSubmit = useCallback((url: string) => onSelectItem({ url }), []);
+    const handleChange = useCallback((query: string) => ExpressionPickerStore.setSearchQuery(query), []);
+    const handleClear = useCallback(() => ExpressionPickerStore.setSearchQuery(""), []);
 
-    const renderRow = (row: number) => {
+    const renderRow = useCallback(({ row }: ListRow) => {
         const item = favs?.[row];
         if (!item) return null;
 
@@ -102,31 +106,23 @@ export function FilePicker({ onSelectItem }: FilePickerProps) {
                 onSubmit={handleSubmit}
             />
         );
-    };
+    }, [favs, channel, count, handleResize, handleSubmit]);
+
+    const rowHeight = useCallback(
+        (_: number, row: number) => (favs?.[row] && rowHeights.get(favs[row].url)) ?? 100,
+        [favs, rowHeights]
+    );
 
     useEffect(() => void listRef.current?.scrollToTop(), [query]);
 
     return (
         <div id="files-picker-tab-panel" role="tabpanel" aria-labelledby="files-picker-tab" className={cl("container")}>
             <div className={cl("container-header")}>
-                <ManaSearchBar
-                    autoFocus
-                    placeholder="Search files"
-                    query={query}
-                    onChange={query => ExpressionPickerStore.setSearchQuery(query)}
-                    onClear={() => ExpressionPickerStore.setSearchQuery("")}
-                />
+                <ManaSearchBar autoFocus placeholder="Search files" query={query} onChange={handleChange} onClear={handleClear} />
             </div>
             {count > 0 ? (
                 <div className={cl("container-body")}>
-                    <ListScrollerThin
-                        ref={listRef}
-                        sections={[count]}
-                        sectionHeight={0}
-                        rowHeight={(_, row) => (favs?.[row] && rowHeights.get(favs[row].url)) ?? 100}
-                        renderSection={() => null}
-                        renderRow={({ row }) => renderRow(row)}
-                    />
+                    <ListScrollerThin ref={listRef} sections={[count]} sectionHeight={0} rowHeight={rowHeight} renderRow={renderRow} />
                 </div>
             ) : (
                 <div className={cl("container-body", "container-info")} inert>
@@ -138,7 +134,7 @@ export function FilePicker({ onSelectItem }: FilePickerProps) {
 }
 
 function EmptyList() {
-    return <BaseText className={cl("info-text")}>No files match your search.</BaseText>;
+    return <Text className={cl("info-text")}>No files match your search.</Text>;
 }
 
 const demoAttachment: MessageAttachment = {
@@ -157,20 +153,28 @@ function Demo() {
             <div className={cl("attachment-container", "demo", "first")}>
                 <AttachmentPreview attachment={demoAttachment} />
                 <FavoriteButton
-                    className={cl("demo-favourite-button")}
+                    className={cl("demo-favorite-button")}
                     url="https://example.org"
                     src="https://example.org"
                     width={100}
                     height={100}
-                    format={FavouriteItemFormat.NONE}
+                    format={FavoriteItemFormat.NONE}
                 />
             </div>
-            <BaseText className={cl("info-text")}>
-                Click the star to favourite a file.
+            <Text className={cl("info-text")} size="md">
+                Click the star to favorite a file.
                 <br />
-                Favourite files will show up here!
-            </BaseText>
+                Favorite files will show up here!
+            </Text>
         </>
+    );
+}
+
+function SendIcon({ height = 24, width = 24, ...props }: ComponentProps<"svg">) {
+    return (
+        <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} fill="currentColor" viewBox="0 0 24 24" {...props}>
+            <path d="M6.6 10.02 14 11.4a.6.6 0 0 1 0 1.18L6.6 14l-2.94 5.87a1.48 1.48 0 0 0 1.99 1.98l17.03-8.52a1.48 1.48 0 0 0 0-2.64L5.65 2.16a1.48 1.48 0 0 0-1.99 1.98l2.94 5.88Z" />
+        </svg>
     );
 }
 
@@ -217,7 +221,7 @@ export function FilePickerItem({ url, file, channel, onResize, onSubmit, reduceP
             <AttachmentPreview attachment={attachment} />
             {handleClick && (
                 <Button onClick={handleClick} variant="secondary" disabled={isFetching}>
-                    <SendIcon size="refresh_sm" color="currentColor" />
+                    <SendIcon width={20} height={20} />
                 </Button>
             )}
         </div>
@@ -239,7 +243,7 @@ export function EmbedAccessory() {
 
             // External videos don't have a video.proxyURL property that could be used for the preview - use the static thumbnail instead
             const src = video.proxyURL ?? thumbnail?.proxyURL ?? video.url;
-            const format = isProxiedVideo ? FavouriteItemFormat.VIDEO : FavouriteItemFormat.IMAGE;
+            const format = isProxiedVideo ? FavoriteItemFormat.VIDEO : FavoriteItemFormat.IMAGE;
 
             // External videos' content.url usually doesn't point to a valid resource that could be embedded
             const url = !isProxiedVideo ? embed.url! : video.url;
@@ -256,7 +260,7 @@ export function EmbedAccessory() {
         const isAnimated = ImageUtils.isAnimated({ ...img, original: img.url, src, animated: false });
         if (isAnimated) return null;
 
-        return { ...img, format: FavouriteItemFormat.IMAGE, src };
+        return { ...img, format: FavoriteItemFormat.IMAGE, src };
     }, [embed, mosaicIndex]);
 
     return (
@@ -268,10 +272,52 @@ export function EmbedAccessory() {
     );
 }
 
-const visualMediaFormats: Partial<Record<AttachmentItem["type"], FavouriteItemFormat>> = Object.freeze({
-    IMAGE: FavouriteItemFormat.IMAGE,
-    VIDEO: FavouriteItemFormat.VIDEO,
-    CLIP: FavouriteItemFormat.VIDEO
+export function AttachmentContextProvider({ attachment, component, children }: AttachmentContextProviderProps) {
+    const attachmentItem: AttachmentItem | null = useMemo(() => {
+        if (component) {
+            const { id, size, name, spoiler, file } = component;
+            const raw = {
+                ...file,
+                size,
+                filename: name,
+                id,
+                spoiler,
+                content_type: file.contentType,
+                proxy_url: file.proxyUrl
+            };
+
+            return transformAttachment(raw);
+        }
+
+        if (attachment) {
+            const { originalItem, ...rest } = attachment;
+
+            const raw: MessageAttachment =
+                "media" in originalItem
+                    ? {
+                        ...originalItem.media,
+                        id: rest.uniqueId,
+                        size: 0,
+                        spoiler: rest.spoiler,
+                        filename: (rest.spoiler ? "SPOILER_" : "") + rest.uniqueId,
+                        content_type: originalItem.media.contentType,
+                        proxy_url: originalItem.media.proxyUrl
+                    }
+                    : originalItem;
+
+            return { originalItem: raw, ...rest };
+        }
+
+        return null;
+    }, [attachment, component]);
+
+    return <AttachmentContext.Provider value={attachmentItem}>{children}</AttachmentContext.Provider>;
+}
+
+const visualMediaFormats: Partial<Record<AttachmentItem["type"], FavoriteItemFormat>> = Object.freeze({
+    IMAGE: FavoriteItemFormat.IMAGE,
+    VIDEO: FavoriteItemFormat.VIDEO,
+    CLIP: FavoriteItemFormat.VIDEO
 });
 
 export function AttachmentAccessory() {
@@ -279,28 +325,22 @@ export function AttachmentAccessory() {
 
     const props: FavoriteButtonProps | null = useMemo(() => {
         if (!attachment?.downloadUrl) return null;
-        const { originalItem, type, downloadUrl, width = 600, height = 400, srcIsAnimated } = attachment;
+        const { originalItem, type, downloadUrl, srcIsAnimated } = attachment;
+        const width = attachment.width || 160, height = attachment.height || 55;
 
         // Do not render the custom accessory if the original attachment component already has a gif accessory
-        const isAnimated = ImageUtils.isAnimated({
-            original: originalItem.url,
-            src: originalItem.proxy_url,
-            animated: false,
-            srcIsAnimated
-        });
+        const isAnimated = ImageUtils.isAnimated({ original: originalItem.url, src: originalItem.proxy_url, animated: false, srcIsAnimated });
         if (isAnimated) return null;
 
         if (type in visualMediaFormats) {
             return { format: visualMediaFormats[type]!, src: originalItem.proxy_url, url: downloadUrl, width, height };
         }
 
-        // Non visual attachments have to be encoded to store metadata in the src property.
-        // Note that this isn't a valid url yet, the full url (with a fallback image for vanilla client compat)
-        // is generated via `getThumbnailUrl` once the user clicks the favourite button
-        const src = defs.encode(CustomItemFormat.ATTACHMENT, originalItem)?.toString();
-        if (!src) return null;
-
-        return { format: FavouriteItemFormat.NONE, src, url: downloadUrl, width, height };
+        const gifSrc = Object.assign(
+            () => getFileThumbnailUrl(originalItem).then(url => url.toString()),
+            { [Symbol.toPrimitive]: () => "" }
+        );
+        return { format: FavoriteItemFormat.NONE, src: originalItem.proxy_url, url: downloadUrl, width, height, gifSrc };
     }, [attachment]);
 
     return props && <FavoriteButton {...props} className={cl("attachment-accessory")} />;

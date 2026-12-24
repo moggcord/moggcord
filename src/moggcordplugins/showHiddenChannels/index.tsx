@@ -18,8 +18,10 @@
 
 import "./style.css";
 
+import { isPluginEnabled } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
+import cleanerChannelGroups from "@plugins/cleanerChannelGroups";
 import { Devs, EquicordDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { classes } from "@utils/misc";
@@ -116,6 +118,7 @@ export default definePlugin({
                 },
                 // Do not check for unreads when selecting the render level if the channel is hidden
                 {
+                    predicate: () => !isPluginEnabled(cleanerChannelGroups.name),
                     match: /(?<=&&)(?=!\i\.\i\.hasUnread\(this\.record\.id\))/,
                     replace: "$self.isHiddenChannel(this.record)||"
                 },
@@ -136,7 +139,7 @@ export default definePlugin({
             replacement: [
                 {
                     // Do not show confirmation to join a voice channel when already connected to another if clicking on a hidden voice channel
-                    match: /(?<=getIgnoredUsersForVoiceChannel\((\i)\.id\)[^;]+?;return\()/,
+                    match: /(?<=getIgnoredUsersForVoiceChannel\((\i)\.id\)[^;]{0,300}?;return\()/,
                     replace: (_, channel) => `!$self.isHiddenChannel(${channel})&&`
                 },
                 {
@@ -186,7 +189,7 @@ export default definePlugin({
             predicate: () => settings.store.showMode === ShowMode.LockIcon,
             replacement: {
                 // Lock Icon
-                match: /(?<=(\i)\.isNSFW\(\);)switch\(\i\.type\)/,
+                match: /(?<=(\i)\.isNSFW\(\);)switch\(\i\.type\).{0,15}\.GUILD_ANNOUNCEMENT/,
                 replace: (m, channel) => `if($self.isHiddenChannel(${channel}))return $self.LockIcon;${m}`
             }
         },
@@ -240,35 +243,17 @@ export default definePlugin({
             ]
         },
         {
-            // Hide the new version of unreads box for hidden channels
             find: '"ChannelListUnreadsStore"',
-            replacement: {
-                match: /(?<=\.id\)\))(?=&&\(0,\i\.\i\)\((\i)\))/,
-                replace: (_, channel) => `&&!$self.isHiddenChannel(${channel})`
-            }
-        },
-        {
-            // Make the old version of unreads box not visible for hidden channels
-            find: "renderBottomUnread(){",
-            replacement: {
-                match: /(?<=!0\))(?=&&\(0,\i\.\i\)\((\i\.record)\))/,
-                replace: "&&!$self.isHiddenChannel($1)"
-            }
-        },
-        {
-            // Make the state of the old version of unreads box not include hidden channels
-            find: "GUILD_EVENT)}),[",
-            replacement: {
-                match: /(?<=\.id\)\))(?=&&\(0,\i\.\i\)\((\i)\))/,
-                replace: "&&!$self.isHiddenChannel($1)"
-            }
-        },
-        {
-            find: "ignoreRecents:!0",
-            replacement: {
-                match: /(?<=\.id\)\))(?=&&\(0,\i\.\i\)\((\i)\))/,
-                replace: "&&!$self.isHiddenChannel($1)"
-            }
+            replacement: [
+                {
+                    match: /(?<=\.id\)\))(?=&&\(0,\i\.\i\)\((\i)\))/g,
+                    replace: (_, channel) => `&&!$self.isHiddenChannel(${channel})`
+                },
+                {
+                    match: /(?<=!0\))(?=&&\(0,\i\.\i\)\((\i\.record)\))/,
+                    replace: (_, channel) => `&&!$self.isHiddenChannel(${channel})`
+                }
+            ]
         },
         // Only render the channel header and buttons that work when transitioning to a hidden channel
         {
@@ -343,6 +328,7 @@ export default definePlugin({
         {
             find: "#{intl::NO_ACCESS}",
             all: true,
+            noWarn: true,
             replacement: {
                 match: /(\i\(\i\)\{let\{channel:(\i).+?)(return \(0,\i\.jsx)/,
                 replace: (m, start, channel, ret) => `${start}if($self.isHiddenChannel(${channel}))return $self.HiddenChannelLockScreen(${channel});${ret}`
@@ -352,6 +338,7 @@ export default definePlugin({
         {
             find: "messagesNavigationDescription",
             all: true,
+            noWarn: true,
             replacement: [
                 {
                     match: /(?<=render\(\)\{)/,
@@ -366,6 +353,7 @@ export default definePlugin({
         {
             find: 'data-list-id:"chat-messages"',
             all: true,
+            noWarn: true,
             replacement: [
                 {
                     match: /(?<=render\(\)\{)/,
@@ -384,18 +372,21 @@ export default definePlugin({
                 {
                     match: /forceFetch:\i,isPreload:.+?}=\i;(?=.+?getChannel\((\i)\))/,
                     replace: (m, channelId) => `${m}if($self.isHiddenChannel({channelId:${channelId}}))return;`
-                },
-                {
-                    match: /fetchMessages(?:\s*:\s*function|\s*=|\s*)\s*\([^)]*\)\s*\{/,
-                    replace: "$& if($self.isHiddenChannel({channelId: arguments[0]?.channelId || arguments[0]}))return;"
                 }
             ]
         },
+        {
+            find: "loadThreadsBulk:",
+            replacement: {
+                match: /(?<=\i\[(\i)\]={type:"NOT_FOUND"}),(?=\i\.\i\.dispatch\({type:"CHANNEL_DELETE")/,
+                replace: (_, channelId) => `,$self.isHiddenChannel({channelId:${channelId}})||`
+            }
+        },
         // Prevent voice connection robustly
         {
-            find: "VOICE_CHANNEL_SELECT",
+            find: /selectVoiceChannel\(\i\)\{let/,
             replacement: {
-                match: /selectVoiceChannel\(\w+(?:,\w+)*\)\{/,
+                match: /selectVoiceChannel\(\i\)\{/,
                 replace: "$& if($self.isHiddenChannel({channelId: arguments[0]}, true)) return;"
             }
         },

@@ -17,7 +17,7 @@
 */
 
 import { addProfileBadge, removeProfileBadge } from "@api/Badges";
-import { addChatBarButton, removeChatBarButton } from "@api/ChatButtons";
+import { addChatBarButton, addChatBarButtonWrapper, removeChatBarButton, removeChatBarButtonWrapper } from "@api/ChatButtons";
 import { registerCommand, unregisterCommand } from "@api/Commands";
 import { addContextMenuPatch, removeContextMenuPatch } from "@api/ContextMenu";
 import { addMemberListDecorator, removeMemberListDecorator } from "@api/MemberListDecorators";
@@ -26,13 +26,15 @@ import { addMessageDecoration, removeMessageDecoration } from "@api/MessageDecor
 import { addMessageClickListener, addMessagePreEditListener, addMessagePreSendListener, removeMessageClickListener, removeMessagePreEditListener, removeMessagePreSendListener } from "@api/MessageEvents";
 import { addMessagePopoverButton, removeMessagePopoverButton } from "@api/MessagePopover";
 import { addNicknameIcon, removeNicknameIcon } from "@api/NicknameIcons";
+import { addProfileCollection, removeProfileCollection } from "@api/ProfileCollections";
 import { addProfileSection, removeProfileSection } from "@api/ProfileSections";
+import { IS_SAFE_MODE } from "@api/SafeMode";
 import { Settings, SettingsStore } from "@api/Settings";
 import { disableStyle, enableStyle } from "@api/Styles";
 import { Logger } from "@utils/Logger";
 import { onlyOnce } from "@utils/onlyOnce";
 import { canonicalizeFind, canonicalizeReplacement } from "@utils/patches";
-import { Patch, Plugin, PluginDef, ReporterTestable, StartAt } from "@utils/types";
+import { DefinedSettings, Patch, Plugin, PluginDef, PluginSettingDef, ReporterTestable, StartAt } from "@utils/types";
 import { FluxEvents } from "@vencord/discord-types";
 import { FluxDispatcher, onFluxDispatcherReady } from "@webpack/common";
 import { patches } from "@webpack/patcher";
@@ -60,7 +62,7 @@ export function isPluginEnabled(p: string) {
     return (
         plugin.required ||
         plugin.isDependency ||
-        (Settings as any)?.plugins?.[p]?.enabled
+        (!IS_SAFE_MODE && (Settings as any)?.plugins?.[p]?.enabled)
     ) ?? false;
 }
 
@@ -71,10 +73,19 @@ export function isSettingDisabled(definedSettings: any, setting: any): boolean {
     return setting.disabled ?? false;
 }
 
+export function isSettingHidden(settings: DefinedSettings, setting: PluginSettingDef) {
+    if (!("hidden" in setting)) return false;
+
+    return typeof setting.hidden === "function"
+        ? setting.hidden.call(settings)
+        : Boolean(setting.hidden);
+}
+
 export function hasAnyVisibleSettings(plugin: Plugin): boolean {
-    if (!plugin.settings) return false;
-    return Object.values(plugin.settings.def).some(
-        s => s.type !== undefined && !s.hidden
+    const { settings } = plugin;
+    if (!settings) return false;
+    return Object.values(settings.def).some(
+        s => s.type !== undefined && !isSettingHidden(settings, s)
     );
 }
 
@@ -216,7 +227,8 @@ export const startPlugin = traceFunction("startPlugin", function startPlugin(p: 
         onBeforeMessageEdit, onBeforeMessageSend, onMessageClick,
         renderChatBarButton, chatBarButton, renderMemberListDecorator, renderMessageAccessory, renderMessageDecoration, renderMessagePopoverButton, messagePopoverButton,
         // Custom
-        renderNicknameIcon, renderProfileSection, headerBarButton, audioProcessor, userAreaButton
+        renderNicknameIcon, renderProfileSection, headerBarButton, audioProcessor, userAreaButton,
+        renderProfileCollection, chatBarButtonWrapper
     } = p;
 
     if (p.start) {
@@ -279,6 +291,8 @@ export const startPlugin = traceFunction("startPlugin", function startPlugin(p: 
     // Custom
     if (renderNicknameIcon) addNicknameIcon(name, renderNicknameIcon);
     if (renderProfileSection) addProfileSection(name, renderProfileSection.render, renderProfileSection.priority);
+    if (renderProfileCollection) addProfileCollection(name, renderProfileCollection.render, renderProfileCollection.priority);
+    if (chatBarButtonWrapper) addChatBarButtonWrapper(name, chatBarButtonWrapper.wrapper, chatBarButtonWrapper.priority);
     if (headerBarButton) {
         if (headerBarButton.location === "channeltoolbar") {
             addChannelToolbarButton(name, headerBarButton.render, headerBarButton.priority);
@@ -298,7 +312,8 @@ export const stopPlugin = traceFunction("stopPlugin", function stopPlugin(p: Plu
         onBeforeMessageEdit, onBeforeMessageSend, onMessageClick,
         renderChatBarButton, chatBarButton, renderMemberListDecorator, renderMessageAccessory, renderMessageDecoration, renderMessagePopoverButton, messagePopoverButton,
         // Custom
-        renderNicknameIcon, renderProfileSection, headerBarButton, audioProcessor, userAreaButton
+        renderNicknameIcon, renderProfileSection, headerBarButton, audioProcessor, userAreaButton,
+        renderProfileCollection, chatBarButtonWrapper
     } = p;
 
     if (p.stop) {
@@ -355,6 +370,8 @@ export const stopPlugin = traceFunction("stopPlugin", function stopPlugin(p: Plu
     // Custom
     if (renderNicknameIcon) removeNicknameIcon(name);
     if (renderProfileSection) removeProfileSection(name);
+    if (renderProfileCollection) removeProfileCollection(name);
+    if (chatBarButtonWrapper) removeChatBarButtonWrapper(name);
     if (headerBarButton) {
         if (headerBarButton.location === "channeltoolbar") {
             removeChannelToolbarButton(name);
@@ -386,6 +403,8 @@ export const initPluginManager = onlyOnce(function init() {
     /** Disable optional plugins; keep only required + enabledByDefault. */
     function applyDefaultOffPlugins(directory?: string) {
         let changed = 0;
+        if (IS_REPORTER) return changed;
+
         for (const key of Object.keys(Plugins)) {
             if (!key) continue;
             if (PluginMeta[key]?.userPlugin) continue;
@@ -483,6 +502,8 @@ export const initPluginManager = onlyOnce(function init() {
         // Custom
         if (p.renderNicknameIcon) neededApiPlugins.add("NicknameIconsAPI");
         if (p.renderProfileSection) neededApiPlugins.add("ProfileSectionsAPI");
+        if (p.renderProfileCollection) neededApiPlugins.add("ProfileCollectionsAPI");
+        if (p.chatBarButtonWrapper) neededApiPlugins.add("ChatInputButtonAPI");
         if (p.headerBarButton) neededApiPlugins.add("HeaderBarAPI");
         if (p.audioProcessor) neededApiPlugins.add("AudioPlayerAPI");
         if (p.userAreaButton) neededApiPlugins.add("UserAreaAPI");

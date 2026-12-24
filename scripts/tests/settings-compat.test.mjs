@@ -39,14 +39,14 @@ async function factoryRuntime() {
 test("completed Rspack modules become searchable before module listeners run", async () => {
     const runtime = await factoryRuntime();
     const module = { id: "fixture", exports: {} };
-    runtime.listeners.add(exports => { assert.equal(module.loaded, true); assert.equal(exports.ready, true); });
+    runtime.listeners.add((exports, id) => { assert.equal(module.loaded, true); assert.equal(exports.ready, true); assert.equal(id, "fixture"); });
     const original = (entry, exports) => {
         assert.equal(entry.loaded, undefined);
         exports.ready = true;
         return "completed";
     };
     original[runtime.originalSymbol] = original;
-    const result = runtime.runFactoryWithWrap(original, null, [module, module.exports, () => {}]);
+    const result = runtime.runFactoryWithWrap(original, module.id, null, [module, module.exports, () => {}]);
     assert.equal(module.loaded, true);
     assert.equal(result, "completed");
     const source = await readFile("src/webpack/webpack.ts", "utf8");
@@ -66,7 +66,7 @@ test("an original-factory fallback still marks a completed module as loaded", as
     const module = { id: "fallback", exports: {}, loaded: false };
     const patched = () => { throw new Error("Patched fixture failed"); };
     patched[runtime.originalSymbol] = (entry, exports) => { exports.ready = true; return "fallback"; };
-    assert.equal(runtime.runFactoryWithWrap(patched, null, [module, module.exports, () => {}]), "fallback");
+    assert.equal(runtime.runFactoryWithWrap(patched, module.id, null, [module, module.exports, () => {}]), "fallback");
     assert.equal(module.loaded, true);
     assert.equal(module.exports.ready, true);
 });
@@ -76,7 +76,7 @@ test("a failed original factory remains unloaded", async () => {
     const module = { id: "failed", exports: {} };
     const original = () => { throw new Error("Failed original"); };
     original[runtime.originalSymbol] = original;
-    assert.throws(() => runtime.runFactoryWithWrap(original, null, [module, module.exports, () => {}]), /Failed original/);
+    assert.throws(() => runtime.runFactoryWithWrap(original, module.id, null, [module, module.exports, () => {}]), /Failed original/);
     assert.equal(module.loaded, undefined);
 });
 
@@ -176,6 +176,7 @@ test("an unavailable focus component preserves the server settings content inste
         "@moggcordplugins/equicordToolbox/menu": { buildPluginMenuEntries: () => [], buildThemeMenuEntries: () => [] },
         "@utils/constants": { Devs: { Kyuuhachi: {} } },
         "@utils/css": { classNameFactory: () => () => "layer" },
+        "@utils/discord": { getIntlMessage: key => key },
         "@utils/Logger": { Logger: class { error() { assert.fail("Dependencies should be available"); } } },
         "@utils/types": { __esModule: true, default: definition => definition, OptionType: { BOOLEAN: 0 } },
         "@webpack": { findCssClassesLazy: () => ({ layer: "layer", baseLayer: "baseLayer" }) },
@@ -222,17 +223,16 @@ const { default: messages } = await load(await readFile("src/plugins/_api/messag
 
 for (const asynchronous of [false, true]) {
     test(`message sending remains valid with a ${asynchronous ? "async" : "sync"} Discord callback and preserves cancellation arguments`, async () => {
-        const source = `function send(channel){return (0,prepare)({content:"hello",channel:channel}).then(${asynchronous ? "async " : ""}response=>{let parsed=Parser.api.parse(channel,"hello"),reply=Options.getSendMessageOptions({allowed:true});reply.flags=1;return{shouldClear:true,parsed}})}`;
+        const source = `function send(channel){return (0,prepare)({content:"hello",channel:channel}).then(${asynchronous ? "async " : ""}response=>{let{files}=response;let parsed=Parser.api.parse(channel,"hello"),reply={...Options.getSendMessageOptions({allowed:true,uploads:files,stickers:[]}),location:"chat"};reply.flags=1;return{shouldClear:true,parsed,files}})}`;
         const patch = messages.patches[1].replacement;
         const patched = source.replace(canonicalizeMatch(patch.match), canonicalizeReplace(patch.replace, "plugin"));
         assert.notEqual(patched, source);
         for (const cancel of [false, true]) {
             let received;
-            const reply = {};
             const send = vm.runInNewContext("(" + patched + ")", {
-                prepare: async () => ({}), Parser: { api: { parse: () => ({ content: "hello" }) } },
-                Options: { getSendMessageOptions: () => reply },
-                Vencord: { Api: { MessageEvents: { _handlePreSend: async (...args) => { received = args; return cancel; } } } }
+                prepare: async () => ({ files: ["draft"] }), Parser: { api: { parse: () => ({ content: "hello" }) } },
+                Options: { getSendMessageOptions: () => ({ messageReference: "reply" }) },
+                Vencord: { Api: { MessageEvents: { _handlePreSend: async (...args) => { received = args; args[2].attachmentsToUpload = ["added"]; return cancel; } } } }
             });
             const channel = { id: "channel" };
             const result = await send(channel);
@@ -240,9 +240,11 @@ for (const asynchronous of [false, true]) {
             assert.equal(result.shouldRefocus, cancel ? true : undefined);
             assert.equal(received[0], channel.id);
             assert.equal(received[1].content, "hello");
-            assert.equal(received[2].channel, channel);
-            assert.equal(received[3], reply);
-            assert.equal(reply.flags, cancel ? undefined : 1);
+            assert.equal(received[2].messageReference, "reply");
+            assert.equal(received[2].flags, cancel ? undefined : 1);
+            assert.equal(received[3].channel, channel);
+            assert.equal(received[4].allowed, true);
+            assert.deepEqual(cancel ? undefined : [...result.files], cancel ? undefined : ["draft", "added"]);
         }
     });
     for (const current of [false, true]) test(`message edits support ${current ? "current" : "older"} Discord parameters with a ${asynchronous ? "async" : "sync"} callback`, async () => {

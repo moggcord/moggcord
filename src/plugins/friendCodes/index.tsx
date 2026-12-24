@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import ErrorBoundary from "@components/ErrorBoundary";
 import { Devs } from "@utils/constants";
 import definePlugin from "@utils/types";
 
@@ -18,7 +19,7 @@ export default definePlugin({
         {
             find: "#{intl::ADD_FRIEND})}),(",
             replacement: {
-                match: /"header",.{0,30}children:\[.*?\{\}\)/,
+                match: /#{intl::ADD_FRIEND}.{0,15}\(\i,\{\}\)/,
                 replace: "$&,$self.FriendCodesPanel"
             },
             noWarn: true,
@@ -26,6 +27,6 @@ export default definePlugin({
     ],
 
     get FriendCodesPanel() {
-        return <FriendCodesPanel />;
+        return <ErrorBoundary noop><FriendCodesPanel /></ErrorBoundary>;
     }
 });

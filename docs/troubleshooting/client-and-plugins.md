@@ -6,6 +6,10 @@
 
 Check the Discord channel you opened. A Canary installation does not change Stable. Fully quit and reopen the intended application; if its loader was replaced by a host update, use the latest installer's **Repair** action on that target.
 
+## Discord doesn't finish starting
+
+After three failed starts in a row, Moggcord starts in safe mode: its plugins, themes and QuickCSS are off, and nothing is changed. The window that opens names the plugins that most likely caused it. Turn them off there and restart. To start safe mode yourself, open the Moggcord settings and select **Restart in safe mode**.
+
 ## Server settings are gray or blank
 
 First note whether the problem affects only server settings or other dialogs too. Fully restart Discord after updating Moggcord. Temporarily disable recent themes/QuickCSS and recently enabled plugins to narrow the trigger.

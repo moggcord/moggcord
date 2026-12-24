@@ -19,6 +19,8 @@
 import ErrorBoundary from "@components/ErrorBoundary";
 import { JSX, ReactNode } from "react";
 
+import { HideInStealthMode } from "./HeaderBar";
+
 export type MessageAccessoryFactory = (props: Record<string, any>) => ReactNode;
 export type MessageAccessory = {
     render: MessageAccessoryFactory;
@@ -48,9 +50,11 @@ export function _modifyAccessories(
 ) {
     for (const [key, accessory] of accessories.entries()) {
         const res = (
-            <ErrorBoundary noop message={`Failed to render ${key} Message Accessory`} key={key}>
-                <accessory.render {...props} />
-            </ErrorBoundary>
+            <HideInStealthMode key={key}>
+                <ErrorBoundary noop message={`Failed to render ${key} Message Accessory`}>
+                    <accessory.render {...props} />
+                </ErrorBoundary>
+            </HideInStealthMode>
         );
 
         elements.splice(

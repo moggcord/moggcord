@@ -14,14 +14,9 @@ import { FolderIcon as VFolderIcon, SafetyIcon as VSafetyIcon } from "@component
 
 const ShieldIcon = (props: any) => <VSafetyIcon width={props.width || 24} height={props.height || 24} {...props} />;
 
-const GuildMemberActions = findByPropsLazy("setCommunicationDisabledUntil", "kickUser", "banUser", "setNickname");
+const NicknameActions = findByPropsLazy("changeNickname");
 const VoiceActions = findByPropsLazy("setChannel", "setServerMute");
 const MemberRoleActions = findByPropsLazy("updateMemberRoles");
-const MessageActions = findByPropsLazy("deleteMessages", "sendMessage");
-const MessageStore = findByPropsLazy("getMessages");
-const UserProfileActions = findByPropsLazy("openUserProfileModal", "closeUserProfileModal");
-const InviteActions = findByPropsLazy("resolveInvite");
-const PrivateChannelActions = findByPropsLazy("ensurePrivateChannel");
 const VoiceStateStore = findByPropsLazy("getVoiceState");
 
 interface SharedUser {
@@ -163,6 +158,7 @@ function SharePermsModal({ rootProps }: { rootProps: any; }) {
     React.useEffect(() => {
         const timer = setInterval(() => {
             forceUpdate();
+            setUsers(getSharedUsers());
             setLogs(getLogs());
         }, 1000);
         return () => clearInterval(timer);
@@ -174,7 +170,7 @@ function SharePermsModal({ rootProps }: { rootProps: any; }) {
     const addUser = async () => {
         if (newUserIds.length === 0 || !newGuildId) return;
 
-        const updated = [...users];
+        const added: SharedUser[] = [];
         for (const userId of newUserIds) {
             const newUser: SharedUser = {
                 id: userId,
@@ -188,7 +184,7 @@ function SharePermsModal({ rootProps }: { rootProps: any; }) {
                 uses: 0,
                 usesMap: {}
             };
-            updated.push(newUser);
+            added.push(newUser);
 
             // Notify via DM
             try {
@@ -249,6 +245,7 @@ function SharePermsModal({ rootProps }: { rootProps: any; }) {
             }
         }
 
+        const updated = [...getSharedUsers(), ...added];
         setUsers(updated);
         saveSharedUsers(updated);
         setNewUserIds([]);
@@ -257,8 +254,7 @@ function SharePermsModal({ rootProps }: { rootProps: any; }) {
 
     const removeUser = async (index: number) => {
         const userToRemove = users[index];
-        const updated = [...users];
-        updated.splice(index, 1);
+        const updated = getSharedUsers().filter(u => u.id !== userToRemove.id || u.guildId !== userToRemove.guildId || u.startTime !== userToRemove.startTime);
         setUsers(updated);
         saveSharedUsers(updated);
 
@@ -439,6 +435,7 @@ function SharePermsModal({ rootProps }: { rootProps: any; }) {
                         const user = UserStore.getUser(u.id);
                         const duration = parseDuration(u.validUntil);
                         const timeLeft = duration ? Math.max(0, u.startTime + duration - Date.now()) : Infinity;
+                        const mostUsed = Math.max(0, ...Object.values(u.usesMap ?? {}));
 
                         return (
                             <div key={`${u.id}-${index}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: 12, background: "var(--background-secondary)", borderRadius: 8, marginBottom: 10 }}>
@@ -454,8 +451,8 @@ function SharePermsModal({ rootProps }: { rootProps: any; }) {
                                                 {formatTimeLeft(timeLeft)}
                                             </Text>
                                             {u.maxUses > 0 && (
-                                                <Text variant="text-xs/bold" style={{ color: (u.maxUses - u.uses) <= 1 ? "#FF4444" : "#44FF44" }}>
-                                                    {u.uses}/{u.maxUses} Uses
+                                                <Text variant="text-xs/bold" style={{ color: (u.maxUses - mostUsed) <= 1 ? "#FF4444" : "#44FF44" }}>
+                                                    {mostUsed}/{u.maxUses} Uses
                                                 </Text>
                                             )}
                                         </div>
@@ -545,11 +542,16 @@ function SharePermsModal({ rootProps }: { rootProps: any; }) {
     );
 }
 
-function resolveId(arg: string): string {
-    if (!arg) return "";
+function resolveId(arg?: string): string {
     // Match <@123>, <@!123>, or just 123
-    const match = arg.match(/<@!?(\d+)>/);
-    return match ? match[1] : arg;
+    const id = arg?.match(/^(?:<@[!&]?(\d{17,20})>|(\d{17,20}))$/);
+    if (!id) throw new Error("Use a mention or an ID.");
+    return id[1] ?? id[2];
+}
+
+function oneAtATime(handler: (event: any) => Promise<void>) {
+    let queue = Promise.resolve();
+    return (event: any) => queue = queue.then(() => handler(event)).catch(e => console.error("SharePerms Command Error:", e));
 }
 
 export default definePlugin({
@@ -571,7 +573,7 @@ export default definePlugin({
         removeHeaderBarButton("shareperms-manager");
     },
 
-    onMessage: async ({ message }: any) => {
+    onMessage: oneAtATime(async ({ message }: any) => {
         if (!message || !message.content) return;
 
         const users = getSharedUsers();
@@ -689,7 +691,7 @@ export default definePlugin({
                 } catch (apiErr: any) {
                     console.error("Rename API Error:", apiErr);
                     // Fallback to internal action if API fails
-                    await GuildMemberActions.setNickname(guildId, targetId, newName, "SharePerms: Remote Rename");
+                    await NicknameActions.changeNickname(guildId, channelId, targetId, newName);
                     sendBotMessage(channelId, { content: `✅ User <@${targetId}> renamed to ${newName}.` });
                     success = true;
                 }
@@ -738,11 +740,14 @@ export default definePlugin({
             }
 
             if (success) {
-                if (!config.usesMap) config.usesMap = {};
-                config.usesMap[command] = (config.usesMap[command] || 0) + 1;
-                config.uses++; // Still increment global for UI reference
-                users[configIndex] = config;
-                saveSharedUsers(users);
+                const currentUsers = getSharedUsers();
+                const entry = currentUsers.find(u => u.id === config.id && u.guildId === config.guildId && u.startTime === config.startTime);
+                if (entry) {
+                    entry.usesMap ??= {};
+                    entry.usesMap[command] = (entry.usesMap[command] || 0) + 1;
+                    entry.uses++; // Still increment global for UI reference
+                    saveSharedUsers(currentUsers);
+                }
                 saveLog({
                     userId: message.author.id,
                     command,
@@ -763,7 +768,7 @@ export default definePlugin({
                 success: false
             });
         }
-    },
+    }),
 
     headerBarButtons: []
 });

@@ -171,7 +171,7 @@ export const ModalAPI: ModalAPI = mapMangledModuleLazy(".modalKey?", {
     openModalLazy: filters.byCode(".modalKey?"),
     openModal: filters.byCode(",instant:"),
     closeModal: filters.byCode(".onCloseCallback()"),
-    closeAllModals: filters.byCode(".getState();for")
+    closeAllModals: filters.byCode(".getState();for", " in ")
 });
 
 export const { openModalLazy, openModal, closeModal, closeAllModals } = ModalAPI;

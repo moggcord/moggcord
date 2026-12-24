@@ -29,7 +29,7 @@ export default definePlugin({
     flux: Object.fromEntries(
         NITRO_UPSELL_ACTIONS.map(action => [
             action,
-            () => false
+            () => { }
         ])
     ),
 });

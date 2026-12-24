@@ -6,23 +6,41 @@
 
 import { definePluginSettings } from "@api/Settings";
 import { getUserSettingLazy } from "@api/UserSettings";
-import { ImageIcon } from "@components/Icons";
+import { CopyIdIcon, ImageIcon } from "@components/Icons";
 import { copyToClipboard } from "@utils/clipboard";
 import { Devs } from "@utils/constants";
-import { getCurrentChannel, getCurrentGuild, openImageModal } from "@utils/discord";
+import { getCurrentChannel, getCurrentGuild, getIntlMessage, openImageModal } from "@utils/discord";
 import { isTruthy } from "@utils/guards";
+import { makeLazy } from "@utils/lazy";
 import { classes } from "@utils/misc";
 import definePlugin, { OptionType } from "@utils/types";
-import { Guild, PopoutProps, Role } from "@vencord/discord-types";
+import { Guild, Role } from "@vencord/discord-types";
 import { findByCodeLazy, findByPropsLazy, findCssClassesLazy } from "@webpack";
-import { GuildRoleStore, Menu, PermissionStore, Popout, useRef } from "@webpack/common";
-import { ComponentType } from "react";
+import { ContextMenuApi, GuildRoleStore, Menu, PermissionStore, Popout, React, RoleMemberPopout, useRef, useState } from "@webpack/common";
 
 const GuildSettingsActions = findByPropsLazy("open", "selectRole", "updateGuild");
-const MenuItemClasses = findCssClassesLazy("item", "labelContainer", "colorDefault", "label", "iconContainer");
+const MenuItemClasses = findCssClassesLazy("item", "labelContainer", "colorDefault", "label", "icon", "iconContainerLeft");
 const loadRoleMembers = findByCodeLazy(".GUILD_ROLE_MEMBER_IDS(", "requestMembersById");
 
 const DeveloperMode = getUserSettingLazy("appearance", "developerMode")!;
+
+const getOpenProfileContext = makeLazy(() => React.createContext<[string | null, (userId: string | null) => void] | null>(null));
+
+function RoleMembers({ popoutProps, guildId, roleId }: { popoutProps: any; guildId: string; roleId: string; }) {
+    const OpenProfileContext = getOpenProfileContext();
+    const openProfile = useState<string | null>(null);
+
+    return (
+        <OpenProfileContext.Provider value={openProfile}>
+            <RoleMemberPopout
+                popoutProps={popoutProps}
+                guildId={guildId}
+                channelId={getCurrentChannel()!.id}
+                roleId={roleId}
+            />
+        </OpenProfileContext.Provider>
+    );
+}
 
 function PencilIcon() {
     return (
@@ -48,7 +66,7 @@ function AppearanceIcon() {
 
 function RoleMembersIcon() {
     return (
-        <svg width="18" height="18" viewBox="0 0 24 24">
+        <svg aria-hidden="true" className={MenuItemClasses.icon} width="18" height="18" viewBox="0 0 24 24">
             <path fill="currentColor" d="M12 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM11.53 11A9.53 9.53 0 0 0 2 20.53c0 .81.66 1.47 1.47 1.47h.22c.24 0 .44-.17.5-.4.29-1.12.84-2.17 1.32-2.91.14-.21.43-.1.4.15l-.26 2.61c-.02.3.2.55.5.55h11.7a.5.5 0 0 0 .5-.55l-.27-2.6c-.02-.26.27-.37.41-.16.48.74 1.03 1.8 1.32 2.9.06.24.26.41.5.41h.22c.81 0 1.47-.66 1.47-1.47A9.53 9.53 0 0 0 12.47 11h-.94Z" />
         </svg>
     );
@@ -76,16 +94,6 @@ const settings = definePluginSettings({
     }
 });
 
-interface RoleMemberPopoutProps {
-    popoutProps: PopoutProps;
-    guildId: string;
-    channelId: string;
-    roleId: string;
-}
-type RoleMemberPopout = ComponentType<RoleMemberPopoutProps>;
-
-let RoleMemberPopout: RoleMemberPopout = () => null;
-
 export function buildExtraRoleContextMenuItems(role: Role, guild: Guild, popoutRef?: React.RefObject<any>) {
     if (!role) return { before: [], after: [] };
 
@@ -100,6 +108,7 @@ export function buildExtraRoleContextMenuItems(role: Role, guild: Guild, popoutR
                     GuildSettingsActions.selectRole(role.id);
                 }}
                 icon={PencilIcon}
+                leadingAccessory={{ type: "icon", icon: PencilIcon }}
             />
         ),
         role.colorString && (
@@ -109,6 +118,7 @@ export function buildExtraRoleContextMenuItems(role: Role, guild: Guild, popoutR
                 label="Copy Role Color"
                 action={() => copyToClipboard(role.colorString!)}
                 icon={AppearanceIcon}
+                leadingAccessory={{ type: "icon", icon: AppearanceIcon }}
             />
         )
     ].filter(isTruthy);
@@ -127,6 +137,7 @@ export function buildExtraRoleContextMenuItems(role: Role, guild: Guild, popoutR
                     });
                 }}
                 icon={ImageIcon}
+                leadingAccessory={{ type: "icon", icon: ImageIcon }}
             />
         ),
         popoutRef && (
@@ -141,12 +152,7 @@ export function buildExtraRoleContextMenuItems(role: Role, guild: Guild, popoutR
                         targetElementRef={popoutRef}
                         preload={() => loadRoleMembers(guild.id, role.id)}
                         renderPopout={popoutProps => (
-                            <RoleMemberPopout
-                                popoutProps={popoutProps}
-                                guildId={guild.id}
-                                channelId={getCurrentChannel()!.id}
-                                roleId={role.id}
-                            />
+                            <RoleMembers popoutProps={popoutProps} guildId={guild.id} roleId={role.id} />
                         )}
                     >
                         {popoutProps => (
@@ -156,10 +162,10 @@ export function buildExtraRoleContextMenuItems(role: Role, guild: Guild, popoutR
                                 role="menuitem"
                                 {...popoutProps}
                             >
-                                <div className={MenuItemClasses.label}>View Role Members</div>
-                                <div className={MenuItemClasses.iconContainer}>
+                                <div className={MenuItemClasses.iconContainerLeft}>
                                     <RoleMembersIcon />
                                 </div>
+                                <div className={MenuItemClasses.label}>View Role Members</div>
                             </div>
                         )}
                     </Popout>
@@ -171,30 +177,92 @@ export function buildExtraRoleContextMenuItems(role: Role, guild: Guild, popoutR
     return { before, after };
 }
 
+export function openRoleContextMenu(event: React.MouseEvent<HTMLElement>, { guildId, id: roleId }: { guildId: string; id: string; }) {
+    const guild = getCurrentGuild();
+    if (!guild || guild.id !== guildId) return;
+
+    const role = GuildRoleStore.getRole(guildId, roleId);
+    if (!role) return;
+
+    ContextMenuApi.openContextMenu(event, () => {
+        const popoutRef = useRef(null);
+        const { before, after } = buildExtraRoleContextMenuItems(role, guild, popoutRef);
+
+        return (
+            <Menu.Menu
+                navId="vc-better-role-context-member-list"
+                onClose={ContextMenuApi.closeContextMenu}
+                aria-label="Role Actions"
+            >
+                {before}
+                {after}
+                <Menu.MenuItem
+                    key="vc-better-role-context-copy-role-id"
+                    id="vc-better-role-context-copy-role-id"
+                    label={getIntlMessage("COPY_ID_ROLE")}
+                    icon={CopyIdIcon}
+                    leadingAccessory={{ type: "icon", icon: CopyIdIcon }}
+                    action={() => copyToClipboard(role.id)}
+                />
+            </Menu.Menu>
+        );
+    });
+}
+
 export default definePlugin({
     name: "BetterRoleContext",
-    description: "Adds options to copy role color / edit role / view role icon when right clicking roles in the user profile",
+    description: "Adds options to copy role color / edit role / view role icon when right clicking roles in the user profile or in the member list",
     tags: ["Roles", "Appearance"],
-    authors: [Devs.Ven, Devs.goodbee],
+    authors: [Devs.Ven, Devs.goodbee, Devs.nightmaresan],
     dependencies: ["UserSettingsAPI"],
-
     settings,
-
-    patches: [{
-        find: ".ROLE_MENTION)",
-        replacement: {
-            match: /function (\i)(?=.+?renderPopout:.{0,20}\1,\{guildId:\i,channelId:\i)/,
-            replace: "$self.RoleMembers=$1;$&"
+    openRoleContextMenu,
+    patches: [
+        {
+            find: 'tutorialId:"whos-online',
+            replacement: {
+                match: /(?<=#{intl::CHANNEL_MEMBERS_A11Y_LABEL}.{0,400}?)children:(?=.{0,20}?(?:—|\\u2014) ",\i\])/,
+                replace: "onContextMenu:e=>$self.openRoleContextMenu(e,arguments[0]),$&"
+            }
+        },
+        {
+            find: "?null:new Intl.NumberFormat",
+            replacement: {
+                match: /(?<=#{intl::CHANNEL_MEMBERS_A11Y_LABEL},\{title:\i,count:\i\}\)\}\),\(0,\i\.jsxs\)\("div",\{)/,
+                replace: "onContextMenu:e=>$self.openRoleContextMenu(e,arguments[0]),"
+            }
+        },
+        {
+            find: ".id,spacing:14,",
+            replacement: [
+                {
+                    match: /(?=let\{member:)/,
+                    replace: "const vcProfileProps=$self.useMemberProfileProps(arguments[0].member.userId);"
+                },
+                {
+                    match: /\.id,spacing:14,/,
+                    replace: "$&...(typeof vcProfileProps!=='undefined'?vcProfileProps:undefined),"
+                }
+            ]
         }
-    }],
+    ],
+
+    useMemberProfileProps(userId: string) {
+        const openProfile = React.useContext(getOpenProfileContext());
+        if (!openProfile) return {};
+
+        const [openUserId, setOpenUserId] = openProfile;
+
+        return {
+            shouldShow: openUserId === userId,
+            onRequestOpen: () => setOpenUserId(userId),
+            onRequestClose: () => setOpenUserId(null)
+        };
+    },
 
     start() {
         // DeveloperMode needs to be enabled for the context menu to be shown
         DeveloperMode.updateSetting(true);
-    },
-
-    set RoleMembers(component: RoleMemberPopout) {
-        RoleMemberPopout = component;
     },
 
     contextMenus: {

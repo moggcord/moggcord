@@ -4,12 +4,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { isPluginEnabled } from "@api/PluginManager";
 import { definePluginSettings, migratePluginSettings } from "@api/Settings";
 import { BaseText } from "@components/BaseText";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Flex } from "@components/Flex";
 import { InfoIcon } from "@components/Icons";
 import { Margins } from "@components/margins";
+import selfForward from "@plugins/selfForward";
 import { Devs, EquicordDevs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
 import { sendMessage } from "@utils/discord";
@@ -154,7 +156,7 @@ export default definePlugin({
         },
         {
             find: ".getChannelHistory(),",
-            predicate: () => settings.store.selfForward,
+            predicate: () => settings.store.selfForward && !isPluginEnabled(selfForward.name),
             replacement: {
                 match: /\[\i\.id\]/,
                 replace: "[]"

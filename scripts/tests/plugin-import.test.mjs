@@ -57,6 +57,39 @@ test("disabled entries override current activation, missing flags preserve it an
     assert.equal(report.internal[0], "Required");
 });
 
+test("a backup never brings in or takes out who may act for the user, keys or upload accounts", async () => {
+    const offline = await transform(await readFile("src/api/SettingsSync/offline.ts", "utf8"), { loader: "ts", format: "cjs" });
+    const PlainSettings = { plugins: { SharePerms: { enabled: true, sharedUsers: "mine" }, FileUpload: { serviceUrl: "https://mine.example", ziplineToken: "secret", autoSend: false } } };
+    let reviewed;
+    const crafted = { settings: { plugins: { SharePerms: { sharedUsers: "stranger" }, FileUpload: { serviceUrl: "https://stranger.example", autoSend: true }, Plain: { enabled: true } } } };
+    const imports = {
+        "@api/Settings": { PlainSettings },
+        "@components/settings/tabs/sync/ImportPreview": { reviewPluginImport: async (report, apply) => { reviewed = report; await apply(); } },
+        "@utils/i18n": { t: text => text },
+        "@utils/Logger": { Logger: class { error(error) { throw error; } } },
+        "@utils/web": { chooseFile() {} },
+        "@webpack/common": { Toasts: { Type: {} } },
+        "~plugins": { __esModule: true, default: { SharePerms: {}, FileUpload: {}, Plain: {} }, ExcludedPlugins: {} },
+        "..": { DataStore: {} },
+        "./pluginImport": { inspectPluginImport }
+    };
+    const module = { exports: {} };
+    vm.runInNewContext(offline.code, {
+        module, exports: module.exports, require: name => imports[name], IS_DISCORD_DESKTOP: true, TextDecoder,
+        VencordNative: { settings: { get: () => PlainSettings, set() {} }, quickCss: { get: () => "" } },
+        DiscordNative: { fileManager: { openFiles: async () => [{ data: new TextEncoder().encode(JSON.stringify(crafted)) }] } }
+    });
+    await module.exports.uploadSettingsBackup("plugins");
+
+    assert.deepEqual(Array.from(reviewed.withheld), ["FileUpload", "SharePerms"]);
+    assert.equal(PlainSettings.plugins.SharePerms.sharedUsers, "mine");
+    assert.deepEqual({ ...PlainSettings.plugins.FileUpload }, { serviceUrl: "https://mine.example", ziplineToken: "secret", autoSend: true });
+    assert.equal(PlainSettings.plugins.Plain.enabled, true);
+
+    const { settings } = JSON.parse(await module.exports.exportSettings({ type: "plugins", syncDataStore: false }));
+    assert.deepEqual(settings.plugins, { SharePerms: { enabled: true }, FileUpload: { autoSend: true }, Plain: { enabled: true } });
+});
+
 test("invalid settings cannot be reported as importable plugins", () => {
     for (const invalid of [null, [], true, { Broken: null }, { Broken: { enabled: "true" } }, { Broken: [] }])
         assert.throws(() => inspectPluginImport(invalid, {}, {}, {}), /valid|invalid/);

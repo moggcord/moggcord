@@ -28,6 +28,8 @@ import { t } from "@utils/i18n";
 import { Margins } from "@utils/margins";
 import { React } from "@webpack/common";
 
+import { SnapshotsSection } from "./Snapshots";
+
 function BackupAndRestoreTab() {
     return (
         <SettingsTab>
@@ -48,6 +50,10 @@ function BackupAndRestoreTab() {
             <Paragraph className={Margins.bottom20}>
                 {t("Custom QuickCSS, Theme Links, Plugin Settings, DataStore Data")}
             </Paragraph>
+
+            <Divider className={Margins.bottom20} />
+
+            <SnapshotsSection />
 
             <Divider className={Margins.bottom20} />
 

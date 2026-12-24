@@ -32,6 +32,7 @@ import * as $MessageUpdater from "./MessageUpdater";
 import * as $NicknameIcons from "./NicknameIcons";
 import * as $Notices from "./Notices";
 import * as $Notifications from "./Notifications";
+import * as $ProfileCollections from "./ProfileCollections";
 import * as $ProfileSections from "./ProfileSections";
 import * as $UserArea from "./UserArea";
 export * as PluginManager from "./PluginManager";
@@ -168,6 +169,8 @@ export const AudioPlayer = $AudioPlayer;
 export const UserArea = $UserArea;
 
 export const ProfileSections = $ProfileSections;
+
+export const ProfileCollections = $ProfileCollections;
 
 /**
  * Just used to identify if user is on Equicord as Vencord doesn't have this.

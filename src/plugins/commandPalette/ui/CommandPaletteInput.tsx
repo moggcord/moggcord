@@ -41,7 +41,7 @@ export function CommandPaletteInput({
         <div className={cl("input")}>
             <div className={cl("main-input")}>
                 <TextInput
-                    ref={inputRef}
+                    inputRef={inputRef}
                     className={classes(cl("main-search-input"), inputClassName)}
                     autoFocus={autoFocus}
                     value={value}

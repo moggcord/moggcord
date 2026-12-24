@@ -7,8 +7,46 @@
 import { IconsDef } from "@moggcordplugins/iconViewer/types";
 import { Devs } from "@utils/constants";
 import definePlugin from "@utils/types";
+import { cache, moduleListeners, search, wreq } from "@webpack";
 
-export let iconsModule: IconsDef;
+export const iconsModule: IconsDef = {};
+
+const ICON_NAME = /^[A-Z]\w*Icon$/;
+const ICON_TABLE_KEY = "./AngleBracketsIcon.web.tsx";
+
+let loadingAll: Promise<IconsDef> | undefined;
+
+function takeIcons(exports: any) {
+    if (exports == null || typeof exports !== "object") return;
+
+    for (const key in exports) {
+        if (key in iconsModule || !ICON_NAME.test(key)) continue;
+
+        const icon = exports[key];
+        if (typeof icon === "function") iconsModule[key] = icon;
+    }
+}
+
+function isIconTable(exports: any) {
+    return typeof exports === "function" && typeof exports.keys === "function" && exports.keys().includes(ICON_TABLE_KEY);
+}
+
+function findIconTable() {
+    const id = Object.keys(search(`"${ICON_TABLE_KEY}"`))[0];
+    if (id == null) return null;
+
+    const table = wreq(id);
+    return isIconTable(table) ? table : null;
+}
+
+export function loadAllIcons() {
+    return loadingAll ??= (async () => {
+        const table = findIconTable();
+        if (table) await Promise.allSettled(table.keys().map(async (key: string) => takeIcons(await table(key))));
+
+        return iconsModule;
+    })();
+}
 
 export default definePlugin({
     name: "ConcatenatedModules",
@@ -17,16 +55,12 @@ export default definePlugin({
 
     required: true,
 
-    patches: [
-        {
-            find: "AngleBracketsIcon",
-            replacement: {
-                match: /\i\.\i\((\i)\),\i\.\i\(\i,\{AIcon/,
-                replace: "$self.iconsModule($1),$&"
-            }
-        }
-    ],
-    iconsModule(value: IconsDef) {
-        iconsModule = value;
+    start() {
+        for (const id in cache) takeIcons(cache[id]?.exports);
+        moduleListeners.add(takeIcons);
     },
+
+    stop() {
+        moduleListeners.delete(takeIcons);
+    }
 });

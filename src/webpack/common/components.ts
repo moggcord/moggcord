@@ -57,9 +57,8 @@ export const Tooltip = waitForComponent<t.Tooltip>("Tooltip", m => m.prototype?.
 /** @deprecated import from @vencord/components */
 export const TooltipContainer = TooltipContainerComponent as never;
 
-// FIXME: t.TextInput was for the old void components, and is not 100% correct for the mana component
-export const TextInput = waitForComponent<t.TextInput>("TextInput", filters.componentByCode('setHasValue?.(""!==', '="text",'));
-export const TextArea = waitForComponent<t.TextArea>("TextArea", filters.componentByCode("!0,rows:", "showRemainingCharacterCount:"));
+export const TextInput = waitForComponent<t.TextInput>("TextInput", filters.componentByCode('"data-mana-component":"text-input"'));
+export const TextArea = waitForComponent<t.TextArea>("TextArea", filters.componentByCode('"data-mana-component":"text-area"'));
 export const Select = waitForComponent<t.Select>("Select",
     m => filters.componentByCode("renderLeading:", "isSelected:", "renderOptionLabel:")(m)
     || filters.componentByCode('selectionMode:"single",onSelectionChange:', "isSelected:")(m)
@@ -81,6 +80,16 @@ export function setColorPicker(component: t.ColorPicker) {
 }
 
 export const UserSummaryItem = waitForComponent("UserSummaryItem", filters.componentByCode("defaultRenderUser", "showDefaultAvatarsForNullUsers"));
+
+export let RoleMemberPopout: t.RoleMemberPopout = () => null;
+export function setRoleMemberPopout(component: t.RoleMemberPopout) {
+    RoleMemberPopout = component;
+}
+
+export let NewCustomizationSection: t.ComponentSection = () => null;
+export function setNewCustomizationSection(component: t.ComponentSection) {
+    NewCustomizationSection = component;
+}
 
 export let createScroller: ((scrollbarClassName: string, fadeClassName: string, customThemeClassName: string) => t.ScrollerThin) | undefined;
 export function setCreateScroller(cs: NonNullable<typeof createScroller>) {
@@ -132,5 +141,3 @@ export const Animations = mapMangledModuleLazy(".assign({colorNames:", {
     Transition: filters.componentByCode('["items","children"]', ",null,"),
     animated: filters.byProps("div", "text")
 });
-
-export const Paginator = waitForComponent("Paginator", filters.componentByCode("maxVisiblePages", "pageSize"));

@@ -60,8 +60,8 @@ export default definePlugin({
             find: '.CUSTOM_GIFT?""',
             replacement: [
                 {
-                    match: /message:(\i),message:\{id:\i\}.{0,200}renderContentOnly:\i\}=\i;/,
-                    replace: "$&$1=$self.transformMessage($1);",
+                    match: /\i\.memo\(function\((\i)\)\{(?=let \i,\i)/,
+                    replace: "$&$1.message=$self.transformMessage($1?.message);",
                 },
                 {
                     match: /childrenMessageContent:(\i),/g,
@@ -79,6 +79,10 @@ export default definePlugin({
 
         const cached = getCached(message.id);
         if (cached) {
+            if (message.content === cached.translated) {
+                translatedMessages.set(message.id, cached.sourceLang);
+                return message;
+            }
             if (cached.original !== message.content) {
                 clearCache(message.id);
                 translatedMessages.delete(message.id);

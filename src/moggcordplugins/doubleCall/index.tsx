@@ -10,7 +10,7 @@ import { createAudioPlayer, AudioPlayerInterface } from "@api/AudioPlayer";
 import definePlugin, { PluginNative } from "@utils/types";
 import { UserAreaButton, UserAreaButtonFactory, UserAreaRenderProps } from "@api/UserArea";
 import { findStoreLazy, waitFor } from "@webpack";
-import { React, useState } from "@webpack/common";
+import { React, showToast, useState } from "@webpack/common";
 
 const VoiceStateStore = findStoreLazy("VoiceStateStore");
 const UserStore = findStoreLazy("UserStore");
@@ -41,12 +41,6 @@ function getMyVoiceState(): { channelId: string; guildId: string; } | null {
         channelId: vs.channelId,
         guildId: vs.guildId ?? ChannelStore.getChannel(vs.channelId)?.guild_id ?? "",
     };
-}
-
-function showToast(msg: string) {
-    try {
-        (window as any).Vencord?.Webpack?.findByProps?.("showToast")?.showToast?.(msg);
-    } catch { }
 }
 
 function PhoneIcon({ className }: { className?: string; }) {

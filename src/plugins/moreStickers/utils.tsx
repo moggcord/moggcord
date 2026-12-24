@@ -6,6 +6,7 @@
 
 import type { FFmpeg } from "@ffmpeg/ffmpeg";
 import { classNameFactory } from "@utils/css";
+import { PluginNative } from "@utils/types";
 import { proxyLazyWebpack } from "@webpack";
 import { React } from "@webpack/common";
 
@@ -15,13 +16,15 @@ export const cl = classNameFactory("vc-more-stickers-");
 export const clPicker = (className: string, ...args: any[]) => cl("picker-" + className, ...args);
 
 const CORS_PROXY = "https://cors.keiran0.workers.dev?url=";
+const Native = IS_WEB ? null : VencordNative.pluginHelpers.MoreStickers as PluginNative<typeof import("./native")>;
 
-function corsUrl(url: string | URL) {
-    return CORS_PROXY + encodeURIComponent(url.toString());
-}
+export async function corsFetch(url: string | URL, init?: RequestInit) {
+    const { hostname } = new URL(url);
+    if (!Native || hostname !== "store.line.me" && !hostname.endsWith(".line-scdn.net"))
+        return fetch(CORS_PROXY + encodeURIComponent(url.toString()), init);
 
-export function corsFetch(url: string | URL, init?: RequestInit | undefined) {
-    return fetch(corsUrl(url), init);
+    const { status, type, data } = await Native.fetchLine(url.toString(), init);
+    return new Response(data, { status, headers: { "content-type": type } });
 }
 
 export class Mutex {
@@ -53,12 +56,16 @@ export async function loadFFmpeg(ffmpeg: FFmpeg, setLoaded: () => void) {
     const classWorkerBlob = new Blob([(new TextEncoder()).encode(classWorkerRaw)], { type: "text/javascript" });
     const classWorkerUrl = URL.createObjectURL(classWorkerBlob);
 
-    await ffmpeg.load({
-        coreURL: `${baseURL}/ffmpeg-core.js`,
-        wasmURL: `${baseURL}/ffmpeg-core.wasm`,
-        workerURL: `${baseURL}/ffmpeg-core.worker.js`,
-        classWorkerURL: classWorkerUrl,
-    });
+    try {
+        await ffmpeg.load({
+            coreURL: `${baseURL}/ffmpeg-core.js`,
+            wasmURL: `${baseURL}/ffmpeg-core.wasm`,
+            workerURL: `${baseURL}/ffmpeg-core.worker.js`,
+            classWorkerURL: classWorkerUrl,
+        });
+    } finally {
+        URL.revokeObjectURL(classWorkerUrl);
+    }
     setLoaded();
     console.log("FFmpeg loaded!");
 }

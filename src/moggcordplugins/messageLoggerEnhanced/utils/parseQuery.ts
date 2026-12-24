@@ -16,9 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
+import { LoggedMessageJSON } from "@moggcordplugins/messageLoggerEnhanced/types";
 import { ChannelStore, GuildStore } from "@webpack/common";
 
-import { LoggedMessageJSON } from "../types";
 import { getGuildIdByChannel } from "./index";
 import { memoize } from "./memoize";
 
@@ -43,7 +43,7 @@ export const parseQuery = memoize((query: string = ""): QueryResult | string => 
         trimmedQuery = trimmedQuery.substring(trimmedQuery.length, 1);
     }
 
-    const [filter, rest] = trimmedQuery.split(" ", 2);
+    const [filter] = trimmedQuery.split(" ", 2);
     if (!filter) {
         return query;
     }

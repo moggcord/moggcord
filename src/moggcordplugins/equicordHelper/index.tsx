@@ -170,6 +170,20 @@ export default definePlugin({
                 }
             ]
         },
+        {
+            find: "renderEmptyFavorite",
+            replacement: {
+                match: /(?<=handleContextMenu.{0,400})gif:(\i)\}/,
+                replace: "gif:$1, ...$1}"
+            }
+        },
+        {
+            find: '"gif-picker"',
+            replacement: {
+                match: /link:\i\.url\}\)/g,
+                replace: "...arguments[0].gif,$&"
+            }
+        },
         // When focused on voice channel or group chat voice call
         {
             find: ".STATUS_WARNING_BACKGROUND})})",

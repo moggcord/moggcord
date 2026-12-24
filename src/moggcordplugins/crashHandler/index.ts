@@ -18,6 +18,7 @@
 
 import { DataStore } from "@api/index";
 import { showNotification } from "@api/Notifications";
+import { noteCrash, noteRecovered } from "@api/SafeMode";
 import { definePluginSettings } from "@api/Settings";
 import { Devs } from "@utils/constants";
 import { Logger } from "@utils/Logger";
@@ -78,6 +79,7 @@ export default definePlugin({
 
     handleCrash(_this: any, errorState: any) {
         DataStore.del("KeepCurrentChannel_previousData");
+        noteCrash(errorState?.error);
 
         if (IS_DEV) {
             try {
@@ -205,6 +207,7 @@ export default definePlugin({
 
         try {
             _this.setState({ error: null, info: null });
+            noteRecovered();
         } catch (err) {
             CrashHandlerLogger.debug("Failed to update crash handler component.", err);
         }

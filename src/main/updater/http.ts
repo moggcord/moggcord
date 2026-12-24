@@ -17,8 +17,9 @@ import { getMoggcordLocalDistDir,getPatcherInstallDir } from "../moggcordLoader"
 import { markPendingRelaunch } from "../postInstallRelaunch";
 import { serializeErrors } from "./common";
 import { downloadUpdateFile } from "./download";
+import { confirmUpdate, forgetUpdate, initUpdateRollback, isRejectedUpdate, keepPreviousVersion, takeRollbackNotice } from "./rollback";
 
-const RELEASES_REPO = "caedesdev/moggcord";
+const RELEASES_REPO = "moggcord/moggcord";
 const API_BASE = `https://api.github.com/repos/${RELEASES_REPO}`;
 const REPO_URL = `https://github.com/${RELEASES_REPO}`;
 declare const VERSION: string;
@@ -101,7 +102,7 @@ async function fetchUpdates(force = false): Promise<boolean> {
             const data = await githubGet<ReleaseInfo>("/releases/latest");
             const latestTag: string = data.tag_name ?? "";
 
-            if (!latestTag || !isNewer(currentVersion, latestTag)) {
+            if (!latestTag || !isNewer(currentVersion, latestTag) || isRejectedUpdate(latestTag)) {
                 pendingDownloadUrl = null;
                 pendingVersion = null;
                 cachedUpdateCheck = { at: Date.now(), hasUpdate: false };
@@ -232,6 +233,7 @@ async function applyUpdates(): Promise<boolean> {
 
         const sourceDir = resolveExtractRoot(tmpExtract);
         verifyBuild(sourceDir, pendingVersion);
+        keepPreviousVersion(pendingVersion!, destPath, destinations);
         for (const [index, destination] of destinations.entries()) {
             const backup = join(workspace, `backup-${index}`);
             if (existsSync(destination)) cpSync(destination, backup, { recursive: true });
@@ -256,6 +258,7 @@ async function applyUpdates(): Promise<boolean> {
         for (const { destination, backup } of copied.reverse()) {
             if (existsSync(backup)) cpSync(backup, destination, { recursive: true, force: true });
         }
+        forgetUpdate();
         console.warn("[Moggcord] Live apply failed (will retry on quit):", err);
         progress = { ...progress, phase: "error", error: err instanceof Error ? err.message : String(err) };
         return false;
@@ -335,3 +338,7 @@ ipcMain.handle(IpcEvents.CANCEL_UPDATE, serializeErrors(() => {
     return true;
 }));
 ipcMain.handle(IpcEvents.BUILD, serializeErrors(buildOrDefer));
+ipcMain.handle(IpcEvents.CONFIRM_UPDATE, (_, version: string) => confirmUpdate(version));
+ipcMain.handle(IpcEvents.TAKE_ROLLBACK_NOTICE, takeRollbackNotice);
+
+initUpdateRollback();

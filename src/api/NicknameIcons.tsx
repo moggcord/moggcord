@@ -9,6 +9,8 @@ import { Logger } from "@utils/Logger";
 import { React } from "@webpack/common";
 import { ReactNode } from "react";
 
+import { HideInStealthMode } from "./HeaderBar";
+
 export interface NicknameIconProps {
     userId: string;
 }
@@ -37,7 +39,7 @@ export function removeNicknameIcon(id: string) {
 export function _renderIcons(props: NicknameIconProps) {
     return Array.from(nicknameIcons)
         .sort((a, b) => b[1].priority - a[1].priority)
-        .map(([id, { factory: NicknameIcon }]) => <NicknameIcon key={id} {...props} />)
+        .map(([id, { factory: NicknameIcon }]) => <HideInStealthMode key={id}><NicknameIcon {...props} /></HideInStealthMode>)
         .filter(icon => {
             if (icon === null || icon === undefined) return false;
             // Filter out empty fragments or elements that might cause the dark circle

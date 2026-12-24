@@ -199,7 +199,7 @@ test("the plugin page initially shows both collections and can filter Vencord pl
         Community: { folderName: "src/userplugins/example", userPlugin: true }
     };
     const compiled = await transform(`(${filter})`, { loader: "ts" });
-    const predicate = vm.runInNewContext(compiled.code, { SearchStatus, searchValue, PluginMeta, premiumOnly: false, search: "", isPluginEnabled: () => false });
+    const predicate = vm.runInNewContext(compiled.code, { SearchStatus, searchValue, PluginMeta, premiumOnly: false, search: "", isOn: () => false });
     for (const name of Object.keys(PluginMeta)) assert.equal(predicate({ name }), true);
     searchValue.status = SearchStatus.VENCORD;
     assert.equal(predicate({ name: "Vencord" }), true);
@@ -271,7 +271,7 @@ test("restoring the Vencord catalog disables only its stale activations once and
     };
     const plain = { plugins: Object.fromEntries(Object.keys(Plugins).map(name => [name, { enabled: true, preference: "keep" }])) };
     let changes = 0;
-    const context = vm.createContext({ Plugins, PluginMeta, plain, VENCORD_CATALOG_FLAG: "vencord_catalog", SettingsStore: { plain, markAsChanged: () => changes++ } });
+    const context = vm.createContext({ Plugins, PluginMeta, plain, VENCORD_CATALOG_FLAG: "vencord_catalog", IS_REPORTER: false, SettingsStore: { plain, markAsChanged: () => changes++ } });
     const { code } = await transform(apply + "\n" + transition, { loader: "ts" });
     vm.runInContext(code, context);
     assert.equal(plain.plugins.VencordOptional.enabled, false);
@@ -302,7 +302,7 @@ test("catalog activation migration disables other built-ins once while preservin
     };
     const plain = { plugins: { FakeVoice: { enabled: true }, Optional: { enabled: true, preference: "keep" }, Settings: { enabled: true }, Community: { enabled: true } } };
     let changes = 0;
-    const context = vm.createContext({ Plugins, PluginMeta: { Community: { userPlugin: true } }, plain, FULL_CATALOG_FLAG: "full_catalog", SettingsStore: { plain, markAsChanged: () => changes++ } });
+    const context = vm.createContext({ Plugins, PluginMeta: { Community: { userPlugin: true } }, plain, FULL_CATALOG_FLAG: "full_catalog", IS_REPORTER: false, SettingsStore: { plain, markAsChanged: () => changes++ } });
     const { code } = await transform(apply + "\n" + transition, { loader: "ts" });
     vm.runInContext(code, context);
     assert.equal(plain.plugins.Optional.enabled, false);

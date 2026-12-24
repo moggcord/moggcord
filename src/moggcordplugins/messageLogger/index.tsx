@@ -15,14 +15,15 @@ import { isPluginEnabled } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
 import { disableStyle, enableStyle } from "@api/Styles";
 import ErrorBoundary from "@components/ErrorBoundary";
+import { EyeIcon, HistoryIcon } from "@components/Icons";
 import { Devs, EQUIBOT_USER_ID, EquicordDevs, SUPPORT_CHANNEL_ID, VC_SUPPORT_CATEGORY_ID, VENBOT_USER_ID } from "@utils/constants";
 import { getIntlMessage } from "@utils/discord";
 import { Logger } from "@utils/Logger";
 import { classes } from "@utils/misc";
 import definePlugin, { OptionType } from "@utils/types";
-import { Message } from "@vencord/discord-types";
+import { Message, MessageAttachment } from "@vencord/discord-types";
 import { findCssClassesLazy } from "@webpack";
-import { ChannelStore, FluxDispatcher, Menu, MessageStore, Parser, SelectedChannelStore, Timestamp, UserStore, useStateFromStores } from "@webpack/common";
+import { AuthenticationStore, ChannelStore, FluxDispatcher, Menu, MessageStore, Parser, SelectedChannelStore, Timestamp, UserStore, useStateFromStores } from "@webpack/common";
 
 import overlayStyle from "./deleteStyleOverlay.css?managed";
 import textStyle from "./deleteStyleText.css?managed";
@@ -34,6 +35,10 @@ interface MLMessage extends Message {
     editHistory?: { timestamp: Date; content: string; }[];
     firstEditTimestamp?: Date;
     diffViewDisabled?: boolean;
+}
+
+interface MLAttachment extends MessageAttachment {
+    deleted?: boolean;
 }
 
 const MessageClasses = findCssClassesLazy("edited", "communicationDisabled", "isSystemMessage");
@@ -56,17 +61,70 @@ function addDeleteStyle() {
     }
 }
 
+const buttonsToRemove = [
+    "edit",
+    "reply",
+    "forward",
+    "thread",
+    "pin",
+    "delete",
+    "mark-unread",
+    "apps",
+    "bookmark",
+    "reminder"
+];
+
+function clearMessageHistory(msg: MLMessage) {
+    if (msg.deleted) {
+        FluxDispatcher.dispatch({
+            type: "MESSAGE_DELETE",
+            channelId: msg.channel_id,
+            id: msg.id,
+            mlDeleted: true
+        });
+    } else {
+        // Clear all edit-related state on the cached message object directly
+        // so React sees the change immediately without needing a channel switch.
+        const cached = MessageStore.getMessage(msg.channel_id, msg.id) as any;
+        if (cached) {
+            delete cached.__messageloggerAggregated;
+            delete cached.__messageloggerLastAppliedKey;
+            delete cached.customRenderedContent;
+        }
+        const attachments = msg.attachments?.filter((a: MLAttachment) => !a.deleted);
+
+        updateMessage(msg.channel_id, msg.id, { editHistory: [], attachments, customRenderedContent: null });
+    }
+
+    // Two microtask ticks: first lets MessageStore's handler process the deletion,
+    // second ensures React has batched it, then we call updateMessage to force
+    // the component to re-render and remove the message from view immediately.
+    Promise.resolve().then(() =>
+        Promise.resolve().then(() => updateMessage(msg.channel_id, msg.id))
+    );
+}
+
+function doesMessageHaveHistory(message: MLMessage): boolean {
+    return message.deleted || !!message.editHistory?.length || message.attachments?.some((a: MLAttachment) => a.deleted);
+
+}
+
 const REMOVE_HISTORY_ID = "ml-remove-history";
 const TOGGLE_DELETE_STYLE_ID = "ml-toggle-style";
 const TOGGLE_DIFF_VIEW_ID = "ml-toggle-diff";
-const patchMessageContextMenu: NavContextMenuPatchCallback = (
-    children,
-    props,
-) => {
-    const { message } = props;
-    const { deleted, editHistory, id, channel_id } = message;
+const patchMessageContextMenu: NavContextMenuPatchCallback = (children, { message }) => {
+    const { deleted, id, channel_id } = message;
+    if (!doesMessageHaveHistory(message)) return;
 
-    if (!deleted && !editHistory?.length) return;
+    if (deleted) {
+        for (const id of buttonsToRemove) {
+            const group = findGroupChildrenByChildId(id, children);
+            if (group) {
+                const index = group.findIndex(c => c?.props?.id === id);
+                group.splice(index, 1);
+            }
+        }
+    }
 
     toggle: {
         if (!deleted) break toggle;
@@ -81,6 +139,7 @@ const patchMessageContextMenu: NavContextMenuPatchCallback = (
                 id={TOGGLE_DELETE_STYLE_ID}
                 key={TOGGLE_DELETE_STYLE_ID}
                 label="Toggle Deleted Highlight"
+                leadingAccessory={{ type: "icon", icon: EyeIcon }}
                 action={() => domElement.classList.toggle("messagelogger-deleted")}
             />,
         );
@@ -88,7 +147,7 @@ const patchMessageContextMenu: NavContextMenuPatchCallback = (
 
     // toggle per-message diff rendering when the message
     // has an edit history and the setting is enabled
-    if (editHistory?.length && settings.store.showEditDiffs) {
+    if (doesMessageHaveHistory(message) && settings.store.showEditDiffs) {
         const isDisabled = disabledDiffMessages.has(id);
         children.push(
             <Menu.MenuItem
@@ -112,7 +171,7 @@ const patchMessageContextMenu: NavContextMenuPatchCallback = (
     let label;
 
     if (!isPluginEnabled("MessageLoggerEnhanced")) {
-        label = "Remove Message History";
+        label = "Clear Message History";
     } else {
         label = "Remove Message (Temporary)";
     }
@@ -122,36 +181,10 @@ const patchMessageContextMenu: NavContextMenuPatchCallback = (
             id={REMOVE_HISTORY_ID}
             key={REMOVE_HISTORY_ID}
             label={label}
+            leadingAccessory={{ type: "icon", icon: HistoryIcon }}
             color="danger"
             action={() => {
-                if (deleted) {
-                    FluxDispatcher.dispatch({
-                        type: "MESSAGE_DELETE",
-                        channelId: channel_id,
-                        id,
-                        mlDeleted: true,
-                    });
-                    // Two microtask ticks: first lets MessageStore's handler process the deletion,
-                    // second ensures React has batched it, then we call updateMessage to force
-                    // the component to re-render and remove the message from view immediately.
-                    Promise.resolve().then(() =>
-                        Promise.resolve().then(() => updateMessage(channel_id, id))
-                    );
-                } else {
-                    // Clear all edit-related state on the cached message object directly
-                    // so React sees the change immediately without needing a channel switch.
-                    const cached = MessageStore.getMessage(channel_id, id) as any;
-                    if (cached) {
-                        delete cached.__messageloggerAggregated;
-                        delete cached.__messageloggerLastAppliedKey;
-                        delete cached.customRenderedContent;
-                    }
-                    // Two microtask ticks: first clears state, second forces the re-render.
-                    updateMessage(channel_id, id, { editHistory: [], customRenderedContent: null });
-                    Promise.resolve().then(() =>
-                        Promise.resolve().then(() => updateMessage(channel_id, id))
-                    );
-                }
+                clearMessageHistory(message);
             }}
         />,
     );
@@ -161,8 +194,8 @@ const patchChannelContextMenu: NavContextMenuPatchCallback = (
     children,
     { channel },
 ) => {
-    const messages = MessageStore.getMessages(channel?.id) as MLMessage[];
-    if (!messages?.some(msg => msg.deleted || msg.editHistory?.length)) return;
+    const messages = MessageStore.getMessages(channel?.id);
+    if (!messages?.some(msg => doesMessageHaveHistory(msg))) return;
 
     const group = findGroupChildrenByChildId("mark-channel-read", children) ?? children;
     group.push(
@@ -172,17 +205,7 @@ const patchChannelContextMenu: NavContextMenuPatchCallback = (
             color="danger"
             action={() => {
                 messages.forEach(msg => {
-                    if (msg.deleted)
-                        FluxDispatcher.dispatch({
-                            type: "MESSAGE_DELETE",
-                            channelId: channel.id,
-                            id: msg.id,
-                            mlDeleted: true,
-                        });
-                    else
-                        updateMessage(channel.id, msg.id, {
-                            editHistory: [],
-                        });
+                    clearMessageHistory(msg);
                 });
                 // Force immediate UI update for all removed messages
                 Promise.resolve().then(() => {
@@ -241,8 +264,10 @@ function createDiffSegment(part: DiffPart, message: Message, key: React.Key, hig
         channelId: message.channel_id,
         messageId: message.id,
         allowLinks: true,
-        allowHeading: true,
-        allowList: true,
+        allowHeading: false,
+        allowList: false,
+        allowSubtext: false,
+        inQuote: true,
         allowEmojiLinks: true,
         viewingChannelId: SelectedChannelStore.getChannelId(),
     });
@@ -269,16 +294,28 @@ function buildViewSegments(diffParts: DiffPart[], view: "original" | "updated"):
     const segments: DiffPart[] = [];
 
     for (const part of diffParts) {
-        if (view === "original") {
-            if (part.type === "added") continue;
-            segments.push(part);
+        if ((view === "original" && part.type === "added") || (view === "updated" && part.type === "removed")) {
+            continue;
+        }
+        const last = segments[segments.length - 1];
+        if (last && last.type === part.type) {
+            last.text += part.text;
         } else {
-            if (part.type === "removed") continue;
-            segments.push(part);
+            segments.push({ ...part });
         }
     }
 
     return segments;
+}
+
+const DIFF_BREAKING_NODES = new Set(["strong", "em", "u", "s", "spoiler", "inlineCode", "codeBlock", "blockQuote", "heading", "list", "subtext"]);
+
+function diffWouldBreakMarkdown(previous: string, current: string): boolean {
+    return [previous, current].some(content =>
+        Parser.parseToAST(content, true, { allowLinks: true, allowHeading: true, allowList: true }).some(node =>
+            DIFF_BREAKING_NODES.has(node.type) || node.type === "link" && node.content[0]?.content !== node.target
+        )
+    );
 }
 
 export function parseEditContent(content: string, message: Message, previousContent?: string) {
@@ -287,7 +324,7 @@ export function parseEditContent(content: string, message: Message, previousCont
         key: string;
         aggregatedNodes: React.ReactNode;
     };
-    if (previousContent && content !== previousContent && settings.store.showEditDiffs && perMessageDiffEnabled) {
+    if (previousContent && content !== previousContent && settings.store.showEditDiffs && perMessageDiffEnabled && !diffWouldBreakMarkdown(previousContent, content)) {
         const diffParts = createMessageDiff(content, previousContent);
         const originalSegments = buildViewSegments(diffParts, "original");
         const updatedSegments = buildViewSegments(diffParts, "updated");
@@ -372,6 +409,12 @@ export const settings = definePluginSettings({
         description: "Whether to log edited messages",
         default: true,
     },
+    logDeletedAttachments: {
+        type: OptionType.BOOLEAN,
+        description: "Whether to log deleted attachments",
+        default: true,
+        restartNeeded: true,
+    },
     inlineEdits: {
         type: OptionType.BOOLEAN,
         description: "Whether to display edit history as part of message content",
@@ -380,7 +423,7 @@ export const settings = definePluginSettings({
     ignoreBots: {
         type: OptionType.BOOLEAN,
         description: "Whether to ignore messages by bots",
-        default: false,
+        default: true,
     },
     ignoreSelf: {
         type: OptionType.BOOLEAN,
@@ -444,7 +487,7 @@ export default definePlugin({
     hidden: true,
     description: "Temporarily logs deleted and edited messages.",
     tags: ["Chat", "Utility"],
-    authors: [Devs.rushii, Devs.Ven, Devs.AutumnVN, Devs.Nickyux, Devs.Kyuuhachi, EquicordDevs.justjxke],
+    authors: [Devs.rushii, Devs.Ven, Devs.AutumnVN, Devs.Nickyux, Devs.Kyuuhachi, Devs.sadan, EquicordDevs.justjxke, Devs.f3tch],
     dependencies: ["MessageUpdaterAPI"],
     isModified: true,
     settings,
@@ -459,6 +502,27 @@ export default definePlugin({
 
     start() {
         addDeleteStyle();
+    },
+
+    messagePopoverButton: {
+        icon: HistoryIcon,
+        render(message) {
+            const current = MessageStore.getMessage(message.channel_id, message.id) as MLMessage | undefined;
+
+            if (!current || !doesMessageHaveHistory(current))
+                return null;
+
+            return {
+                label: "Clear history",
+                icon: HistoryIcon,
+                onClick: () => {
+                    const latest = MessageStore.getMessage(message.channel_id, message.id) as MLMessage | undefined;
+                    if (!latest) return;
+
+                    clearMessageHistory(latest);
+                }
+            };
+        }
     },
 
     renderEdits: ErrorBoundary.wrap(
@@ -480,7 +544,8 @@ export default definePlugin({
 
             const { showEditDiffs, inlineEdits, separatedDiffs } = settings.use(["showEditDiffs", "inlineEdits", "separatedDiffs"]);
             const history = message.editHistory ?? [];
-            const useAggregatedDiff = inlineEdits && showEditDiffs && separatedDiffs && history.length > 0;
+            const useAggregatedDiff = inlineEdits && showEditDiffs && separatedDiffs && history.length > 0
+                && !diffWouldBreakMarkdown(history[0].content, message.content);
 
             if (useAggregatedDiff) {
                 const original = history[0];
@@ -576,11 +641,23 @@ export default definePlugin({
         };
     },
 
-    handleDelete(
-        cache: any,
-        data: { ids: string[]; id: string; mlDeleted?: boolean; },
-        isBulk: boolean,
-    ) {
+    handleUpdateAttachments(newMessage: MLMessage): MLAttachment[] {
+        const oldMessage = MessageStore.getMessage(newMessage.channel_id, newMessage.id) as MLMessage | undefined;
+        if (!oldMessage || this.shouldIgnore(newMessage, true)) {
+            return newMessage.attachments;
+        }
+        if (!newMessage.attachments?.length) {
+            return oldMessage.attachments.map((a): MLAttachment => ({ ...a, deleted: true }));
+        }
+        return oldMessage.attachments
+            .map((oldAttachment): MLAttachment =>
+                newMessage.attachments.find(a => a.id === oldAttachment.id)
+                ?? { ...oldAttachment, deleted: true }
+            )
+            .concat(newMessage.attachments.filter(a => !oldMessage.attachments.some(o => o.id === a.id)));
+    },
+
+    handleDelete(cache: any, data: { ids: string[], id: string; mlDeleted?: boolean; }, isBulk: boolean) {
         try {
             if (cache == null || (!isBulk && !cache.has(data.id))) return cache;
 
@@ -652,7 +729,22 @@ export default definePlugin({
         }
     },
 
-    EditMarker({ message, className, children, ...props }: any) {
+    normalizeNonce(msg: Message) {
+        try {
+            if (!msg.nonce || msg.author.id === AuthenticationStore.getId()) return;
+
+            const prevMsg = MessageStore.getMessage(msg.channel_id, msg.nonce);
+            if (!prevMsg || prevMsg.state !== "SENT") return;
+
+            if (prevMsg.id !== msg.id) {
+                delete msg.nonce;
+            }
+        } catch (e) {
+            console.error("[MessageLogger] Error normalizing nonce");
+        }
+    },
+
+    EditMarker: ErrorBoundary.wrap(({ message, className, children, ...props }: any) => {
         return (
             <span
                 {...props}
@@ -663,7 +755,7 @@ export default definePlugin({
                 {children}
             </span>
         );
-    },
+    }, { noop: true }),
 
     // DELETED_MESSAGE_COUNT: getMessage("{count, plural, =0 {No deleted messages} one {{count} deleted message} other {{count} deleted messages}}")
     // TODO: Find a better way to generate intl messages
@@ -692,6 +784,11 @@ export default definePlugin({
             "cardinal"
         ]]
     }),
+
+    getReactionTarget(channelId: string) {
+        const msgs = MessageStore.getMessages(channelId)._array;
+        return msgs.findLast(msg => !msg.deleted);
+    },
 
     patches: [
         {
@@ -756,43 +853,19 @@ export default definePlugin({
         },
 
         {
-            // Updated message transformer(?)
             find: ".PREMIUM_REFERRAL&&(",
             replacement: [
                 {
-                    // Pass through editHistory & deleted & original attachments to the "edited message" transformer
-                    match:
-                        /(?<=null!=\i\.edited_timestamp\)return )\i\(\i,\{reactions:(\i)\.reactions.{0,50}\}\)/,
+                    match: /(?<=null!=\i\.edited_timestamp\)return )\i\(\i,\{reactions:(\i)\.reactions.{0,50}\}\)/,
                     replace:
                         "Object.assign($&,{ deleted:$1.deleted, editHistory:$1.editHistory, firstEditTimestamp:$1.firstEditTimestamp, diffViewDisabled:$1.diffViewDisabled })",
                 },
-
                 {
-                    // Construct new edited message and add editHistory & deleted (ref above)
-                    // Pass in custom data to attachment parser to mark attachments deleted as well
-                    match: /attachments:(\i)\((\i)\)/,
-                    replace:
-                        "attachments: $1((() => {" +
-                        "   if ($self.shouldIgnore($2)) return $2;" +
-                        "   let old = arguments[1]?.attachments;" +
-                        "   if (!old) return $2;" +
-                        "   let new_ = $2.attachments?.map(a => a.id) ?? [];" +
-                        "   let diff = old.filter(a => !new_.includes(a.id));" +
-                        "   old.forEach(a => a.deleted = true);" +
-                        "   $2.attachments = [...diff, ...$2.attachments];" +
-                        "   return $2;" +
-                        "})())," +
-                        "deleted: arguments[1]?.deleted," +
-                        "editHistory: arguments[1]?.editHistory," +
-                        "firstEditTimestamp: new Date(arguments[1]?.firstEditTimestamp ?? $2.editedTimestamp ?? $2.timestamp)," +
-                        "diffViewDisabled: arguments[1]?.diffViewDisabled",
-                },
-                {
-                    // Preserve deleted attribute on attachments
-                    match: /(\((\i)\){return null==\2\.attachments.+?)spoiler:/,
-                    replace: "$1deleted: arguments[0]?.deleted," + "spoiler:",
-                },
-            ],
+                    match: /attachments:(\i)\.attachments\?\?\[\],/,
+                    predicate: () => settings.store.logDeletedAttachments,
+                    replace: "attachments: $self.handleUpdateAttachments($1),"
+                }
+            ]
         },
 
         {
@@ -800,8 +873,12 @@ export default definePlugin({
             find: "#{intl::REMOVE_ATTACHMENT_TOOLTIP_TEXT}",
             replacement: [
                 {
-                    match: /\.SPOILER,(?=\[\i\.\i\]:)/,
-                    replace: '$&"messagelogger-deleted-attachment":arguments[0]?.item?.originalItem?.deleted,'
+                    match: /\.SPOILER,(?=\[\i\.\i\]:)(?<=item:(\i),.{0,200}?)/,
+                    replace: '$&"messagelogger-deleted-attachment": $1?.originalItem?.deleted,'
+                },
+                {
+                    match: /(?<=\{let\{[^}]*?item:(\i),autoPlayGif:\i,)canRemoveItem:(\i)(?=,onRemoveItem:)/,
+                    replace: "_canRemoveItem:$2 = arguments[0].canRemoveItem && !$1?.originalItem?.deleted",
                 }
             ]
         },
@@ -886,7 +963,23 @@ export default definePlugin({
                     replace: '$&$1.type==="MESSAGE_GROUP_DELETED"?$2=$self.DELETED_MESSAGE_COUNT:',
                 },
             ],
-            predicate: () => settings.store.collapseDeleted,
+            predicate: () => settings.store.collapseDeleted
         },
-    ],
+
+        {
+            find: "this.truncateTop",
+            replacement: {
+                match: /receiveMessage\((\i)\)\{/,
+                replace: "$& $self.normalizeNonce($1);"
+            }
+        },
+        {
+            find: "anyScopeRegex(/^\\+:(.+?): *$/)",
+            replacement: {
+                match: /(?<=anyScopeRegex\(\/\^\\\+:\(\.\+\?\): \*\$\/\),action\(\i,\i\)\{.{10,80}?\i=)\i\.\i\.getMessages\((\i\.id)\)\.last\(\)/,
+                replace: "$self.getReactionTarget($1)"
+
+            }
+        }
+    ]
 });

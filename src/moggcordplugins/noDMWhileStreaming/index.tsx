@@ -1,7 +1,6 @@
 import "./styles.css";
 
 import { definePluginSettings } from "@api/Settings";
-import { Devs } from "@utils/constants";
 import definePlugin, { OptionType } from "@utils/types";
 import { findByProps, findByPropsLazy } from "@webpack";
 import { FluxDispatcher, UserStore, ChannelStore, ReadStateStore, useStateFromStores, React } from "@webpack/common";
@@ -24,7 +23,6 @@ const settings = definePluginSettings({
 });
 
 let originalNotification: any = null;
-let originalPlaySound: any = null;
 let originalShowNotification: any = null;
 let originalMakeTextNotification: any = null;
 
@@ -65,7 +63,7 @@ function isStreaming(): boolean {
 export default definePlugin({
     name: "NoDMWhileStreaming",
     description: "Hides DM and Group DM notifications and sidebar items while you are streaming",
-    authors: [Devs.Unknown],
+    authors: [{ name: "Moggcord", id: 0n }],
     enabledByDefault: false,
     settings,
     patches: [
@@ -84,8 +82,19 @@ export default definePlugin({
                 match: /let{showLibrary:\i,/,
                 replace: "$self.useStreamStatus();$&"
             }
+        },
+        {
+            find: "could not play audio:",
+            replacement: {
+                match: /(?<=\}play\(\)\{)(?=this\.ensureAudio\(\))/,
+                replace: "if($self.shouldMuteSound(this.name))return;"
+            }
         }
     ],
+
+    shouldMuteSound(name: string) {
+        return name.includes("message") && isStreaming();
+    },
 
     // Flux events — intercept MESSAGE_CREATE to auto-ack DMs/Groups during stream
     flux: {
@@ -213,25 +222,6 @@ export default definePlugin({
             }
         }
 
-        // Patch playSound to block message sounds while streaming
-        try {
-            const soundModule = findByProps("playSound", "createSound");
-            if (soundModule) {
-                originalPlaySound = soundModule.playSound;
-                soundModule.playSound = function (soundName: string, ...args: any[]) {
-                    if (isStreaming() && soundName === "message") {
-                        if (settings.store.debugMode) {
-                            console.log("[NoDMWhileStreaming] [Sound] Blocked message notification sound");
-                        }
-                        return;
-                    }
-                    return originalPlaySound.call(soundModule, soundName, ...args);
-                };
-            }
-        } catch (e) {
-            console.error("[NoDMWhileStreaming] Failed to patch soundModule:", e);
-        }
-
         // Patch Discord's internal notification actions to fully prevent in-app/desktop notification creation
         try {
             const notificationActions = findByProps("showNotification");
@@ -289,19 +279,6 @@ export default definePlugin({
                 console.error("[NoDMWhileStreaming] Failed to restore window.Notification:", e);
             }
             originalNotification = null;
-        }
-
-        // Restore playSound
-        if (originalPlaySound) {
-            try {
-                const soundModule = findByProps("playSound", "createSound");
-                if (soundModule) {
-                    soundModule.playSound = originalPlaySound;
-                }
-            } catch (e) {
-                console.error("[NoDMWhileStreaming] Failed to restore soundModule:", e);
-            }
-            originalPlaySound = null;
         }
 
         // Restore notificationActions

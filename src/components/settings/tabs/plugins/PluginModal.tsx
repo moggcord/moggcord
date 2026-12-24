@@ -19,7 +19,7 @@
 import "./PluginModal.css";
 
 import { generateId } from "@api/Commands";
-import { hasAnyVisibleSettings } from "@api/PluginManager";
+import { hasAnyVisibleSettings, isSettingHidden } from "@api/PluginManager";
 import { useSettings } from "@api/Settings";
 import { BaseText } from "@components/BaseText";
 import { Button } from "@components/Button";
@@ -85,7 +85,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
             return <Paragraph>{t("No settings available for this plugin.")}</Paragraph>;
 
         const options = Object.entries(settings.def).map(([key, option]) => {
-            if (option.type === OptionType.CUSTOM || option.hidden) return null;
+            if (option.type === OptionType.CUSTOM || isSettingHidden(settings, option)) return null;
 
             function onChange(newValue: any) {
                 const opt = plugin.settings!.def[key];
@@ -106,6 +106,7 @@ export default function PluginModal({ plugin, onRestartNeeded, onClose, transiti
                         onChange={debounce(onChange)}
                         pluginSettings={pluginSettings}
                         definedSettings={settings}
+                        closePluginSettings={onClose}
                     />
                 </ErrorBoundary>
             );

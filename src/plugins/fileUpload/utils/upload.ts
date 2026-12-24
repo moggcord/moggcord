@@ -969,6 +969,18 @@ function normalizePrimaryService(primary: ServiceType, fileName: string): Servic
     return primary;
 }
 
+const PUBLIC_HOSTS = new Set([
+    ServiceType.CATBOX,
+    ServiceType.ZEROX0,
+    ServiceType.LITTERBOX,
+    ServiceType.GOFILE,
+    ServiceType.TMPFILES,
+    ServiceType.BUZZHEAVIER,
+    ServiceType.TEMPSH,
+    ServiceType.FILEBIN,
+    ServiceType.PIXELDRAIN
+]);
+
 function buildUploadOrder(primary: ServiceType, fileName: string): ServiceType[] {
     const disableFallbacks = Boolean((settings.store as { disableFallbacks?: boolean; }).disableFallbacks);
     const effectivePrimary = normalizePrimaryService(primary, fileName);
@@ -978,8 +990,10 @@ function buildUploadOrder(primary: ServiceType, fileName: string): ServiceType[]
         return order;
     }
 
+    const allowPublic = PUBLIC_HOSTS.has(effectivePrimary) || settings.store.publicFallbacks;
+
     for (const fallback of getFallbackServices()) {
-        if (fallback !== effectivePrimary && canServiceHandleFile(fallback, fileName)) {
+        if (fallback !== effectivePrimary && canServiceHandleFile(fallback, fileName) && (allowPublic || !PUBLIC_HOSTS.has(fallback))) {
             order.push(fallback);
         }
     }

@@ -166,6 +166,12 @@ export const settings = definePluginSettings({
         default: false,
         hidden: true
     },
+    publicFallbacks: {
+        type: OptionType.BOOLEAN,
+        description: "Fall back from your own uploader to public hosts",
+        default: false,
+        hidden: true
+    },
     autoSend: {
         type: OptionType.BOOLEAN,
         description: "Insert uploaded URL in chat input",
@@ -745,6 +751,13 @@ export function SettingsComponent() {
                     description="Only use the selected uploader without trying fallback hosts."
                     checked={store.disableFallbacks}
                     onChange={v => store.disableFallbacks = v}
+                />
+
+                <SettingSwitch
+                    name="Fall Back to Public Hosts"
+                    description="If your own uploader fails, try public hosts like Catbox too. Anyone with the link can open the file there."
+                    checked={store.publicFallbacks}
+                    onChange={v => store.publicFallbacks = v}
                 />
 
                 <SettingSwitch

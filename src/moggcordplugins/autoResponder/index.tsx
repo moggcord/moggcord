@@ -1,12 +1,24 @@
 import definePlugin, { OptionType } from "@utils/types";
 import { definePluginSettings } from "@api/Settings";
-import { UserStore, ChannelStore, RestAPI, FluxDispatcher, React } from "@webpack/common";
+import { UserStore, ChannelStore, RestAPI, FluxDispatcher, openModal, React } from "@webpack/common";
 import { DataStore } from "@api/index";
 import { getGroqKey, groqApiKeySetting, groqChat } from "@utils/groqManager";
 import { ChatBarButton } from "@api/ChatButtons";
+import { ConfirmModal } from "@components/ConfirmModal";
 import { findByPropsLazy } from "@webpack";
 
 const MessageStore = findByPropsLazy("getMessages");
+
+function showMissingKeyModal() {
+    openModal(props => (
+        <ConfirmModal
+            {...props}
+            title="API Key Required"
+            subtitle="AutoResponder requires a Groq API Key to function."
+            confirmText="OK"
+        />
+    ));
+}
 
 const settings = definePluginSettings({
     groqApiKey: groqApiKeySetting,
@@ -114,20 +126,7 @@ async function handleMessage(message: any) {
     try {
         const apiKey = await getGroqKey();
         if (!apiKey) {
-            try {
-                const { openConfirmationModal } = findByPropsLazy("openConfirmationModal");
-                openConfirmationModal({
-                    header: "API Key Required",
-                    content: "AutoResponder requires a Groq API Key to function.",
-                    confirmText: "OK",
-                    cancelText: "Cancel",
-                    onConfirm: () => {
-                        const { openModal } = findByPropsLazy("openModal");
-                    }
-                });
-            } catch (e) {
-                console.error("[AutoResponder] API Key missing and could not open modal", e);
-            }
+            showMissingKeyModal();
             return;
         }
 
@@ -252,15 +251,7 @@ const AutoResponderButton = () => {
         if (newState) {
             const key = await getGroqKey();
             if (!key) {
-                try {
-                    const { openConfirmationModal } = findByPropsLazy("openConfirmationModal");
-                    openConfirmationModal({
-                        header: "API Key Required",
-                        content: "AutoResponder requires a Groq API Key to function.",
-                        confirmText: "Close",
-                        confirmColor: "brand"
-                    });
-                } catch { }
+                showMissingKeyModal();
                 return;
             }
         }

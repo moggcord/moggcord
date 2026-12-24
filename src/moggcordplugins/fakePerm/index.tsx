@@ -8,7 +8,7 @@ import { addContextMenuPatch, NavContextMenuPatchCallback, removeContextMenuPatc
 import { ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalRoot, openModal } from "@utils/modal";
 import definePlugin, { OptionType } from "@utils/types";
 import { findByProps } from "@webpack";
-import { Button, ChannelStore, GuildChannelStore, GuildMemberStore, GuildRoleStore, GuildStore, Menu, React, Select, TextArea } from "@webpack/common";
+import { Button, ChannelStore, GuildChannelStore, GuildMemberStore, GuildRoleStore, GuildStore, Menu, React, Select, showToast, TextArea, Toasts } from "@webpack/common";
 
 // ─── Global State ──────────────────────────────────────────────────────────────
 // isEnabled is the SINGLE source of truth — read from DataStore at start()
@@ -145,7 +145,7 @@ function getMemberRoleIds(guildId: string | null, userId: string): string[] {
 }
 
 function toast(msg: string) {
-    try { const T = findByProps("show", "pop") as any; T?.show?.({ message: msg, type: 1, id: T.genId?.() ?? String(Date.now()) }); } catch { }
+    showToast(msg, Toasts.Type.SUCCESS);
 }
 
 function findVoiceUserElement(userId: string): HTMLElement | null {

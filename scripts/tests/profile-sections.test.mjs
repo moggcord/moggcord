@@ -25,13 +25,14 @@ test("profile sections update live, retain user context, sort by priority and cl
     const cleanups = [];
     const api = await load("src/api/ProfileSections.tsx", {
         "@components/ErrorBoundary": "boundary",
+        "./HeaderBar": { HideInStealthMode: ({ children }) => children[0] },
         "@webpack/common": { React: {
             createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
             useReducer: () => [0, () => { updates++; }],
             useEffect: effect => cleanups.push(effect())
         } }
     });
-    const render = props => { const root = api.renderProfileSections(props); return root.type(root.props); };
+    const render = props => { const wrapper = api.renderProfileSections(props), root = wrapper.type(wrapper.props); return root.type(root.props); };
     const props = { userId: "self", isSideBar: true };
     assert.equal(render(props).length, 0);
     const first = () => null, second = () => null;
@@ -64,7 +65,7 @@ test("all profile panel variants inject sections with the correct account and si
     for (const [index, patch] of plugin.patches.entries()) {
         const sideBar = index === 0;
         const anchor = sideBar ? "type:Constants.SIDEBAR,disableToolbar:false" : index === 1 ? "type:0,applicationRoleConnection:null" : "type:Constants.MODAL_V2,onClose:null";
-        const original = `function profile(user){return jsx(Profile,{${anchor},children:[jsx(Section,{heading:intl.string(t${memberSince}),children:jsx(MemberSince,{userId:user.id${sideBar ? "" : ",guildId:0"}})}),jsx(Wishlist,{unownedWishlistItems:items,wishlistId:id})]})}`;
+        const original = `function profile(user){return jsx(Profile,{${anchor},children:[jsx(Section,{heading:intl.string(t${memberSince}),children:jsx(MemberSince,{userId:user.id${sideBar ? "" : ",guildId:0"}})}),jsx(Widgets,{user:user,widgets:items})]})}`;
         assert(original.includes(patch.find));
         const match = canonicalizeMatch(patch.replacement.match);
         assert.equal([...original.matchAll(new RegExp(match.source, "g"))].length, 1);
@@ -73,8 +74,8 @@ test("all profile panel variants inject sections with the correct account and si
         const calls = [];
         const profile = vm.runInNewContext(code, {
             Vencord: { Api: { ProfileSections: { renderProfileSections: props => { calls.push(props); return "custom-section"; } } } },
-            jsx: (type, props) => ({ type, props }), Profile: "profile", Section: "section", MemberSince: "member-since", Wishlist: "wishlist",
-            Constants: {}, intl: { string: () => "Member Since" }, t: {}, items: [], id: "wishlist"
+            jsx: (type, props) => ({ type, props }), Profile: "profile", Section: "section", MemberSince: "member-since", Widgets: "widgets",
+            Constants: {}, intl: { string: () => "Member Since" }, t: {}, items: []
         });
         const rendered = profile({ id: "account" });
         assert.equal(calls.length, 1);

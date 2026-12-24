@@ -5,19 +5,20 @@
  */
 
 import * as DataStore from "@api/DataStore";
-import { BaseText } from "@components/BaseText";
+import { Button } from "@components/Button";
 import { CheckedTextInput } from "@components/CheckedTextInput";
 import { Divider } from "@components/Divider";
 import { Flex } from "@components/Flex";
 import { Heading } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
+import { Text } from "@components/Text";
 import { convert as convertLineEP, getIdFromUrl as getLineEmojiPackIdFromUrl, getStickerPackById as getLineEmojiPackById, isLineEmojiPackHtml, parseHtml as getLineEPFromHtml } from "@plugins/moreStickers/lineEmojis";
 import { convert as convertLineSP, getIdFromUrl as getLineStickerPackIdFromUrl, getStickerPackById as getLineStickerPackById, isLineStickerPackHtml, parseHtml as getLineSPFromHtml } from "@plugins/moreStickers/lineStickers";
 import { isV1, migrate } from "@plugins/moreStickers/migrate-v1";
 import { deleteStickerPack, getStickerPack, getStickerPackMetas, saveStickerPack } from "@plugins/moreStickers/stickers";
 import { SettingsTabsKey, Sticker, StickerPack, StickerPackMeta } from "@plugins/moreStickers/types";
 import { cl, clPicker, Mutex } from "@plugins/moreStickers/utils";
-import { Button, React, TabBar, TextArea, Toasts } from "@webpack/common";
+import { React, showToast, TabBar, TextArea } from "@webpack/common";
 import { JSX } from "react";
 
 const mutex = new Mutex();
@@ -58,23 +59,17 @@ const StickerPackMetadata = ({ meta, hoveredStickerPackId, setHoveredStickerPack
                 onClick={async () => {
                     try {
                         await deleteStickerPack(meta.id);
-                        Toasts.show({
-                            message: "Sticker Pack deleted",
-                            type: Toasts.Type.SUCCESS,
-                            id: Toasts.genId(),
-                            options: {
-                                duration: 1000
-                            }
+                        showToast({
+                            text: "Sticker Pack deleted",
+                            variant: "success",
+                            duration: 1000
                         });
                         await refreshStickerPackMetas();
                     } catch (e: any) {
-                        Toasts.show({
-                            message: e.message,
-                            type: Toasts.Type.FAILURE,
-                            id: Toasts.genId(),
-                            options: {
-                                duration: 1000
-                            }
+                        showToast({
+                            text: e.message,
+                            variant: "critical",
+                            duration: 1000
                         });
                     }
                 }}
@@ -85,7 +80,7 @@ const StickerPackMetadata = ({ meta, hoveredStickerPackId, setHoveredStickerPack
                     <path d="M5 6.99902V18.999C5 20.101 5.897 20.999 7 20.999H17C18.103 20.999 19 20.101 19 18.999V6.99902H5ZM11 17H9V11H11V17ZM15 17H13V11H15V17Z" />
                 </svg>
             </button>
-            <BaseText className={cl("pack-title")} tag="span">{meta.title}</BaseText>
+            <Text className={cl("pack-title")} tag="span">{meta.title}</Text>
         </div>
     );
 };
@@ -112,7 +107,6 @@ export const Packs = () => {
         <div className={cl("settings")}>
             <TabBar
                 type="top"
-                look="brand"
                 selectedItem={tab}
                 onItemSelect={setTab}
                 className="tab-bar"
@@ -162,7 +156,7 @@ export const Packs = () => {
                             />
                         </span>
                         <Button
-                            size={Button.Sizes.SMALL}
+                            size="small"
                             onClick={async e => {
                                 e.preventDefault();
 
@@ -210,22 +204,16 @@ export const Packs = () => {
                                 refreshStickerPackMetas();
 
                                 if (errorMessage) {
-                                    Toasts.show({
-                                        message: errorMessage,
-                                        type: Toasts.Type.FAILURE,
-                                        id: Toasts.genId(),
-                                        options: {
-                                            duration: 1000
-                                        }
+                                    showToast({
+                                        text: errorMessage,
+                                        variant: "critical",
+                                        duration: 1000
                                     });
                                 } else {
-                                    Toasts.show({
-                                        message: "Sticker Pack added",
-                                        type: Toasts.Type.SUCCESS,
-                                        id: Toasts.genId(),
-                                        options: {
-                                            duration: 1000
-                                        }
+                                    showToast({
+                                        text: "Sticker Pack added",
+                                        variant: "success",
+                                        duration: 1000
                                     });
                                 }
 
@@ -259,7 +247,7 @@ export const Packs = () => {
                             />
                         </span>
                         <Button
-                            size={Button.Sizes.SMALL}
+                            size="small"
                             onClick={async e => {
                                 e.preventDefault();
 
@@ -288,22 +276,16 @@ export const Packs = () => {
                                 refreshStickerPackMetas();
 
                                 if (errorMessage) {
-                                    Toasts.show({
-                                        message: errorMessage,
-                                        type: Toasts.Type.FAILURE,
-                                        id: Toasts.genId(),
-                                        options: {
-                                            duration: 1000
-                                        }
+                                    showToast({
+                                        text: errorMessage,
+                                        variant: "critical",
+                                        duration: 1000
                                     });
                                 } else {
-                                    Toasts.show({
-                                        message: "Sticker Pack added",
-                                        type: Toasts.Type.SUCCESS,
-                                        id: Toasts.genId(),
-                                        options: {
-                                            duration: 1000
-                                        }
+                                    showToast({
+                                        text: "Sticker Pack added",
+                                        variant: "success",
+                                        duration: 1000
                                     });
                                 }
                             }}
@@ -317,7 +299,7 @@ export const Packs = () => {
                     <Heading>Add Sticker Pack from File</Heading>
 
                     <Button
-                        size={Button.Sizes.SMALL}
+                        size="small"
                         onClick={async e => {
                             const input = document.createElement("input");
                             input.type = "file";
@@ -340,23 +322,17 @@ export const Packs = () => {
                                         await saveStickerPack(stickerPack);
                                     }
 
-                                    Toasts.show({
-                                        message: "Sticker Packs added",
-                                        type: Toasts.Type.SUCCESS,
-                                        id: Toasts.genId(),
-                                        options: {
-                                            duration: 1000
-                                        }
+                                    showToast({
+                                        text: "Sticker Packs added",
+                                        variant: "success",
+                                        duration: 1000
                                     });
                                 } catch (e: any) {
                                     console.error(e);
-                                    Toasts.show({
-                                        message: e.message,
-                                        type: Toasts.Type.FAILURE,
-                                        id: Toasts.genId(),
-                                        options: {
-                                            duration: 1000
-                                        }
+                                    showToast({
+                                        text: e.message,
+                                        variant: "critical",
+                                        duration: 1000
                                     });
                                 }
                             };
@@ -377,7 +353,7 @@ export const Packs = () => {
                         justifyContent: "start"
                     }} >
                         <Button
-                            size={Button.Sizes.SMALL}
+                            size="small"
                             onClick={async e => {
                                 const result: StickerPack[] = [];
                                 const stickerPacks = await getStickerPackMetas();
@@ -388,23 +364,22 @@ export const Packs = () => {
                                     }
                                 }
 
+                                const objectUrl = URL.createObjectURL(new Blob([JSON.stringify(result)], { type: "application/json" }));
                                 const a = document.createElement("a");
-                                a.href = URL.createObjectURL(new Blob([JSON.stringify(result)], { type: "application/json" }));
+                                a.href = objectUrl;
                                 a.download = "MoreStickers.stickerpacks";
                                 a.click();
+                                setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 
-                                Toasts.show({
-                                    message: "Sticker Packs exported",
-                                    type: Toasts.Type.SUCCESS,
-                                    id: Toasts.genId(),
-                                    options: {
-                                        duration: 1000
-                                    }
+                                showToast({
+                                    text: "Sticker Packs exported",
+                                    variant: "success",
+                                    duration: 1000
                                 });
                             }}
                         >Export Sticker Packs</Button>
                         <Button
-                            size={Button.Sizes.SMALL}
+                            size="small"
                             onClick={async e => {
                                 await migrate();
                             }}

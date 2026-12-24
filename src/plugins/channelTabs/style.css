@@ -1,5 +1,5 @@
 :root {
-    --channeltabs-red: #f23f42;
+    --channeltabs-red: var(--danger-color, #f23f42);
     --channeltabs-blue: #0052b6;
     --channeltabs-yellow: #f0b132;
     --channeltabs-green: #24934f;
@@ -45,7 +45,9 @@
     flex-direction: row;
     align-items: center;
     gap: 0.5rem;
-    transition: gap 0.15s ease, padding 0.2s ease-in-out;
+    transition:
+        gap 0.15s ease,
+        padding 0.2s ease-in-out;
 }
 
 .vc-channeltabs-tab-container,
@@ -78,7 +80,8 @@
 
 /* as its in the same region as notices, it needs to hide itself when a notice is shown
    there's no permanent notices, right? */
-[class*="notice"] + .vc-channeltabs-container-top {
+[class*="notice"] + .vc-channeltabs-container-top,
+[class*="bannerRow"]:not(:empty) + .vc-channeltabs-container-top {
     z-index: 1;
     height: 32px;
     overflow: hidden;
@@ -153,8 +156,8 @@
 }
 
 .vc-channeltabs-bookmark-star-checked {
-    fill: var(--brand-experiment, var(--brand-500));
-    stroke: var(--brand-experiment, var(--brand-500));
+    fill: var(--main-color, var(--brand-experiment, var(--brand-500)));
+    stroke: var(--main-color, var(--brand-experiment, var(--brand-500)));
 }
 
 .vc-channeltabs-bookmark {
@@ -165,7 +168,11 @@
     border-radius: 4px;
     align-items: center;
     position: relative;
-    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+    transition:
+        transform 0.14s ease,
+        border-color 0.14s ease,
+        box-shadow 0.14s ease,
+        background-color 0.14s ease;
 }
 
 .vc-channeltabs-bookmark.vc-channeltabs-wider {
@@ -232,7 +239,7 @@
     cursor: ew-resize;
     z-index: 10;
     opacity: 0;
-    background: var(--brand-500);
+    background: var(--hover-color, var(--main-color, var(--brand-experiment, var(--brand-500))));
     border-radius: 0 11px 11px 0;
     transition: opacity 0.2s ease;
 }
@@ -301,18 +308,16 @@
 .vc-channeltabs-tab-selected {
     transform: translateY(-1px);
     background-color: var(--background-base-low);
-    border: 1px solid var(--brand-500);
-    border-bottom: 2px solid var(--brand-500);
+    border: 1px solid var(--main-color, var(--brand-experiment, var(--brand-500)));
+    border-bottom: 2px solid var(--main-color, var(--brand-experiment, var(--brand-500)));
     box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
 }
 
-/* stylelint-disable-next-line no-descending-specificity */
 .vc-channeltabs-dark-theme.vc-channeltabs-tab-selected .vc-channeltabs-name-text {
     font-weight: 600;
     color: var(--white-500);
 }
 
-/* stylelint-disable-next-line no-descending-specificity */
 .vc-channeltabs-light-theme.vc-channeltabs-tab-selected .vc-channeltabs-name-text {
     font-weight: 600;
 }
@@ -360,7 +365,7 @@
 .vc-channeltabs-tab:hover:not(.vc-channeltabs-tab-selected) {
     transform: translateY(-1px) scale(1.02);
     background-color: var(--background-secondary-alt);
-    border-color: var(--border-subtle);
+    border-color: var(--hover-color, var(--border-subtle));
     box-shadow: 0 2px 4px rgb(0 0 0 / 10%);
 }
 
@@ -396,7 +401,10 @@
     overflow: hidden;
     transform: translateY(-50%) scaleX(0.92);
     transform-origin: right center;
-    transition: width 0.18s ease, opacity 0.15s ease, transform 0.18s ease;
+    transition:
+        width 0.18s ease,
+        opacity 0.15s ease,
+        transform 0.18s ease;
 }
 
 .vc-channeltabs-bookmark-search-shell-open .vc-channeltabs-bookmark-search-field {
@@ -438,6 +446,12 @@
     flex-shrink: 0;
 }
 
+.vc-channeltabs-tab-scroller-following .vc-channeltabs-new-button {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+}
+
 .vc-channeltabs-new-button:hover {
     background-color: var(--background-mod-subtle);
     transform: scale(1.1);
@@ -477,7 +491,9 @@
     margin: 0 0 0 4px;
     border-radius: 50%;
     color: var(--text-muted);
-    transition: all 0.15s ease, transform 0.2s ease-in-out;
+    transition:
+        all 0.15s ease,
+        transform 0.2s ease-in-out;
 }
 
 .vc-channeltabs-close-button:hover {
@@ -525,7 +541,6 @@
     transform: translateX(0) scale(1);
 }
 
-/* stylelint-disable-next-line no-descending-specificity */
 .vc-channeltabs-close-button.vc-channeltabs-close-button-compact:hover {
     background-color: var(--background-mod-subtle);
     transform: translateX(0) scale(1) rotate(90deg) !important;
@@ -535,7 +550,6 @@
         background-color 0.15s ease;
 }
 
-/* stylelint-disable-next-line no-descending-specificity */
 .vc-channeltabs-close-button.vc-channeltabs-close-button-compact:active {
     transform: translateX(0) scale(0.9) rotate(90deg) !important;
     transition:
@@ -560,9 +574,8 @@
     min-width: unset;
 }
 
-.vc-channeltabs-preview-tab > :is(.vc-channeltabs-emoji-container,
-    .vc-channeltabs-typing-indicator,
-    [data-has-mention]) {
+.vc-channeltabs-preview-tab
+    > :is(.vc-channeltabs-emoji-container, .vc-channeltabs-typing-indicator, [data-has-mention]) {
     display: none;
 }
 
@@ -576,30 +589,33 @@
     -webkit-app-region: no-drag;
 }
 
+/* stylelint-disable no-descending-specificity */
 .vc-channeltabs-tab-container .vc-channeltabs-hoverable,
 .vc-channeltabs-tab-container .vc-channeltabs-button,
-/* stylelint-disable-next-line no-descending-specificity */
 .vc-channeltabs-tab-container svg {
     -webkit-app-region: no-drag;
 }
 
 /* Red glow effect for tabs with mentions */
-/* stylelint-disable-next-line no-descending-specificity */
 .vc-channeltabs-tab:has([data-has-mention="true"]) {
     animation: vc-channeltabs-mention-pulse 2s ease-in-out infinite;
-    box-shadow: 0 0 8px rgb(242 63 66 / 60%), 0 0 16px rgb(242 63 66 / 30%);
+    box-shadow:
+        0 0 8px color-mix(in srgb, var(--danger-color, rgb(242 63 66)) 60%, transparent),
+        0 0 16px color-mix(in srgb, var(--danger-color, rgb(242 63 66)) 30%, transparent);
 }
 
 @keyframes vc-channeltabs-mention-pulse {
-
-    /* stylelint-disable-next-line rule-empty-line-before */
     0%,
     100% {
-        box-shadow: 0 0 8px rgb(242 63 66 / 60%), 0 0 16px rgb(242 63 66 / 30%);
+        box-shadow:
+            0 0 8px color-mix(in srgb, var(--danger-color, rgb(242 63 66)) 60%, transparent),
+            0 0 16px color-mix(in srgb, var(--danger-color, rgb(242 63 66)) 30%, transparent);
     }
 
     50% {
-        box-shadow: 0 0 12px rgb(242 63 66 / 80%), 0 0 24px rgb(242 63 66 / 50%);
+        box-shadow:
+            0 0 12px color-mix(in srgb, var(--danger-color, rgb(242 63 66)) 80%, transparent),
+            0 0 24px color-mix(in srgb, var(--danger-color, rgb(242 63 66)) 50%, transparent);
     }
 }
 
@@ -607,26 +623,30 @@
 .vc-channeltabs-tab-selected:has([data-has-mention="true"]) {
     box-shadow:
         0 1px 3px rgb(0 0 0 / 20%),
-        0 0 12px rgb(242 63 66 / 80%),
-        0 0 24px rgb(242 63 66 / 50%);
+        0 0 12px color-mix(in srgb, var(--danger-color, rgb(242 63 66)) 80%, transparent),
+        0 0 24px color-mix(in srgb, var(--danger-color, rgb(242 63 66)) 50%, transparent);
 }
 
 /* Pink Nitro glow effect (easter egg) */
 .vc-channeltabs-tab-nitro {
     animation: vc-channeltabs-nitro-pulse 3s ease-in-out infinite;
-    box-shadow: 0 0 10px rgb(255 115 250 / 70%), 0 0 20px rgb(255 115 250 / 40%);
+    box-shadow:
+        0 0 10px rgb(255 115 250 / 70%),
+        0 0 20px rgb(255 115 250 / 40%);
 }
 
 @keyframes vc-channeltabs-nitro-pulse {
-
-    /* stylelint-disable-next-line rule-empty-line-before */
     0%,
     100% {
-        box-shadow: 0 0 10px rgb(255 115 250 / 70%), 0 0 20px rgb(255 115 250 / 40%);
+        box-shadow:
+            0 0 10px rgb(255 115 250 / 70%),
+            0 0 20px rgb(255 115 250 / 40%);
     }
 
     50% {
-        box-shadow: 0 0 16px rgb(255 115 250 / 90%), 0 0 32px rgb(255 115 250 / 60%);
+        box-shadow:
+            0 0 16px rgb(255 115 250 / 90%),
+            0 0 32px rgb(255 115 250 / 60%);
     }
 }
 
@@ -649,8 +669,6 @@
 }
 
 @keyframes vc-channeltabs-nitro-icon-gradient {
-
-    /* stylelint-disable-next-line rule-empty-line-before */
     0%,
     100% {
         fill: rgb(255 115 250);
@@ -672,14 +690,16 @@
     position: absolute;
     inset: 0;
     border-radius: 11px;
-    background: linear-gradient(135deg,
-            transparent,
-            transparent 25%,
-            rgb(114 137 218) 40%,
-            rgb(88 101 242) 50%,
-            rgb(71 82 196) 60%,
-            transparent 75%,
-            transparent);
+    background: linear-gradient(
+        135deg,
+        transparent,
+        transparent 25%,
+        rgb(114 137 218) 40%,
+        rgb(88 101 242) 50%,
+        rgb(71 82 196) 60%,
+        transparent 75%,
+        transparent
+    );
     background-size: 300% 300%;
     animation: vc-channeltabs-quests-diagonal 5s linear infinite;
     opacity: 0.8;
@@ -697,8 +717,6 @@
 }
 
 @keyframes vc-channeltabs-quests-diagonal {
-
-    /* stylelint-disable-next-line rule-empty-line-before */
     0%,
     40% {
         background-position: 100% 0;
@@ -763,8 +781,10 @@
 }
 
 /* Disable Quests active animations when setting is off */
-.vc-channeltabs-container.vc-channeltabs-no-quests-active-animation .vc-channeltabs-tab-quests-active::before,
-.vc-channeltabs-container.vc-channeltabs-no-quests-active-animation .vc-channeltabs-tab-quests-active::after {
+.vc-channeltabs-container.vc-channeltabs-no-quests-active-animation
+    .vc-channeltabs-tab-quests-active::before,
+.vc-channeltabs-container.vc-channeltabs-no-quests-active-animation
+    .vc-channeltabs-tab-quests-active::after {
     animation: none !important;
     opacity: 0 !important;
 }
@@ -847,8 +867,12 @@
 }
 
 /* Disable tab transitions when any tab is being dragged for smoother reordering */
-.vc-channeltabs-tab-container:has(.vc-channeltabs-tab-dragging) .vc-channeltabs-tab:not(.vc-channeltabs-tab-dragging) {
-    transition: transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94), opacity 0.2s ease, box-shadow 0.2s ease;
+.vc-channeltabs-tab-container:has(.vc-channeltabs-tab-dragging)
+    .vc-channeltabs-tab:not(.vc-channeltabs-tab-dragging) {
+    transition:
+        transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+        opacity 0.2s ease,
+        box-shadow 0.2s ease;
 }
 
 .vc-channeltabs-tab-drop-target {
@@ -856,29 +880,27 @@
 }
 
 .vc-channeltabs-tab-drop-target::before {
-    content: '';
+    content: "";
     position: absolute;
     left: -4px;
     top: 0;
     bottom: 0;
     width: 3px;
-    background: var(--brand-500);
+    background: var(--main-color, var(--brand-experiment, var(--brand-500)));
     border-radius: 3px;
     animation: vc-channeltabs-drop-indicator 0.5s ease-in-out infinite;
 }
 
 @keyframes vc-channeltabs-drop-indicator {
-
-    /* stylelint-disable-next-line rule-empty-line-before */
     0%,
     100% {
         opacity: 0.6;
-        box-shadow: 0 0 8px var(--brand-500);
+        box-shadow: 0 0 8px var(--main-color, var(--brand-experiment, var(--brand-500)));
     }
 
     50% {
         opacity: 1;
-        box-shadow: 0 0 12px var(--brand-500);
+        box-shadow: 0 0 12px var(--main-color, var(--brand-experiment, var(--brand-500)));
     }
 }
 
@@ -887,10 +909,10 @@
 }
 
 /* animation override settings */
-/* stylelint-disable no-descending-specificity */
 
 /* Hover animation - disable if setting is off */
-.vc-channeltabs-container.vc-channeltabs-no-hover-animation .vc-channeltabs-tab:hover:not(.vc-channeltabs-tab-selected) {
+.vc-channeltabs-container.vc-channeltabs-no-hover-animation
+    .vc-channeltabs-tab:hover:not(.vc-channeltabs-tab-selected) {
     transform: none !important;
 }
 
@@ -929,14 +951,19 @@
 }
 
 .vc-channeltabs-container.vc-channeltabs-no-enter-exit-animation .vc-channeltabs-tab {
-    transition: opacity 0.2s ease-out,
+    transition:
+        opacity 0.2s ease-out,
         transform 0.2s ease-in-out,
         background-color 0.15s ease !important;
 }
 
 /* Icon pop animation - disable if setting is off */
-.vc-channeltabs-container.vc-channeltabs-no-icon-pop-animation .vc-channeltabs-tab-selected .vc-channeltabs-icon,
-.vc-channeltabs-container.vc-channeltabs-no-icon-pop-animation .vc-channeltabs-tab-selected .vc-channeltabs-guild-acronym-icon {
+.vc-channeltabs-container.vc-channeltabs-no-icon-pop-animation
+    .vc-channeltabs-tab-selected
+    .vc-channeltabs-icon,
+.vc-channeltabs-container.vc-channeltabs-no-icon-pop-animation
+    .vc-channeltabs-tab-selected
+    .vc-channeltabs-guild-acronym-icon {
     animation: none !important;
 }
 
@@ -959,7 +986,9 @@
 }
 
 /* Close button rotation - disable if setting is off */
-.vc-channeltabs-container.vc-channeltabs-no-close-rotation .vc-channeltabs-tab-selected .vc-channeltabs-close-button:hover {
+.vc-channeltabs-container.vc-channeltabs-no-close-rotation
+    .vc-channeltabs-tab-selected
+    .vc-channeltabs-close-button:hover {
     transform: none !important;
 }
 
@@ -967,7 +996,9 @@
     transform: none !important;
 }
 
-.vc-channeltabs-container.vc-channeltabs-no-close-rotation .vc-channeltabs-tab-selected .vc-channeltabs-close-button:active {
+.vc-channeltabs-container.vc-channeltabs-no-close-rotation
+    .vc-channeltabs-tab-selected
+    .vc-channeltabs-close-button:active {
     transform: none !important;
 }
 
@@ -989,12 +1020,14 @@
 }
 
 /* Mention glow - disable if setting is off */
-.vc-channeltabs-container.vc-channeltabs-no-mention-glow .vc-channeltabs-tab:has([data-has-mention="true"]) {
+.vc-channeltabs-container.vc-channeltabs-no-mention-glow
+    .vc-channeltabs-tab:has([data-has-mention="true"]) {
     animation: none !important;
     box-shadow: 0 1px 3px rgb(0 0 0 / 20%) !important;
 }
 
-.vc-channeltabs-container.vc-channeltabs-no-mention-glow .vc-channeltabs-tab-selected:has([data-has-mention="true"]) {
+.vc-channeltabs-container.vc-channeltabs-no-mention-glow
+    .vc-channeltabs-tab-selected:has([data-has-mention="true"]) {
     box-shadow: 0 1px 3px rgb(0 0 0 / 20%) !important;
 }
 
@@ -1003,7 +1036,9 @@
     transition: none !important;
 }
 
-.vc-channeltabs-container.vc-channeltabs-no-compact-animation .vc-channeltabs-tab-compact .vc-channeltabs-name-text {
+.vc-channeltabs-container.vc-channeltabs-no-compact-animation
+    .vc-channeltabs-tab-compact
+    .vc-channeltabs-name-text {
     transition: none !important;
 }
 
@@ -1012,13 +1047,19 @@
 }
 
 /* Also disable tab-inner padding transition */
-.vc-channeltabs-container.vc-channeltabs-no-compact-animation .vc-channeltabs-tab-compact .vc-channeltabs-tab-inner {
+.vc-channeltabs-container.vc-channeltabs-no-compact-animation
+    .vc-channeltabs-tab-compact
+    .vc-channeltabs-tab-inner {
     transition: none !important;
 }
 
 /* Make close button appear instantly with more specificity */
-.vc-channeltabs-container.vc-channeltabs-no-compact-animation .vc-channeltabs-tab-compact:hover .vc-channeltabs-close-button-compact,
-.vc-channeltabs-container.vc-channeltabs-no-compact-animation .vc-channeltabs-tab-compact.vc-channeltabs-tab-selected .vc-channeltabs-close-button-compact {
+.vc-channeltabs-container.vc-channeltabs-no-compact-animation
+    .vc-channeltabs-tab-compact:hover
+    .vc-channeltabs-close-button-compact,
+.vc-channeltabs-container.vc-channeltabs-no-compact-animation
+    .vc-channeltabs-tab-compact.vc-channeltabs-tab-selected
+    .vc-channeltabs-close-button-compact {
     transition: none !important;
     transition-delay: 0s !important;
 }
@@ -1032,48 +1073,71 @@
     transition: none !important;
 }
 
-.vc-channeltabs-container.vc-channeltabs-no-tab-positioning .vc-channeltabs-tab-container:has(.vc-channeltabs-tab-dragging) .vc-channeltabs-tab:not(.vc-channeltabs-tab-dragging) {
+.vc-channeltabs-container.vc-channeltabs-no-tab-positioning
+    .vc-channeltabs-tab-container:has(.vc-channeltabs-tab-dragging)
+    .vc-channeltabs-tab:not(.vc-channeltabs-tab-dragging) {
     transition: none !important;
 }
 
 /* Compact auto-expand selected - disable if setting is off */
-.vc-channeltabs-container.vc-channeltabs-no-compact-auto-expand .vc-channeltabs-tab-compact.vc-channeltabs-tab-selected .vc-channeltabs-tab-inner {
+.vc-channeltabs-container.vc-channeltabs-no-compact-auto-expand
+    .vc-channeltabs-tab-compact.vc-channeltabs-tab-selected
+    .vc-channeltabs-tab-inner {
     padding-right: 0 !important;
 }
 
-.vc-channeltabs-container.vc-channeltabs-no-compact-auto-expand .vc-channeltabs-tab-compact.vc-channeltabs-tab-selected .vc-channeltabs-name-text {
+.vc-channeltabs-container.vc-channeltabs-no-compact-auto-expand
+    .vc-channeltabs-tab-compact.vc-channeltabs-tab-selected
+    .vc-channeltabs-name-text {
     max-width: 0 !important;
     opacity: 0 !important;
     transform: translateX(-20px) !important;
 }
 
 /* Hide close button on selected compact tabs when auto-expand is disabled */
-.vc-channeltabs-container.vc-channeltabs-no-compact-auto-expand .vc-channeltabs-tab-compact.vc-channeltabs-tab-selected .vc-channeltabs-close-button-compact {
+.vc-channeltabs-container.vc-channeltabs-no-compact-auto-expand
+    .vc-channeltabs-tab-compact.vc-channeltabs-tab-selected
+    .vc-channeltabs-close-button-compact {
     opacity: 0 !important;
     pointer-events: none;
 }
 
 /* Compact hover expansion - disable if setting is off */
-.vc-channeltabs-container.vc-channeltabs-no-compact-hover-expand .vc-channeltabs-tab-compact:hover .vc-channeltabs-tab-inner {
+.vc-channeltabs-container.vc-channeltabs-no-compact-hover-expand
+    .vc-channeltabs-tab-compact:hover
+    .vc-channeltabs-tab-inner {
     padding-right: 0 !important;
 }
 
-.vc-channeltabs-container.vc-channeltabs-no-compact-hover-expand .vc-channeltabs-tab-compact:hover .vc-channeltabs-name-text {
+.vc-channeltabs-container.vc-channeltabs-no-compact-hover-expand
+    .vc-channeltabs-tab-compact:hover
+    .vc-channeltabs-name-text {
     max-width: 0 !important;
     opacity: 0 !important;
     transform: translateX(-20px) !important;
 }
 
 /* Hide close button on hover for compact tabs when hover-expand is disabled */
-.vc-channeltabs-container.vc-channeltabs-no-compact-hover-expand .vc-channeltabs-tab-compact:hover .vc-channeltabs-close-button-compact {
+.vc-channeltabs-container.vc-channeltabs-no-compact-hover-expand
+    .vc-channeltabs-tab-compact:hover
+    .vc-channeltabs-close-button-compact {
     opacity: 0 !important;
     pointer-events: none;
 }
 
 /* Drag and drop visual feedback */
 .vc-channeltabs-bookmarks-drop-target {
-    background-color: color-mix(in srgb, var(--brand-500) 15%, transparent);
-    border: 1px dashed color-mix(in srgb, var(--brand-500) 65%, transparent);
+    background-color: color-mix(
+        in srgb,
+        var(--main-color, var(--brand-experiment, var(--brand-500))) 15%,
+        transparent
+    );
+    border: 1px dashed
+        color-mix(
+            in srgb,
+            var(--main-color, var(--brand-experiment, var(--brand-500))) 65%,
+            transparent
+        );
     border-radius: 6px;
 }
 
@@ -1083,8 +1147,17 @@
 }
 
 .vc-channeltabs-bookmark.vc-channeltabs-bookmark-drop-target {
-    border-color: color-mix(in srgb, var(--brand-500) 70%, var(--border-subtle));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-500) 35%, transparent);
+    border-color: color-mix(
+        in srgb,
+        var(--main-color, var(--brand-experiment, var(--brand-500))) 70%,
+        var(--border-subtle)
+    );
+    box-shadow: inset 0 0 0 1px
+        color-mix(
+            in srgb,
+            var(--main-color, var(--brand-experiment, var(--brand-500))) 35%,
+            transparent
+        );
 }
 
 .vc-channeltabs-bookmark.vc-channeltabs-bookmark-drop-before::before,
@@ -1095,8 +1168,13 @@
     bottom: 3px;
     width: 2px;
     border-radius: 999px;
-    background-color: var(--brand-500);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--brand-500) 30%, transparent);
+    background-color: var(--main-color, var(--brand-experiment, var(--brand-500)));
+    box-shadow: 0 0 0 1px
+        color-mix(
+            in srgb,
+            var(--main-color, var(--brand-experiment, var(--brand-500))) 30%,
+            transparent
+        );
 }
 
 .vc-channeltabs-bookmark.vc-channeltabs-bookmark-drop-before::before {
@@ -1116,10 +1194,24 @@
 }
 
 .vc-channeltabs-bookmark.vc-channeltabs-folder-drop-target {
-    background-color: color-mix(in srgb, var(--brand-500) 22%, transparent);
-    border: 1px solid color-mix(in srgb, var(--brand-500) 80%, var(--border-subtle));
+    background-color: color-mix(
+        in srgb,
+        var(--main-color, var(--brand-experiment, var(--brand-500))) 22%,
+        transparent
+    );
+    border: 1px solid
+        color-mix(
+            in srgb,
+            var(--main-color, var(--brand-experiment, var(--brand-500))) 80%,
+            var(--border-subtle)
+        );
     transform: scale(1.03);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-500) 20%, transparent);
+    box-shadow: 0 0 0 2px
+        color-mix(
+            in srgb,
+            var(--main-color, var(--brand-experiment, var(--brand-500))) 20%,
+            transparent
+        );
 }
 
 .vc-channeltabs-bookmark.vc-channeltabs-folder-expanded {
@@ -1142,13 +1234,18 @@
 
 /* Active bookmark visual indicator */
 .vc-channeltabs-bookmark.vc-channeltabs-bookmark-active {
-    border: 1px solid var(--brand-500);
-    box-shadow: 0 0 4px var(--brand-500);
-    background-color: color-mix(in srgb, var(--brand-500) 15%, transparent);
+    border: 1px solid var(--main-color, var(--brand-experiment, var(--brand-500)));
+    box-shadow: 0 0 4px var(--main-color, var(--brand-experiment, var(--brand-500)));
+    background-color: color-mix(
+        in srgb,
+        var(--main-color, var(--brand-experiment, var(--brand-500))) 15%,
+        transparent
+    );
 }
 
 .vc-channeltabs-bookmark.vc-channeltabs-bookmark-active:hover {
-    box-shadow: 0 0 6px var(--brand-500);
+    box-shadow: 0 0 6px
+        var(--hover-color, var(--main-color, var(--brand-experiment, var(--brand-500))));
 }
 
 /* keybind Settings Styles */
@@ -1207,7 +1304,7 @@
 
 .channelTabs-keybind-button:hover:not(:disabled) {
     background-color: var(--background-mod-subtle);
-    border-color: var(--brand-experiment);
+    border-color: var(--hover-color, var(--main-color, var(--brand-experiment, var(--brand-500))));
     transform: translateY(-1px);
     box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
 }
@@ -1223,16 +1320,18 @@
 }
 
 .channelTabs-keybind-button.listening {
-    background: linear-gradient(135deg, var(--brand-experiment) 0%, var(--brand-experiment-560) 100%);
+    background: linear-gradient(
+        135deg,
+        var(--main-color, var(--brand-experiment, var(--brand-500))) 0%,
+        var(--brand-experiment-560) 100%
+    );
     color: var(--white);
-    border-color: var(--brand-experiment);
+    border-color: var(--main-color, var(--brand-experiment, var(--brand-500)));
     animation: keybind-pulse 1.5s ease-in-out infinite;
-    box-shadow: 0 0 12px var(--brand-experiment);
+    box-shadow: 0 0 12px var(--main-color, var(--brand-experiment, var(--brand-500)));
 }
 
 @keyframes keybind-pulse {
-
-    /* stylelint-disable-next-line rule-empty-line-before */
     0%,
     100% {
         opacity: 1;
@@ -1254,8 +1353,6 @@
 }
 
 @keyframes shake {
-
-    /* stylelint-disable-next-line rule-empty-line-before */
     0%,
     100% {
         transform: translateX(0);
@@ -1320,7 +1417,8 @@
 }
 
 /* directional slide animations for compact mode */
-.vc-channeltabs-tab-compact:not(:hover, .vc-channeltabs-tab-selected) .vc-channeltabs-tab-number-badge[data-position="right"] {
+.vc-channeltabs-tab-compact:not(:hover, .vc-channeltabs-tab-selected)
+    .vc-channeltabs-tab-number-badge[data-position="right"] {
     opacity: 0;
     transform: translateX(-6px) scale(0.95);
     max-width: 0;
@@ -1328,7 +1426,8 @@
     pointer-events: none;
 }
 
-.vc-channeltabs-tab-compact:not(:hover, .vc-channeltabs-tab-selected) .vc-channeltabs-tab-number-badge[data-position="left"] {
+.vc-channeltabs-tab-compact:not(:hover, .vc-channeltabs-tab-selected)
+    .vc-channeltabs-tab-number-badge[data-position="left"] {
     opacity: 0;
     transform: translateX(-6px) scale(0.95);
     max-width: 0;

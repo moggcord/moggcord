@@ -1,3 +1,4 @@
+import "./bootGuard";
 import "./updater";
 import "./ipcPlugins";
 import "./settings";
@@ -6,7 +7,7 @@ import { debounce } from "@shared/debounce";
 import { IpcEvents } from "@shared/IpcEvents";
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeTheme, screen, shell, systemPreferences } from "electron";
 import monacoHtml from "file://monacoWin.html?minify&base64";
-import { existsSync, FSWatcher, mkdirSync, readFileSync, watch, writeFileSync } from "fs";
+import { existsSync, FSWatcher, mkdirSync, mkdtempSync, readFileSync, rmdirSync, watch, writeFileSync } from "fs";
 import { open, readdir, readFile, unlink } from "fs/promises";
 import { join, normalize } from "path";
 
@@ -14,6 +15,7 @@ import { registerCspIpcHandlers } from "./csp/manager";
 import { ALLOWED_PROTOCOLS, DATA_DIR, QUICK_CSS_PATH, SETTINGS_DIR, THEMES_DIR } from "./utils/constants";
 import { makeLinksOpenExternally } from "./utils/externalLinks";
 import { shouldBlockExternalOpen } from "./utils/popoutGuard";
+import { relaunchApp } from "./utils/relaunch";
 
 const RENDERER_CSS_PATH = join(__dirname, "renderer.css");
 const USERPLUGINS_DIR = join(DATA_DIR, "userplugins");
@@ -891,20 +893,7 @@ if (IS_DISCORD_DESKTOP) {
     });
 }
 
-ipcMain.handle(IpcEvents.RELAUNCH_APP, async () => {
-
-    if (process.platform === "win32") {
-        const { spawn } = await import("node:child_process");
-        spawn(process.execPath, process.argv.slice(1), {
-            detached: true,
-            stdio: "ignore"
-        }).unref();
-        app.exit(0);
-        return;
-    }
-    app.relaunch();
-    app.exit(0);
-});
+ipcMain.handle(IpcEvents.RELAUNCH_APP, relaunchApp);
 
 const OFFICIAL_UPDATE_URL = "https://github.com/caedesdev/moggcord/releases/latest/download/Moggcord-Installer.exe";
 

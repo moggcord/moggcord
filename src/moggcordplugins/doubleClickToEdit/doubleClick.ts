@@ -18,7 +18,7 @@ export const modifierOptions = [
 // Double-clicking a link, a button, a mention or a text box keeps doing what it does there
 const INTERACTIVE = "a, button, input, textarea, select, video, audio, [role=button], [role=link], [role=textbox], [contenteditable=true]";
 
-function held(event: MouseEvent, modifier: string) {
+function held(event: MouseEvent, modifier?: string) {
     switch (modifier) {
         case "SHIFT": return event.shiftKey;
         case "CTRL": return event.ctrlKey || event.metaKey;

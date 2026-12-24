@@ -37,11 +37,11 @@ export default definePlugin({
         {
             find: ".handleSendMessage,onResize:",
             replacement: {
-                // https://regex101.com/r/7iswuk/1
-                match: /(?<=channel:\i\}\)\.then\()(?:async )?(\i=>.{0,2000}?let (\i)=\i\.\i\.parse\((\i),.+?\.getSendMessageOptions\(\{.+?\}\)?;)(?=.{0,2000}?(\b\i)\.flags=)(?<=\)\(({.+?})\)\.then.+?)/,
-                replace: (_match, restCode, parsedMessage, channel, replyOptions, extra) => "async " + restCode +
-                    `if(await Vencord.Api.MessageEvents._handlePreSend(${channel}.id,${parsedMessage},${extra},${replyOptions}))` +
-                    "return{shouldClear:false,shouldRefocus:true};"
+                match: /(channel:\i\}\)\.then\()(?:async )?(\i=>.{0,2000}?let (\i)=\i\.\i\.parse\((\i),.+?\.getSendMessageOptions\((\{.+?uploads:(\i).+?\})\),.{0,100}?\};)(?=.{0,2000}?(\b\i)\.flags=)(?<=\)\(({.+?})\)\.then.+?)/,
+                replace: (_, prefix, body, parsedMessage, channel, contentOptions, uploads, options, props) => prefix + "async " + body +
+                    `if(await Vencord.Api.MessageEvents._handlePreSend(${channel}.id,${parsedMessage},${options},${props},${contentOptions}))` +
+                    "return{shouldClear:false,shouldRefocus:true};" +
+                    `if(${options}.attachmentsToUpload?.length)${uploads}=[...${uploads}??[],...${options}.attachmentsToUpload];`
             }
         },
         {

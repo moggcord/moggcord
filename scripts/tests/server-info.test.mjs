@@ -30,8 +30,7 @@ test("the shared modal resolves the standalone dialog instead of another compone
     };
     const module = { exports: {} };
     vm.runInNewContext(modalLookup.code, { module, exports: module.exports, require: name => {
-        assert.equal(name, "@webpack");
-        return webpack;
+        return name === "@components/ConfirmModal" ? {} : webpack;
     } });
     const props = { title: "Server Info", children: "Server details", onClose() {} };
     const dialog = module.exports.Modal(props);
@@ -56,6 +55,7 @@ function setup(initialRoles) {
             return props => createElement(Component, props);
         } },
         "@components/Heading": { Heading: "heading" },
+        "@components/margins": { Margins: {} },
         "@components/Paragraph": { Paragraph: "paragraph" },
         "@utils/css": { classNameFactory: prefix => name => prefix + name },
         "@utils/discord": { getGuildAcronym: () => "TS" },
@@ -73,10 +73,12 @@ function setup(initialRoles) {
             TabBar: Object.assign(() => null, { Item: "tab" }),
             Timestamp: "timestamp",
             useEffect() {},
+            useRef: () => ({ current: null }),
             useState: initial => [initial, () => {}],
             useStateFromStores: (stores, select) => { subscriptions.push(stores); return select(); }
         },
-        ".": { settings: { store: { sorting: "none" } } }
+        ".": { settings: { store: { sorting: "none" } } },
+        "./UserRow": { UserRow: "user-row" }
     };
     const module = { exports: {} };
     vm.runInNewContext(compiled.code, { module, exports: module.exports, React: { createElement }, require: name => {

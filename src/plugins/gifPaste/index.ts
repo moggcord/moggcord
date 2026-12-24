@@ -16,12 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-import { isPluginEnabled } from "@api/PluginManager";
-import betterGifPicker from "@plugins/betterGifPicker";
 import { Devs } from "@utils/constants";
-import { insertTextIntoChatInputBox } from "@utils/discord";
 import definePlugin from "@utils/types";
-import { ExpressionPickerStore } from "@webpack/common";
 
 export default definePlugin({
     name: "GifPaste",
@@ -30,20 +26,10 @@ export default definePlugin({
     authors: [Devs.Ven],
 
     patches: [{
-        find: "handleSelectGIF=",
+        find: ".insertGIF(",
         replacement: {
-            match: /handleSelectGIF=(\i)=>\{/,
-            replace: "$&if (!this?.props?.className) return $self.handleSelect($1);"
+            match: /(?<=\.shiftKey===!0\|\|)/,
+            replace: "true||"
         }
-    }],
-
-    handleSelect(gif?: { url: string; }) {
-        if (gif) {
-            insertTextIntoChatInputBox(gif.url + " ");
-
-            if (!(isPluginEnabled(betterGifPicker.name) && betterGifPicker.settings.store.keepOpen)) {
-                ExpressionPickerStore.closeExpressionPicker();
-            }
-        }
-    }
+    }]
 });

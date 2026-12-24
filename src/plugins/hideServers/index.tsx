@@ -19,7 +19,7 @@ import { EquicordDevs } from "@utils/constants";
 import definePlugin from "@utils/types";
 import { Guild } from "@vencord/discord-types";
 import { findStoreLazy } from "@webpack";
-import { Menu, React, useStateFromStores } from "@webpack/common";
+import { Menu, React, SelectedGuildStore, useStateFromStores } from "@webpack/common";
 
 import hiddenServersButton from "./components/HiddenServersButton";
 import { HiddenServersStore } from "./HiddenServersStore";
@@ -119,13 +119,17 @@ export default definePlugin({
                     replace: "$self.useFilteredGuilds($1)$2"
                 },
                 {
-                    match: /let{disableAppDownload.{0,10}isPlatformEmbedded/,
+                    match: /let.{0,10}{disableAppDownload:\i=\i\.isPlatformEmbedded/,
                     replace: "$self.useStore();$&",
+                },
+                {
+                    match: /(?<=getNode\((\i)\);if\(\i\?\.parentId==null\)break;\i=this\.nodeRefs\[)(?=\i\.parentId\])/,
+                    replace: "$1="
                 }
             ]
         },
         {
-            find: "#{intl::QUICKSWITCHER_PROTIP}",
+            find: "#{intl::MfbDzS::raw}",
             replacement: {
                 match: /(?<=renderResults\(\){.{0,100})let{query/,
                 replace: "this.props.results = $self.filteredGuildResults(this.props.results);$&",
@@ -155,9 +159,12 @@ export default definePlugin({
             (old, newer) => old.size === newer.size
         );
 
+        if (!(hiddenGuilds instanceof Set)) return guilds;
+
+        const selectedGuildId = SelectedGuildStore.getGuildId()?.toString();
+
         return guilds.flatMap(guild => {
-            if (!(hiddenGuilds instanceof Set)) return [guild];
-            if (guild.type === "guild" && hiddenGuilds.has(guild.id.toString())) {
+            if (guild.type === "guild" && hiddenGuilds.has(guild.id.toString()) && guild.id.toString() !== selectedGuildId) {
                 return [];
             }
 
@@ -165,14 +172,15 @@ export default definePlugin({
                 return [];
             }
 
-            const newGuild = Object.assign({}, guild);
-            newGuild.children = guild.children.filter(
+            const newChildren = guild.children.filter(
                 child =>
-                    !hiddenGuilds.has(child.id.toString()) &&
-                    !(child.type === "folder" && hiddenGuilds.has("folder-" + child.id.toString()))
+                    child.id.toString() === selectedGuildId ||
+                    (!hiddenGuilds.has(child.id.toString()) &&
+                        !(child.type === "folder" && hiddenGuilds.has("folder-" + child.id.toString())))
             );
+            if (newChildren.length === guild.children.length) return [guild];
 
-            return [newGuild];
+            return [{ ...guild, children: newChildren }];
         });
     },
 
@@ -182,7 +190,7 @@ export default definePlugin({
             if (result?.record?.guild_id && hiddenGuilds.has(result.record.guild_id)) {
                 return false;
             }
-            if (result.type === "GUILD" && hiddenGuilds.has(result.record!.id!)) {
+            if (result.type === "GUILD" && result.record?.id && hiddenGuilds.has(result.record.id)) {
                 return false;
             }
             return true;

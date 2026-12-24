@@ -7,13 +7,18 @@
 import "./colorStyles.css";
 
 import { classNameFactory } from "@utils/css";
-import { findByCodeLazy } from "@webpack";
 import { ColorPicker, useMemo } from "@webpack/common";
 
-// TinyColor is completely unmangled and it's duplicated in two modules! Fun!
-const TinyColor: tinycolor.Constructor = findByCodeLazy("this._gradientType=");
-
 const cl = classNameFactory("vc-usercss-settings-color-");
+
+function parseColor(color: string) {
+    const context = new OffscreenCanvas(1, 1).getContext("2d")!;
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+
+    const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+    return red << 16 | green << 8 | blue;
+}
 
 interface Props {
     label: string;
@@ -28,7 +33,7 @@ export function SettingColorComponent({ label, name, themeSettings }: Props) {
         themeSettings[name] = corrected;
     }
 
-    const normalizedValue = useMemo(() => parseInt(TinyColor(themeSettings[name]).toHex(), 16), [themeSettings[name]]);
+    const normalizedValue = useMemo(() => parseColor(themeSettings[name]), [themeSettings[name]]);
 
     return (
         <section>

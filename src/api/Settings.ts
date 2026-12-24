@@ -37,6 +37,12 @@ export type SettingsPluginUiElements = {
     [id: string]: SettingsPluginUiElement;
 };
 
+export interface PluginProfile {
+    id: string;
+    name: string;
+    plugins: string[];
+}
+
 export interface Settings {
     autoUpdate: boolean;
     autoUpdateNotification: boolean;
@@ -75,6 +81,7 @@ export interface Settings {
             [setting: string]: any;
         };
     };
+    pluginProfiles: PluginProfile[];
 
     uiElements: {
         messagePopoverButtons: SettingsPluginUiElements;
@@ -126,6 +133,7 @@ const DefaultSettings: Settings = {
     disableMinSize: false,
     winNativeTitleBar: false,
     plugins: {},
+    pluginProfiles: [],
 
     uiElements: {
         chatBarButtons: {},

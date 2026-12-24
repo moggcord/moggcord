@@ -8,7 +8,7 @@ import { Button } from "@components/Button";
 import { Heading } from "@components/Heading";
 import { SettingsTab, wrapTab } from "@components/settings";
 import { TooltipContainer } from "@components/TooltipContainer";
-import { iconsModule } from "@plugins/_core/concatenatedModules";
+import { iconsModule, loadAllIcons } from "@plugins/_core/concatenatedModules";
 import { debounce } from "@shared/debounce";
 import { Margins } from "@utils/margins";
 import { classes } from "@utils/misc";
@@ -64,7 +64,16 @@ function IconsTab() {
     const [search, setSearch] = useState("");
     const [searchByFunction, setSearchByFunction] = useState(false);
 
-    const icons = useMemo(() => getIcons(), []);
+    const [icons, setIcons] = useState(getIcons);
+
+    useEffect(() => {
+        let isOpen = true;
+        loadAllIcons().then(() => {
+            cachedIcons = null;
+            if (isOpen) setIcons(getIcons());
+        });
+        return () => { isOpen = false; };
+    }, []);
 
     const debouncedSetSearch = useMemo(
         () => debounce((query: string) => setSearch(query), 150),

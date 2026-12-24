@@ -84,7 +84,7 @@ export async function importSettings(data: string, type: BackupType = "all", clo
                 throw new Error("Invalid Settings. Plugin settings is required for this import try a different one.");
 
             if (parsed.settings) {
-                deepMerge(PlainSettings, parsed.settings);
+                deepMerge(PlainSettings, stripSensitiveData(parsed.settings));
                 await VencordNative.settings.set(PlainSettings);
             }
             if (parsed.quickCss) await VencordNative.quickCss.set(parsed.quickCss);
@@ -94,7 +94,7 @@ export async function importSettings(data: string, type: BackupType = "all", clo
         case "plugins": {
             if (!parsed.settings) throw new Error("Plugin settings missing");
 
-            deepMerge(PlainSettings, parsed.settings);
+            deepMerge(PlainSettings, stripSensitiveData(parsed.settings));
             await VencordNative.settings.set(PlainSettings);
             break;
         }
@@ -113,6 +113,8 @@ export async function importSettings(data: string, type: BackupType = "all", clo
     }
 }
 
+const SNAPSHOTS_KEY = "Moggcord_settingsSnapshots";
+
 // Champs sensibles à ne jamais exporter
 const SENSITIVE_PLUGIN_KEYS = new Set([
     "apiKey",
@@ -126,9 +128,29 @@ const SENSITIVE_PLUGIN_KEYS = new Set([
     "customUploaderFileFormName",
     "customUploaderName",
     "customUploaderResponseType",
+    "sharedUsers",
+    "savedPasswords",
+    "vpsUrl",
+    "vpsPassword",
+    "lastFMApiKey",
+    "serviceUrl",
+    "sharexConfig",
+    "corsProxyUrl",
+    "ziplineToken",
+    "ezHostKey",
+    "nestToken",
+    "s3Endpoint",
+    "s3AccessKeyId",
+    "s3SecretAccessKey",
+    "s3SessionToken",
+    "catboxUserhash",
+    "catboxUserHash",
+    "gofileToken",
+    "pixelVaultKey",
+    "pixelDrainKey",
 ]);
 
-function stripSensitiveData(settings: any): any {
+export function stripSensitiveData(settings: any): any {
     if (!settings?.plugins) return settings;
     const stripped = JSON.parse(JSON.stringify(settings));
     for (const pluginName in stripped.plugins) {
@@ -148,7 +170,7 @@ export async function exportSettings({ syncDataStore = true, type = "all", minif
 
     if (syncDataStore) {
         try {
-            dataStore = await DataStore.entries();
+            dataStore = (await DataStore.entries()).filter(([key]) => key !== SNAPSHOTS_KEY);
         } catch (err) {
             logger.error("Failed to read DataStore entries:", err);
 
@@ -215,7 +237,7 @@ export async function uploadSettingsBackup(type: BackupType = "all", showToast =
         const parsed = JSON.parse(data);
         if (!isSafeObject(parsed)) throw new Error("Unsafe Settings");
         if ((type === "all" || type === "plugins") && parsed?.settings?.plugins != null) {
-            const report = inspectPluginImport(parsed.settings.plugins, Plugins, ExcludedPlugins, PlainSettings.plugins);
+            const report = inspectPluginImport(parsed.settings.plugins, Plugins, ExcludedPlugins, PlainSettings.plugins, SENSITIVE_PLUGIN_KEYS);
             await reviewPluginImport(report, () => importSettings(data, type));
         } else {
             await importSettings(data, type);

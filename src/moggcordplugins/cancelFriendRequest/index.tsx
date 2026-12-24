@@ -1,157 +1,95 @@
 /*
- * Equicord, a Discord client mod
- * Copyright (c) 2024 Nightcord contributors
+ * Vencord, a Discord client mod
+ * Copyright (c) 2026 Vendicated and contributors
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import { EquicordDevs } from "@utils/constants";
+import { t } from "@utils/i18n";
 import definePlugin from "@utils/types";
+import { RelationshipType } from "@vencord/discord-types/enums";
 import { findByPropsLazy } from "@webpack";
-import { RelationshipStore, Toasts } from "@webpack/common";
+import { Menu, RelationshipStore } from "@webpack/common";
 
-const RelationshipActions = findByPropsLazy("removeFriend", "sendFriendRequest");
+const RelationshipActions = findByPropsLazy("cancelFriendRequest", "addRelationship");
 
-// RelationshipType 4 = OUTGOING_REQUEST
-const OUTGOING_REQUEST = 4;
-
-function cancelRequest(userId: string) {
-    try {
-        RelationshipActions.removeFriend(userId);
-        Toasts.show({
-            message: "Friend request canceled ✓",
-            type: Toasts.Type.SUCCESS,
-            id: Toasts.genId(),
-        });
-    } catch (e) {
-        console.error("[CancelFriendRequest] Error:", e);
-    }
+function isOutgoingFriendRequest(userId: string) {
+    return RelationshipStore.getRelationshipType(userId) === RelationshipType.OUTGOING_REQUEST;
 }
 
-function getUserIdFromOutgoingRelationships(): string | null {
-    try {
-        const rels = (RelationshipStore as any).getRelationships?.() ?? {};
-        for (const [uid, type] of Object.entries(rels)) {
-            if (type === OUTGOING_REQUEST) return uid;
-        }
-    } catch {}
-    return null;
+function cancelOutgoingFriendRequest(userId: string) {
+    if (!isOutgoingFriendRequest(userId)) return;
+    return RelationshipActions.cancelFriendRequest(userId);
 }
 
-let observer: MutationObserver | null = null;
-let scanQueued = false;
-const EDITOR_SELECTOR = "[data-slate-editor], textarea, input, [contenteditable=\"true\"], [role=\"textbox\"]";
+const userContextPatch: NavContextMenuPatchCallback = (children, { user }) => {
+    if (!user || !isOutgoingFriendRequest(user.id)) return;
 
-function queueScan(root?: HTMLElement) {
-    if (root instanceof HTMLElement) {
-        scan(root);
-        return;
-    }
-    if (scanQueued) return;
-    scanQueued = true;
-    requestAnimationFrame(() => {
-        scanQueued = false;
-        scan(document);
-    });
-}
-
-function scanAddedNode(node: Node) {
-    if (!(node instanceof HTMLElement)) return;
-    if (node.closest(EDITOR_SELECTOR)) return;
-    if (node.matches?.('button[aria-label="Outgoing Friend Request"], button[disabled][class*="secondary"]')) {
-        scan(node);
-        return;
-    }
-    if (node.querySelector?.('button[aria-label="Outgoing Friend Request"], button[disabled][class*="secondary"]')) {
-        scan(node);
-    }
-}
-
-function patchBtn(btn: HTMLElement, userId: string) {
-    if (btn.dataset.cfp) return;
-    btn.dataset.cfp = "1";
-    btn.addEventListener("click", (e: MouseEvent) => {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        cancelRequest(userId);
-    }, true);
-    // Retirer le disabled si présent pour que le clic soit possible
-    btn.removeAttribute("disabled");
-    btn.style.cursor = "pointer";
-    btn.style.opacity = "1";
-}
-
-function scan(root: Document | Element = document) {
-    // ── Cas 1 : popup profil ─────────────────────────────────────────────────
-    // aria-label="Outgoing Friend Request" — invariant quelle que soit la langue UI
-    root.querySelectorAll<HTMLElement>('button[aria-label="Outgoing Friend Request"]').forEach(btn => {
-        // Trouver le userId via le container du profil
-        const profileContainer = btn.closest("[class*='profileButtons']") 
-            ?? btn.closest("[class*='profileHeader']")
-            ?? btn.closest("[class*='inner']");
-        if (!profileContainer) return;
-
-        // Chercher un avatar avec CDN Discord qui contient le userId
-        const wholeModal = btn.closest("[class*='modal'], [class*='userPopout'], [class*='profileBody']")
-            ?? document;
-        const avatarImg = wholeModal?.querySelector?.("img[src*='cdn.discordapp.com/avatars/']");
-        if (avatarImg) {
-            const m = avatarImg.getAttribute("src")?.match(/avatars\/(\d+)\//);
-            if (m) { patchBtn(btn, m[1]); return; }
-        }
-        // Fallback : chercher via les relations en attente (si 1 seule demande sortante)
-        const uid = getUserIdFromOutgoingRelationships();
-        if (uid) patchBtn(btn, uid);
-    });
-
-    // ── Cas 2 : DM header ────────────────────────────────────────────────────
-    // Le bouton "Friend Request Sent" est disabled + secondary dans le header DM
-    // Structure : div.container_b50d96 > div.inline_b50d96 > button[disabled].secondary
-    root.querySelectorAll<HTMLElement>('button[disabled][class*="secondary"]').forEach(btn => {
-        // Vérifier qu'on est bien dans un header de DM (pas ailleurs)
-        const container = btn.closest("[class*='container_b50d96'], [class*='dmWelcome'], [class*='privateChannelEmptyMessage']");
-        if (!container) return;
-
-        // Récupérer le userId via l'avatar dans ce header
-        const avatarImg = container.querySelector("img[src*='cdn.discordapp.com/avatars/']");
-        if (avatarImg) {
-            const m = avatarImg.getAttribute("src")?.match(/avatars\/(\d+)\//);
-            if (m) {
-                const relType = (RelationshipStore as any).getRelationshipType(m[1]);
-                if (relType === OUTGOING_REQUEST) { patchBtn(btn, m[1]); return; }
-            }
-        }
-
-        // Fallback : via les relations sortantes
-        const uid = getUserIdFromOutgoingRelationships();
-        if (uid) {
-            const relType = (RelationshipStore as any).getRelationshipType(uid);
-            if (relType === OUTGOING_REQUEST) patchBtn(btn, uid);
-        }
-    });
-}
+    children.push(
+        <Menu.MenuItem
+            id="vc-cancel-outgoing-friend-request"
+            label={t("Cancel Outgoing Friend Request")}
+            action={() => cancelOutgoingFriendRequest(user.id)}
+        />
+    );
+};
 
 export default definePlugin({
     name: "CancelFriendRequest",
-    enabledByDefault: true,
-    description: "Cancels a pending friend request by clicking the button again.",
-    authors: [{ name: "Moggcord", id: 0n }],
+    description: "Adds a way to cancel outgoing friend requests from profiles.",
+    authors: [EquicordDevs.omaw],
 
-    start() {
-        observer = new MutationObserver(mutations => {
-            for (const m of mutations) {
-                for (const node of m.addedNodes) scanAddedNode(node);
+    contextMenus: {
+        "user-profile-overflow-menu": userContextPatch
+    },
+
+    patches: [
+        {
+            find: "#{intl::rQSndv::raw}",
+            replacement: {
+                match: /variant:"primary",.{0,50}#{intl::ADD_FRIEND_BUTTON_AFTER}\)/,
+                replace: "...$self.getCancelFriendRequestTextButtonProps(arguments[0].user.id)"
             }
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
-        queueScan();
-        console.log("[CancelFriendRequest] Started ✓");
+        },
+        {
+            find: "#{intl::FRIENDS_REQUEST_STATUS_OUTGOING}",
+            group: true,
+            replacement: [
+                {
+                    match: /(?<=\i=\{icon:(\i),.{0,100}\.\.\.\i)(?=\};return 0===)/g,
+                    replace: ",...$self.getCancelFriendRequestIconButtonProps(arguments[0],$1)"
+                },
+                {
+                    match: /disabled:!0(?=.{0,25}targetElementRef:)/g,
+                    replace: "disabled:!$self.isOutgoingButton(arguments[0])"
+                }
+            ]
+        }
+    ],
+
+    isOutgoingButton({ relationshipType, hasOutgoingPendingGameFriends }) {
+        return relationshipType === RelationshipType.OUTGOING_REQUEST || hasOutgoingPendingGameFriends === true;
     },
 
-    stop() {
-        observer?.disconnect();
-        observer = null;
-        document.querySelectorAll<HTMLElement>("[data-cfp]").forEach(el => {
-            delete el.dataset.cfp;
-        });
-        console.log("[CancelFriendRequest] Stopped.");
+    getCancelFriendRequestTextButtonProps(userId: string) {
+        return {
+            variant: "critical-secondary",
+            onClick: () => cancelOutgoingFriendRequest(userId),
+            text: t("Cancel Outgoing Friend Request")
+        };
     },
+
+    getCancelFriendRequestIconButtonProps(context, Icon) {
+        if (!this.isOutgoingButton(context)) return {};
+
+        return {
+            "aria-label": t("Cancel Outgoing Friend Request"),
+            disabled: false,
+            icon: Icon ? (iconProps: Record<string, unknown>) => <Icon {...iconProps} color="var(--status-danger)" /> : undefined,
+            tooltipText: t("Cancel Outgoing Friend Request"),
+            variant: "critical-secondary",
+            onClick: () => cancelOutgoingFriendRequest(context?.user?.id)
+        };
+    }
 });

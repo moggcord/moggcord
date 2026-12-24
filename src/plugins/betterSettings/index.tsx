@@ -9,11 +9,12 @@ import { disableStyle, enableStyle } from "@api/Styles";
 import { buildPluginMenuEntries, buildThemeMenuEntries } from "@moggcordplugins/equicordToolbox/menu";
 import { Devs } from "@utils/constants";
 import { classNameFactory } from "@utils/css";
+import { getIntlMessage } from "@utils/discord";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType } from "@utils/types";
 import { findCssClassesLazy } from "@webpack";
 import { ComponentDispatch, FocusLock, Menu, useEffect, useRef } from "@webpack/common";
-import type { HTMLAttributes, ReactNode } from "react";
+import type { HTMLAttributes, ReactElement, ReactNode } from "react";
 
 import fullHeightStyle from "./fullHeightContext.css?managed";
 
@@ -135,11 +136,17 @@ export default definePlugin({
             predicate: () => settings.store.disableFade
         },
         { // Disable initial and exit delay for settings menu
-            find: "headerId:void 0,headerIdIsManaged:!1",
-            replacement: {
-                match: /let (\i)=300/,
-                replace: "let $1=0"
-            },
+            find: '||"replace"===',
+            replacement: [
+                {
+                    match: /300(?=\*!\i)/g,
+                    replace: "0"
+                },
+                {
+                    match: /(?<=setTimeout\(\(\)=>\i\(\),)300(?=\))/,
+                    replace: "0"
+                }
+            ],
             predicate: () => settings.store.disableFade
         },
         { // Load menu TOC eagerly
@@ -155,9 +162,9 @@ export default definePlugin({
             predicate: () => settings.store.organizeMenu,
             replacement: [
                 {
-                    match: /children:\[(\i),(?<=\1=(?:function|.{0,30}\.openUserSettings).+?)/, // TODO .{0,30}\.openUserSettings is stable compat
-                    replace: "children:[$self.transformSettingsEntries($1),",
-                },
+                    match: /children:\[(\i),null!=(\i).{0,30}\}\)(?:,(\i))?\](?<=\1=function.+?)/,
+                    replace: "children:$self.transformSettingsEntries([$1,$2,$3])",
+                }
             ]
         },
     ],
@@ -177,12 +184,19 @@ export default definePlugin({
         return <Layer {...props} />;
     },
 
-    transformSettingsEntries(list) {
+    transformSettingsEntries(list: ReactElement<any>[]): ReactNode[] {
         const items: ReactNode[] = [];
+        const SECTION_NAMES: Record<string, string> = {
+            user_section: getIntlMessage("USER_SETTINGS"),
+            utility_section: getIntlMessage("USER_SETTINGS_KEYBINDS_MISCELLANEOUS_SECTION_TITLE")
+        };
 
-        for (const item of list) {
+        const flat = list.flat(Infinity);
+        let logout: ReactNode = null;
+
+        for (const item of flat) {
+            if (!item?.props) continue;
             const { key, props } = item;
-            if (!props) continue;
 
             if (key === "equicord_plugins" || key === "equicord_themes") {
                 const children = key === "equicord_plugins"
@@ -194,10 +208,14 @@ export default definePlugin({
                         {children}
                     </Menu.MenuItem>
                 );
-            } else if (key.endsWith("_section") && props.label) {
+            } else if ((key?.endsWith("_section") || key === "playgrounds") && (props.label ?? SECTION_NAMES[key])) {
+                const children: any = [].concat(props.children ?? []).flat(Infinity);
+                const logoutItem = children.find(c => c?.key === "logout_sidebar_item");
+                if (logoutItem) logout = <Menu.MenuItem key={logoutItem.key} {...logoutItem.props} />;
+
                 items.push(
-                    <Menu.MenuItem key={key} label={props.label} id={props.label}>
-                        {this.transformSettingsEntries(props.children)}
+                    <Menu.MenuItem key={key} label={props.label ?? SECTION_NAMES[key]} id={props.label ?? SECTION_NAMES[key]}>
+                        {this.transformSettingsEntries(children.filter(c => c?.key !== "logout_sidebar_item"))}
                     </Menu.MenuItem>
                 );
             } else {
@@ -205,6 +223,7 @@ export default definePlugin({
             }
         }
 
+        if (logout) items.push(logout);
         return items;
     }
 });

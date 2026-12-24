@@ -148,10 +148,11 @@ let origAccept: Function | null = null;
 
 function patchAcceptFriend() {
     try {
-        const RA = find(filters.byProps("acceptFriend", "addFriend"), { isIndirect: true }) as any;
+        const RA = find(filters.byProps("acceptFriendRequest", "cancelFriendRequest"), { isIndirect: true }) as any;
         if (!RA || origAccept) return;
-        origAccept = RA.acceptFriend;
-        RA.acceptFriend = async function (userId: string, ...args: any[]) {
+        origAccept = RA.acceptFriendRequest;
+        RA.acceptFriendRequest = async function (request: { userId: string; }, ...args: any[]) {
+            const { userId } = request;
             if (fakeState.get(userId) === "pending") {
                 fakeState.set(userId, "accepted");
                 touchFakeState();
@@ -163,7 +164,7 @@ function patchAcceptFriend() {
                 syncFakeRelationships();
                 return;
             }
-            return origAccept!.call(this, userId, ...args);
+            return origAccept!.call(this, request, ...args);
         };
     } catch (e) { console.warn("[FF] patchAcceptFriend:", e); }
 }
@@ -171,8 +172,8 @@ function patchAcceptFriend() {
 function unpatchAcceptFriend() {
     try {
         if (!origAccept) return;
-        const RA = find(filters.byProps("acceptFriend", "addFriend"), { isIndirect: true }) as any;
-        if (RA) RA.acceptFriend = origAccept;
+        const RA = find(filters.byProps("acceptFriendRequest", "cancelFriendRequest"), { isIndirect: true }) as any;
+        if (RA) RA.acceptFriendRequest = origAccept;
         origAccept = null;
     } catch { }
 }
@@ -598,43 +599,6 @@ async function fakeMessageRequestGuild(guildId: string) {
     });
 }
 
-let MessageRequestStore: any = null;
-let origGetRequests: Function | null = null;
-let origHasRequest: Function | null = null;
-
-const fakeMessageRequests = new Map<string, { user: any; channelId: string; msgId: string; timestamp: string; }>();
-
-function patchMessageRequestStore() {
-    if (MessageRequestStore) return;
-    try {
-        const store = find(filters.byProps("getRequests", "hasRequest"), { isIndirect: true }) as any;
-
-        if (!store) return;
-        MessageRequestStore = store;
-
-        if (typeof store.getRequests === "function" && !origGetRequests) {
-            origGetRequests = store.getRequests;
-            store.getRequests = function () {
-                const real = origGetRequests!.call(this) ?? {};
-                for (const [channelId, data] of fakeMessageRequests) {
-                    real[channelId] = { channelId, requesterId: data.user.id };
-                }
-                return real;
-            };
-        }
-
-        if (typeof store.hasRequest === "function" && !origHasRequest) {
-            origHasRequest = store.hasRequest;
-            store.hasRequest = function (channelId: string) {
-                if (fakeMessageRequests.has(channelId)) return true;
-                return origHasRequest!.call(this, channelId);
-            };
-        }
-    } catch (e) {
-        console.warn("[FF] patchMessageRequestStore:", e);
-    }
-}
-
 async function sendIncomingMessageRequest(user: any) {
     const ChannelClass = getChannelClass();
     const msgId = makeSnowflake();
@@ -834,20 +798,16 @@ export default definePlugin({
             find: '"FriendsStore"',
             replacement: [
                 {
-                    match: /case (\i\.\i)\.PENDING:return (\i)\.type===(\i\.\i\.INCOMING_REQUEST)/,
-                    replace: "case $1.PENDING:return $2.type===$3||$self.isFakePending($2.userId)",
+                    match: /(?<=case \i\.\i\.PENDING:return )(?=(\i)\.type===)/,
+                    replace: "$self.isFakePending($1.userId)||",
                 },
                 {
-                    match: /case (\i\.\i)\.ALL:return (\i)\.type===1/,
-                    replace: "case $1.ALL:return $2.type===1&&!$self.isFakePending($2.userId)",
+                    match: /(?<=case \i\.\i\.ALL:default:return )(?=(\i)\.type===)/,
+                    replace: "!$self.isFakePending($1.userId)&&",
                 },
                 {
-                    match: /case (\i\.\i)\.ONLINE:return (\i)\.type===1&&(\i)\.status/,
-                    replace: "case $1.ONLINE:return $2.type===1&&!$self.isFakePending($2.userId)&&$3.status",
-                },
-                {
-                    match: /(?<=case (\i\.\i)\.SUGGESTIONS:return \d+===(\i)\.type)/,
-                    replace: ";case $1.PENDING:return $2.type===3||$self.isFakePending($2.userId)",
+                    match: /(?<=case \i\.\i\.ONLINE:return )(?=(\i)\.type===)/,
+                    replace: "!$self.isFakePending($1.userId)&&",
                 },
             ],
         },
@@ -857,7 +817,6 @@ export default definePlugin({
         patchStore();
         patchChannelStore();
         patchAcceptFriend();
-        patchMessageRequestStore();
         addContextMenuPatch("user-context", userContextPatch);
         addContextMenuPatch("guild-context", guildContextPatch);
 

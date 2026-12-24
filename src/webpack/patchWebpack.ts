@@ -9,11 +9,12 @@ import { traceFunctionWithResults } from "@debug/Tracer";
 import { makeLazy } from "@utils/lazy";
 import { Logger } from "@utils/Logger";
 import { interpolateIfDefined } from "@utils/misc";
+import { wrapFactorySource } from "@utils/patches";
 import { Patch, PatchReplacement } from "@utils/types";
 import { WebpackRequire } from "@vencord/discord-types/webpack";
 
-import { AnyModuleFactory, AnyWebpackRequire, MaybePatchedModuleFactory, PatchedModuleFactory } from "./types";
-import { _blacklistBadModules, _initWebpack, factoryListeners, findModuleFactory, moduleListeners, waitForSubscriptions, wreq } from "./webpack";
+import { AnyModuleFactory, AnyWebpackRequire, MaybePatchedModuleFactory } from "./types";
+import { _blacklistBadModules, _initWebpack, factoryListeners, moduleListeners, waitForSubscriptions, wreq } from "./webpack";
 
 export const patches = [] as Patch[];
 export const brokenPatchPlugins = new Set<string>();
@@ -28,32 +29,7 @@ export const allWebpackInstances = new Set<AnyWebpackRequire>();
 export const patchTimings = [] as Array<[plugin: string, moduleId: PropertyKey, match: PatchReplacement["match"], totalTime: number]>;
 
 export const getBuildNumber = makeLazy(() => {
-    try {
-        function matchBuildNumber(factoryStr: string) {
-            const buildNumberMatch = factoryStr.match(/"Trying to open a changelog for an invalid build number (\d+?)"\)/);
-            if (buildNumberMatch == null) {
-                return -1;
-            }
-
-            return Number(buildNumberMatch[1]);
-        }
-
-        const hardcodedFactoryStr = String(wreq.m[927815]);
-        if (hardcodedFactoryStr.includes("Trying to open a changelog for an invalid build number")) {
-            const hardcodedBuildNumber = matchBuildNumber(hardcodedFactoryStr);
-
-            if (hardcodedBuildNumber !== -1) {
-                return hardcodedBuildNumber;
-            }
-        } else if (IS_DEV || IS_REPORTER) {
-            logger.error("Hardcoded build number module id is invalid");
-        }
-
-        const moduleFactory = findModuleFactory("Trying to open a changelog for an invalid build number");
-        return matchBuildNumber(String(moduleFactory));
-    } catch {
-        return -1;
-    }
+    return Number(window.GLOBAL_ENV?.BUILD_NUMBER ?? -1);
 });
 
 export function getFactoryPatchedSource(moduleId: PropertyKey, webpackRequire = wreq as AnyWebpackRequire) {
@@ -205,25 +181,21 @@ define(Function.prototype, "m", {
 
             // Overwrite Webpack's defineExports function to define the export descriptors configurable.
             // This is needed so we can later blacklist specific exports from Webpack search by making them non-enumerable
-            this.d = function (exports, definition, values) {
-                for (const key in definition) {
-                    if (Object.hasOwn(definition, key) && !Object.hasOwn(exports, key)) {
-                        Object.defineProperty(exports, key, {
-                            enumerable: true,
-                            configurable: true,
-                            get: definition[key],
-                        });
+            this.d = function (exports, getters, values) {
+                const defineProps = (definitions: Record<PropertyKey, any> | undefined, kind: "get" | "value") => {
+                    for (const key in definitions) {
+                        if (Object.hasOwn(definitions, key) && !Object.hasOwn(exports, key)) {
+                            Object.defineProperty(exports, key, {
+                                enumerable: true,
+                                configurable: true,
+                                [kind]: definitions[key]
+                            });
+                        }
                     }
-                }
-                for (const key in values) {
-                    if (Object.hasOwn(values, key) && !Object.hasOwn(exports, key)) {
-                        Object.defineProperty(exports, key, {
-                            enumerable: true,
-                            configurable: true,
-                            value: values[key],
-                        });
-                    }
-                }
+                };
+
+                defineProps(getters, "get");
+                defineProps(values, "value");
             };
         };
     }
@@ -260,18 +232,18 @@ const moduleFactoriesHandler: ProxyHandler<AnyWebpackRequire["m"]> = {
 // The proxy for patching lazily and/or running factories with our wrapper.
 const moduleFactoryHandler: ProxyHandler<MaybePatchedModuleFactory> = {
     apply(target, thisArg: unknown, argArray: Parameters<AnyModuleFactory>) {
-        // If SYM_ORIGINAL_FACTORY exists in the proxy target, it means the proxy target is already a patched factory.
-        // In that case, just run it.
-        if (target[SYM_ORIGINAL_FACTORY] != null) {
-            return runFactoryWithWrap(target as PatchedModuleFactory, thisArg, argArray);
-        }
-
         // SAFETY: Factories have `name` as their key in the module factories object, and that is always their module id.
         const moduleId: string = target.name;
 
+        // If SYM_ORIGINAL_FACTORY exists in the proxy target, it means the proxy target is already a patched factory.
+        // In that case, just run it.
+        if (target[SYM_ORIGINAL_FACTORY] != null) {
+            return runFactoryWithWrap(target, moduleId, thisArg, argArray);
+        }
+
         // Patch the proxy target, which is the original factory.
         const patchedFactory = patchFactory(moduleId, target);
-        return runFactoryWithWrap(patchedFactory, thisArg, argArray);
+        return runFactoryWithWrap(patchedFactory, moduleId, thisArg, argArray);
     },
 
     get(target, p, receiver) {
@@ -294,7 +266,8 @@ const moduleFactoryHandler: ProxyHandler<MaybePatchedModuleFactory> = {
 
 function proxyFactoryAndUpdateExisting(moduleFactories: AnyWebpackRequire["m"], moduleId: PropertyKey, newFactory: AnyModuleFactory, receiver: any, ignoreExistingInTarget = false) {
     notifyFactoryListeners(moduleId, newFactory);
-    const proxiedFactory = new Proxy(Settings.eagerPatches ? patchFactory(moduleId, newFactory) : newFactory, moduleFactoryHandler);
+    const target = Settings.eagerPatches ? patchFactory(moduleId, newFactory, true) : newFactory;
+    const proxiedFactory = new Proxy(target, moduleFactoryHandler);
 
     if (updateExistingFactory(moduleFactories, moduleId, newFactory, proxiedFactory, ignoreExistingInTarget)) {
         return true;
@@ -383,21 +356,21 @@ function notifyFactoryListeners(moduleId: PropertyKey, factory: AnyModuleFactory
  * Run a (possibly) patched module factory with a wrapper which notifies our listeners.
  *
  * @param patchedFactory The (possibly) patched module factory
+ * @param moduleId The id of the module being executed
  * @param thisArg The `value` of the call to the factory
  * @param argArray The arguments of the call to the factory
  */
-function runFactoryWithWrap(patchedFactory: PatchedModuleFactory, thisArg: unknown, argArray: Parameters<MaybePatchedModuleFactory>) {
-    const originalFactory = patchedFactory[SYM_ORIGINAL_FACTORY];
+function runFactoryWithWrap(patchedFactory: MaybePatchedModuleFactory, moduleId: PropertyKey, thisArg: unknown, argArray: Parameters<MaybePatchedModuleFactory>) {
+    const originalFactory = patchedFactory[SYM_ORIGINAL_FACTORY] ?? patchedFactory;
 
-    if (patchedFactory === originalFactory) {
-        // @ts-expect-error Clear up ORIGINAL_FACTORY if the factory did not have any patch applied
+    if (patchedFactory === patchedFactory[SYM_ORIGINAL_FACTORY]) {
         delete patchedFactory[SYM_ORIGINAL_FACTORY];
     }
 
     let [module, exports, require] = argArray;
 
     // Restore the original factory in all the module factories objects, discarding our proxy and allowing it to be garbage collected
-    defineInWebpackInstances(module.id, originalFactory);
+    defineInWebpackInstances(moduleId, originalFactory);
 
     if (wreq == null) {
         if (!wreqFallbackApplied) {
@@ -410,7 +383,7 @@ function runFactoryWithWrap(patchedFactory: PatchedModuleFactory, thisArg: unkno
 
                 logger.warn(
                     "WebpackRequire was not initialized, falling back to WebpackRequire passed to the first called wrapped module factory (" +
-                    `id: ${String(module.id)}` + interpolateIfDefined`, WebpackInstance origin: ${webpackInstanceFileName}` +
+                    `id: ${String(moduleId)}` + interpolateIfDefined`, WebpackInstance origin: ${webpackInstanceFileName}` +
                     ")"
                 );
 
@@ -442,7 +415,7 @@ function runFactoryWithWrap(patchedFactory: PatchedModuleFactory, thisArg: unkno
     exports = module.exports;
 
     if (typeof require === "function" && require.c) {
-        if (_blacklistBadModules(require.c, exports, module.id)) {
+        if (_blacklistBadModules(require.c, exports, moduleId)) {
             return factoryReturn;
         }
     }
@@ -453,7 +426,7 @@ function runFactoryWithWrap(patchedFactory: PatchedModuleFactory, thisArg: unkno
 
     for (const callback of moduleListeners) {
         try {
-            callback(exports, module.id);
+            callback(exports, moduleId);
         } catch (err) {
             logger.error("Error in Webpack module listener:\n", err, callback);
         }
@@ -463,7 +436,7 @@ function runFactoryWithWrap(patchedFactory: PatchedModuleFactory, thisArg: unkno
         try {
             if (filter(exports)) {
                 waitForSubscriptions.delete(filter);
-                callback(exports, module.id);
+                callback(exports, moduleId);
                 continue;
             }
         } catch (err) {
@@ -490,7 +463,7 @@ function runFactoryWithWrap(patchedFactory: PatchedModuleFactory, thisArg: unkno
 
                 if (exportValue != null && filter(exportValue)) {
                     waitForSubscriptions.delete(filter);
-                    callback(exportValue, module.id);
+                    callback(exportValue, moduleId);
                     break;
                 }
             } catch (err) {
@@ -514,90 +487,94 @@ function runFactoryWithWrap(patchedFactory: PatchedModuleFactory, thisArg: unkno
  * @param originalFactory The original module factory
  * @returns The patched module factory
  */
-function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory): PatchedModuleFactory {
-    const originalFactoryCode = String(originalFactory);
-    const isArrowFunction = originalFactoryCode.startsWith("(");
+function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory, eager = false): MaybePatchedModuleFactory {
+    const buildNumber = patches.length ? getBuildNumber() : -1;
+    const shouldCheckBuildNumber = buildNumber !== -1;
 
-    // 0, prefix to turn it into an expression: 0,function(){} would be invalid syntax without the 0,
-    let code = "0," + (!isArrowFunction ? "function" : "") + originalFactoryCode.slice(originalFactoryCode.indexOf("("));
-    let patchedSource = code;
+    let originalFactoryCode: string | undefined;
+    let patchedCode = "";
+    let patchedSource = "";
     let patchedFactory = originalFactory;
-
-    const patchedBy = new Set<string>();
+    let patchedBy: Set<string> | undefined;
 
     for (let i = 0; i < patches.length; i++) {
         const patch = patches[i];
 
-        const buildNumber = getBuildNumber();
-        const shouldCheckBuildNumber = buildNumber !== -1;
-
         if (
             shouldCheckBuildNumber &&
-            (patch.fromBuild != null && buildNumber < patch.fromBuild) ||
-            (patch.toBuild != null && buildNumber > patch.toBuild)
+            ((patch.fromBuild != null && buildNumber < patch.fromBuild) || (patch.toBuild != null && buildNumber > patch.toBuild))
         ) {
             patches.splice(i--, 1);
             continue;
         }
 
-        const moduleMatches = typeof patch.find === "string"
-            ? code.includes(patch.find)
-            : (patch.find.global && (patch.find.lastIndex = 0), patch.find.test(code));
+        originalFactoryCode ??= String(originalFactory);
+        const { find } = patch;
+        if (typeof find !== "string" && find.global) find.lastIndex = 0;
+        const moduleMatches = typeof find === "string"
+            ? originalFactoryCode.includes(find)
+            : find.test(originalFactoryCode);
 
         if (!moduleMatches) {
             continue;
         }
+
+        if (!patchedBy) {
+            patchedBy = new Set();
+            patchedCode = wrapFactorySource(originalFactoryCode);
+            patchedSource = patchedCode;
+        }
+
+        const previousPatchedCode = patchedCode;
+        const previousPatchedSource = patchedSource;
+        const previousPatchedFactory = patchedFactory;
+
+        let shouldRestorePrevious = false;
+        let markedAsPatched = false;
 
         const executePatch = traceFunctionWithResults(`patch by ${patch.plugin}`, (match: string | RegExp, replace: string) => {
             if (typeof match !== "string" && match.global) {
                 match.lastIndex = 0;
             }
 
-            return code.replace(match, replace);
+            return patchedCode.replace(match, replace);
         });
-
-        const previousCode = code;
-        const previousFactory = originalFactory;
-        let markedAsPatched = false;
 
         // We change all patch.replacement to array in PluginManager
         for (const replacement of patch.replacement as PatchReplacement[]) {
             if (
                 shouldCheckBuildNumber &&
-                (replacement.fromBuild != null && buildNumber < replacement.fromBuild) ||
-                (replacement.toBuild != null && buildNumber > replacement.toBuild)
+                ((replacement.fromBuild != null && buildNumber < replacement.fromBuild) || (replacement.toBuild != null && buildNumber > replacement.toBuild))
             ) {
                 continue;
             }
 
-            const lastCode = code;
-            const lastFactory = originalFactory;
-
+            let newPatchedCode: string = "";
             try {
-                const [newCode, totalTime] = executePatch(replacement.match, replacement.replace as string);
+                const [patchResult, totalTime] = executePatch(replacement.match, replacement.replace as string);
+                newPatchedCode = patchResult;
 
                 if (IS_REPORTER) {
                     patchTimings.push([patch.plugin, moduleId, replacement.match, totalTime]);
                 }
 
-                if (newCode === code) {
+                if (newPatchedCode === patchedCode) {
                     if (!(patch.noWarn || replacement.noWarn)) {
                         brokenPatchPlugins.add(patch.plugin);
                         logger.warn(`Patch by ${patch.plugin} had no effect (Module id is ${String(moduleId)}): ${replacement.match}`);
                         if (IS_DEV) {
-                            logger.debug("Function Source:\n", code);
+                            logger.debug("Function Source:\n", patchedCode);
                         }
                     }
 
                     if (patch.group) {
                         logger.warn(`Undoing patch group ${patch.find} by ${patch.plugin} because replacement ${replacement.match} had no effect`);
-                        code = previousCode;
-                        patchedFactory = previousFactory;
 
                         if (markedAsPatched) {
                             patchedBy.delete(patch.plugin);
                         }
 
+                        shouldRestorePrevious = true;
                         break;
                     }
 
@@ -609,39 +586,43 @@ function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory):
                     pluginsList.push(patch.plugin);
                 }
 
-                code = newCode;
-                patchedSource = `// Webpack Module ${String(moduleId)} - Patched by ${pluginsList.join(", ")}\n${code}\n//# sourceURL=file:///WebpackModule${String(moduleId)}`;
-                patchedFactory = (0, eval)(patchedSource);
+                const newPatchedSource = `// Webpack Module ${String(moduleId)} - Patched by ${pluginsList.join(", ")}\n${newPatchedCode}\n//# sourceURL=file:///WebpackModule${String(moduleId)}`;
+                const newPatchedFactory = (0, eval)(newPatchedSource);
 
                 if (!patchedBy.has(patch.plugin)) {
                     patchedBy.add(patch.plugin);
                     markedAsPatched = true;
                 }
+
+                patchedCode = newPatchedCode;
+                patchedSource = newPatchedSource;
+                patchedFactory = newPatchedFactory;
             } catch (err) {
-                // FIXME: Maybe fix this properly
                 const shouldSuppressError = patch.plugin === "ContextMenuAPI" && err instanceof SyntaxError && err.message.includes("arguments");
                 if (!shouldSuppressError) {
                     brokenPatchPlugins.add(patch.plugin);
                     logger.error(`Patch by ${patch.plugin} errored (Module id is ${String(moduleId)}): ${replacement.match}\n`, err);
 
                     if (IS_DEV) {
-                        diffErroredPatch(code, lastCode, lastCode.match(replacement.match)!);
+                        diffErroredPatch(newPatchedCode, patchedCode, patchedCode.match(replacement.match)!);
                     }
-                }
-
-                if (markedAsPatched) {
-                    patchedBy.delete(patch.plugin);
                 }
 
                 if (patch.group) {
                     logger.warn(`Undoing patch group ${patch.find} by ${patch.plugin} because replacement ${replacement.match} errored`);
-                    code = previousCode;
-                    patchedFactory = previousFactory;
+                    shouldRestorePrevious = true;
                     break;
                 }
+            }
+        }
 
-                code = lastCode;
-                patchedFactory = lastFactory;
+        if (shouldRestorePrevious) {
+            patchedCode = previousPatchedCode;
+            patchedSource = previousPatchedSource;
+            patchedFactory = previousPatchedFactory;
+
+            if (markedAsPatched) {
+                patchedBy.delete(patch.plugin);
             }
         }
 
@@ -650,22 +631,27 @@ function patchFactory(moduleId: PropertyKey, originalFactory: AnyModuleFactory):
         }
     }
 
-    patchedFactory[SYM_ORIGINAL_FACTORY] = originalFactory;
+    if (eager || patchedFactory !== originalFactory) {
+        patchedFactory[SYM_ORIGINAL_FACTORY] = originalFactory;
+    }
 
     if (IS_DEV && patchedFactory !== originalFactory) {
         originalFactory[SYM_PATCHED_SOURCE] = patchedSource;
         originalFactory[SYM_PATCHED_BY] = patchedBy;
     }
 
-    return patchedFactory as PatchedModuleFactory;
+    return patchedFactory;
 }
 
 function diffErroredPatch(code: string, lastCode: string, match: RegExpMatchArray) {
     const changeSize = code.length - lastCode.length;
 
+    const matchIndex = match?.index ?? 0;
+    const matchLength = match?.[0]?.length ?? 0;
+
     // Use 200 surrounding characters of context
-    const start = Math.max(0, match.index! - 200);
-    const end = Math.min(lastCode.length, match.index! + match[0].length + 200);
+    const start = Math.max(0, matchIndex - 200);
+    const end = Math.min(lastCode.length, matchIndex + matchLength + 200);
     // (changeSize may be negative)
     const endPatched = end + changeSize;
 

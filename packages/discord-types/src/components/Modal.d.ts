@@ -1,4 +1,4 @@
-import { ComponentType, ReactNode, Ref } from "react";
+import { AriaRole, ComponentType, ReactNode, Ref, RefObject } from "react";
 import { LiteralUnion } from "type-fest";
 
 export type ModalActionVariant = LiteralUnion<"primary" | "secondary" | "critical-primary", string>;
@@ -39,9 +39,23 @@ export interface ModalProps extends RenderModalProps {
     notice?: {
         message: string;
         type: LiteralUnion<"critical", string>;
+        role?: AriaRole;
     };
 }
 
+export interface RenderModalProps {
+    transitionState: number;
+    onClose(): void;
+}
+
+export interface ModalCheckboxProps {
+    /** Defaults to "Don't show again" */
+    label?: string;
+    checked: boolean;
+    onChange(checked: boolean): void;
+}
+
+/** Wrapper around Modal */
 export interface ConfirmModalProps extends ModalProps {
     variant?: ModalActionVariant;
     confirmText: ModalAction["text"];
@@ -49,18 +63,15 @@ export interface ConfirmModalProps extends ModalProps {
     onConfirm?(setError: (error: string) => void): void;
     onCancel?(): void;
     onCloseCallback?(): void;
-    checkboxProps?: {
-        label?: string;
-        checked: boolean;
-        onChange(checked: boolean): void;
-    };
+    /** Checkbox that shows before the action buttons */
+    checkboxProps?: ModalCheckboxProps;
 
     children?: ReactNode;
 }
 
 export type Modal = ComponentType<ModalProps>;
 export type ConfirmModal = ComponentType<ConfirmModalProps>;
-
+export type ModalCheckbox = ComponentType<ModalCheckboxProps>;
 export type RenderModal = (props: RenderModalProps) => ReactNode;
 
 export interface ModalOptions {

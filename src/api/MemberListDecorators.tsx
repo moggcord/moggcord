@@ -20,6 +20,8 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { Channel, User } from "@vencord/discord-types";
 import { JSX } from "react";
 
+import { HideInStealthMode } from "./HeaderBar";
+
 export type DecoratorProps = {
     type: "guild" | "dm";
     user: User;
@@ -58,8 +60,10 @@ export function __getDecorators(props: DecoratorProps, type: "guild" | "dm"): JS
     );
 
     return (
-        <div className="vc-member-list-decorators-wrapper">
-            {decorators}
-        </div>
+        <HideInStealthMode>
+            <div className="vc-member-list-decorators-wrapper">
+                {decorators}
+            </div>
+        </HideInStealthMode>
     );
 }

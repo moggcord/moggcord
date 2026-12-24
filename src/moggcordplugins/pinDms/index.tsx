@@ -79,7 +79,7 @@ export default definePlugin({
             replacement: [
                 {
                     // Filter out pinned channels from the private channel list
-                    match: /(?<=channels:\i,)privateChannelIds:(\i)(?=,listRef:)/,
+                    match: /(?<=channels:\i,)privateChannelIds:(.{1,90}?)(?=,listRef:)/,
                     replace: "privateChannelIds:$1.filter(c=>!$self.isPinned(c))"
                 },
                 {

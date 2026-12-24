@@ -18,7 +18,7 @@
 
 import { AudioProcessor } from "@api/AudioPlayer";
 import type { ProfileBadge } from "@api/Badges";
-import type { ChatBarButtonData, ChatBarButtonFactory } from "@api/ChatButtons";
+import type { ChatBarButtonData, ChatBarButtonFactory, ChatBarButtonWrapperData } from "@api/ChatButtons";
 import type { NavContextMenuPatchCallback } from "@api/ContextMenu";
 import { HeaderBarButtonData } from "@api/HeaderBar";
 import type { MemberListDecoratorFactory } from "@api/MemberListDecorators";
@@ -27,6 +27,7 @@ import type { MessageDecorationFactory } from "@api/MessageDecorations";
 import type { MessageClickListener, MessageEditListener, MessageSendListener } from "@api/MessageEvents";
 import type { MessagePopoverButtonData, MessagePopoverButtonFactory } from "@api/MessagePopover";
 import type { NicknameIconFactory } from "@api/NicknameIcons";
+import type { ProfileCollectionData } from "@api/ProfileCollections";
 import type { ProfileSectionData } from "@api/ProfileSections";
 import type { UserAreaButtonData } from "@api/UserArea";
 import type { Command, FluxEvents } from "@vencord/discord-types";
@@ -187,6 +188,7 @@ export interface PluginDef {
     toolboxActions?: Record<string, () => void> | (() => ReactNode);
 
     tags?: string[];
+    searchTerms?: string[];
 
     /**
      * URL of the video tutorial for this plugin
@@ -216,6 +218,8 @@ export interface PluginDef {
     // Custom
     renderNicknameIcon?: NicknameIconFactory;
     renderProfileSection?: ProfileSectionData;
+    renderProfileCollection?: ProfileCollectionData;
+    chatBarButtonWrapper?: ChatBarButtonWrapperData;
     headerBarButton?: HeaderBarButtonData;
     audioProcessor?: AudioProcessor;
     userAreaButton?: UserAreaButtonData;
@@ -286,6 +290,7 @@ export type PluginSettingDef =
 
 export interface PluginSettingCommon {
     description: string;
+    displayName?: string;
     placeholder?: string;
     onChange?(newValue: any): void;
     /**
@@ -296,7 +301,7 @@ export interface PluginSettingCommon {
     /**
      * Hide this setting from the settings UI
      */
-    hidden?: boolean;
+    hidden?: boolean | ((this: DefinedSettings) => boolean);
     /**
      * Set this if the setting only works on Browser or Desktop, not both
      */
@@ -308,6 +313,7 @@ interface IsDisabled<D = unknown> {
      * Checks if this setting should be disabled
      */
     disabled?(this: D): boolean;
+    hidden?: boolean | ((this: D) => boolean);
 }
 
 interface IsValid<T, D = unknown> {
@@ -326,10 +332,14 @@ export interface PluginSettingStringDef {
 export interface PluginSettingNumberDef {
     type: OptionType.NUMBER;
     default?: number;
+    min?: number;
+    max?: number;
 }
 export interface PluginSettingBigIntDef {
     type: OptionType.BIGINT;
     default?: BigInt;
+    min?: bigint;
+    max?: bigint;
 }
 export interface PluginSettingBooleanDef {
     type: OptionType.BOOLEAN;
@@ -375,6 +385,7 @@ export interface IPluginOptionComponentProps {
      * NOTE: The user will still need to click save to apply these changes.
      */
     setValue(newValue: any): void;
+    closePluginSettings(): void;
     /**
      * The options object
      */
@@ -456,7 +467,7 @@ export type PluginOptionNumber = (PluginSettingNumberDef | PluginSettingBigIntDe
 export type PluginOptionBoolean = PluginSettingBooleanDef & PluginSettingCommon & IsDisabled & IsValid<boolean>;
 export type PluginOptionSelect = PluginSettingSelectDef & PluginSettingCommon & IsDisabled & IsValid<PluginSettingSelectOption>;
 export type PluginOptionSlider = PluginSettingSliderDef & PluginSettingCommon & IsDisabled & IsValid<number>;
-export type PluginOptionComponent = PluginSettingComponentDef & Omit<PluginSettingCommon, "description" | "placeholder">;
+export type PluginOptionComponent = PluginSettingComponentDef & Omit<PluginSettingCommon, "description" | "placeholder"> & IsDisabled;
 export type PluginOptionCustom = PluginSettingCustomDef & Pick<PluginSettingCommon, "onChange">;
 
 export type PluginNative<PluginExports extends Record<string, (event: Electron.IpcMainInvokeEvent, ...args: any[]) => any>> = {
@@ -467,3 +478,9 @@ export type PluginNative<PluginExports extends Record<string, (event: Electron.I
 };
 
 export type AllOrNothing<T> = T | { [K in keyof T]?: never; };
+
+export type ConstEnumToRuntimeEnum<T> = {
+    [K in keyof T as T[K] extends number ? T[K] : never]: K;
+} & {
+    [K in keyof T]: T[K];
+};

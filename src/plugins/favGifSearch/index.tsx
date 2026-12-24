@@ -89,6 +89,7 @@ export default definePlugin({
     patches: [
         {
             find: "renderHeaderContent()",
+            noWarn: true,
             replacement: [
                 {
                     // https://regex101.com/r/07gpzP/1
@@ -99,7 +100,7 @@ export default definePlugin({
                 {
                     // to persist filtered favorites when component re-renders.
                     // when resizing the window the component rerenders and we loose the filtered favorites and have to type in the search bar to get them again
-                    match: /(,suggestions:\i,favorites:)(\i),/,
+                    match: /(,suggestions:[^,]{1,80},favorites:)([^,]{1,80}),/,
                     replace: "$1$self.getFav($2),favCopy:$2,"
                 }
 

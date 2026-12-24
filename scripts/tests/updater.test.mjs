@@ -19,7 +19,7 @@ const compiled = await build({
     entryPoints: ["src/main/updater/http.ts"], bundle: true, platform: "node", format: "cjs", write: false,
     define: { VERSION: '"1.18.23"', IS_VESKTOP: "false", IS_EQUIBOP: "false" },
     plugins: [{ name: "test-boundaries", setup(builder) {
-        builder.onResolve({ filter: /^(@main\/utils\/http|@shared\/vencordUserAgent|@shared\/IpcEvents|\.\.\/moggcordLoader|\.\.\/postInstallRelaunch)$/ }, args => ({ path: args.path, external: true }));
+        builder.onResolve({ filter: /^(@main\/utils\/http|@main\/utils\/constants|@main\/utils\/relaunch|@main\/bootGuard|@shared\/vencordUserAgent|@shared\/IpcEvents|\.\.\/moggcordLoader|\.\.\/postInstallRelaunch)$/ }, args => ({ path: args.path, external: true }));
     } }], external: ["electron", "original-fs"]
 });
 
@@ -47,7 +47,10 @@ function loadUpdater(t, { platform = "linux", broken = false, lean = false, sepa
             return { tag_name: updateTag, prerelease: true, assets: missing ? [] : assets.map(asset => ({ ...asset, browser_download_url: asset.browser_download_url.replace("/1.18.24/", "/updates-v1.18.24/") })) };
         }, checkedFetch: async (url, options) => { requests.push(url); return network.respond(url, options); } },
         "@shared/vencordUserAgent": { VENCORD_USER_AGENT: "test" },
-        "@shared/IpcEvents": { IpcEvents: { GET_REPO: "repo", GET_UPDATES: "check", UPDATE: "download", BUILD: "apply", UPDATE_STATUS: "status", CANCEL_UPDATE: "cancel" } },
+        "@shared/IpcEvents": { IpcEvents: { GET_REPO: "repo", GET_UPDATES: "check", UPDATE: "download", BUILD: "apply", UPDATE_STATUS: "status", CANCEL_UPDATE: "cancel", CONFIRM_UPDATE: "confirm", TAKE_ROLLBACK_NOTICE: "undone" } },
+        "@main/bootGuard": { forgetFailedStarts() {} },
+        "@main/utils/relaunch": { relaunchApp() {} },
+        "@main/utils/constants": { DATA_DIR: directory },
         "../moggcordLoader": { getPatcherInstallDir: () => destination, getMoggcordLocalDistDir: () => mirror },
         "../postInstallRelaunch": { markPendingRelaunch() {} },
         electron: { ipcMain: { handle: (key, callback) => handlers.set(key, callback) }, app: { on() {}, getPath: () => directory } },
@@ -78,6 +81,8 @@ for (const platform of ["win32", "darwin", "linux"]) for (const broken of [false
         assert.equal(fs.readFileSync(join(folder, file), "utf8"), `${broken ? "old" : "new"} ${file}`);
     assert.equal((await handlers.get("check")()).value.length, broken ? 1 : 0);
     if (!broken) assert.equal(fs.readdirSync(directory).some(name => name.startsWith("moggcord-download-")), false);
+    assert.equal(fs.existsSync(join(directory, "update-state.json")), !broken);
+    if (!broken) assert.equal(fs.readFileSync(join(directory, "previous-version", "renderer.js"), "utf8"), "old renderer.js");
 });
 
 for (const platform of ["win32", "darwin", "linux"]) test(`${platform} refuses an update that omits its required local community service`, async t => {

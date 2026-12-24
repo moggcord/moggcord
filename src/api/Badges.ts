@@ -27,6 +27,13 @@ export const enum BadgePosition {
     END
 }
 
+export enum BadgeRarity {
+    COMMON = 1,
+    RARE = 2,
+    EPIC = 3,
+    MYTHIC = 5
+}
+
 export interface ProfileBadge {
     /** The tooltip to show on hover. Required for image badges */
     description?: string;
@@ -38,7 +45,7 @@ export interface ProfileBadge {
     /** Action to perform when you click the badge */
     onClick?(event: React.MouseEvent, props: ProfileBadge & BadgeUserArgs): void;
     /** Action to perform when you right click the badge */
-    onContextMenu?(event: React.MouseEvent, props: BadgeUserArgs & BadgeUserArgs): void;
+    onContextMenu?(event: React.MouseEvent, props: ProfileBadge & BadgeUserArgs): void;
     /** Should the user display this badge? */
     shouldShow?(userInfo: BadgeUserArgs): boolean;
     /** Optional props (e.g. style) for the badge, ignored for component badges */
@@ -47,12 +54,35 @@ export interface ProfileBadge {
     position?: BadgePosition;
     /** The badge name to display, Discord uses this. Required for component badges */
     key?: string;
+    name?: string;
+    detail?: string;
+    infoLabel?: string;
+    largeIconSrc?: string;
+    obtainedAt?: string;
+    rarity?: BadgeRarity;
 
     /**
      * Allows dynamically returning multiple badges.
      * Must not call hooks
      */
     getBadges?(userInfo: BadgeUserArgs): ProfileBadge[];
+}
+
+export interface DirectoryBadge {
+    badge_id: string | number;
+    name: string;
+    description: string;
+    info_label: string;
+    rarity: BadgeRarity;
+    simple_icon_url: string;
+    complex_icon_static_url: string;
+    obtained_at?: string;
+    is_earnable: false;
+    owned: true;
+    hidden: false;
+    tiers: [];
+    userId?: string;
+    originalBadgeId?: string;
 }
 
 const Badges = new Set<ProfileBadge>();

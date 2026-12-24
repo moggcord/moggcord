@@ -15,4 +15,5 @@ export default definePlugin({
     description: "Create Theme UI — registered via settings.tsx",
     authors: [Devs.Ven],
     required: false,
+    hidden: true,
 });

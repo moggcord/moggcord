@@ -4,24 +4,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { iconsModule } from "@plugins/_core/concatenatedModules";
+import { iconsModule, loadAllIcons } from "@plugins/_core/concatenatedModules";
 import { Icon } from "@vencord/discord-types";
-
-let iconNames: string[] | undefined;
 
 export function getDiscordFolderIcon(name?: string): Icon | undefined {
     if (!name) return;
 
     const icon = iconsModule[name];
+    if (!icon) loadAllIcons();
+
     return typeof icon === "function" && name.endsWith("Icon") ? icon : undefined;
 }
 
 export function getDiscordFolderIconNames(): string[] {
-    if (iconNames) return iconNames;
-
-    iconNames = Object.keys(iconsModule)
+    return Object.keys(iconsModule)
         .filter(name => name.endsWith("Icon") && typeof iconsModule[name] === "function")
         .sort((a, b) => a.localeCompare(b));
-
-    return iconNames;
 }

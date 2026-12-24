@@ -14,6 +14,8 @@ const mutex = new Mutex();
 
 const PACKS_KEY = "MoreStickers:Packs";
 const DYNAMIC_PACK_SET_METAS_KEY = "MoreStickers:DynamicPackSetMetas";
+const PACK_ID = /^(?:MoreStickers:|Vencord-MoreStickers-)/;
+const RESERVED_KEYS = new Set([PACKS_KEY, DYNAMIC_PACK_SET_METAS_KEY, "MoreStickers:RecentStickers", "Vencord-MoreStickers-Packs", "Vencord-MoreStickers-RecentStickers"]);
 
 /**
   * Convert StickerPack to StickerPackMeta
@@ -38,6 +40,7 @@ function stickerPackToMeta(sp: StickerPack): StickerPackMeta {
   * @return {Promise<void>}
   */
 export async function saveStickerPack(sp: StickerPack, packsKey: string = PACKS_KEY): Promise<void> {
+    if (!PACK_ID.test(sp.id) || RESERVED_KEYS.has(sp.id)) throw new Error("This is not a valid sticker pack.");
     const meta = stickerPackToMeta(sp);
 
     await Promise.all([

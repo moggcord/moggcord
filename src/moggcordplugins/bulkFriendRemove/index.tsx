@@ -16,7 +16,7 @@ import { React, useEffect, useMemo,useState } from "@webpack/common";
 
 const RelationshipStore = findStoreLazy("RelationshipStore");
 const UserStore = findStoreLazy("UserStore");
-const RelationshipActions = findByPropsLazy("removeFriend", "sendFriendRequest");
+const RelationshipActions = findByPropsLazy("removeFriend", "cancelFriendRequest");
 
 function removeFriend(id: string): Promise<any> {
     // Method 1: use native Discord module (RelationshipActions)

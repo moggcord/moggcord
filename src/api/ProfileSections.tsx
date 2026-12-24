@@ -8,6 +8,8 @@ import ErrorBoundary from "@components/ErrorBoundary";
 import { React } from "@webpack/common";
 import type { ComponentType } from "react";
 
+import { HideInStealthMode } from "./HeaderBar";
+
 export interface ProfileSectionProps {
     userId: string;
     isSideBar: boolean;
@@ -50,5 +52,5 @@ function ProfileSections(props: ProfileSectionProps) {
 }
 
 export function renderProfileSections(props: ProfileSectionProps) {
-    return <ProfileSections {...props} />;
+    return <HideInStealthMode><ProfileSections {...props} /></HideInStealthMode>;
 }

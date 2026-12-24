@@ -20,13 +20,15 @@ import "./styles.css";
 
 import * as DataStore from "@api/DataStore";
 import { isPluginEnabled, stopPlugin } from "@api/PluginManager";
-import { useSettings } from "@api/Settings";
+import { IS_SAFE_MODE } from "@api/SafeMode";
+import { Settings, useSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { Card } from "@components/Card";
 import { Divider } from "@components/Divider";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { HeadingTertiary } from "@components/Heading";
 import { Paragraph } from "@components/Paragraph";
+import { restartNormally } from "@components/safeMode";
 import { SettingsTab } from "@components/settings";
 import { debounce } from "@shared/debounce";
 import { ChangeList } from "@utils/ChangeList";
@@ -46,6 +48,7 @@ import Plugins, { ExcludedPlugins, PluginMeta } from "~plugins";
 import { PluginCard } from "./PluginCard";
 import { openWarningModal } from "./PluginModal";
 import { ManagementStatsCard } from "./PluginStatCards";
+import { ProfilesBar } from "./Profiles";
 import { UIElementsButton } from "./UIElements";
 
 export const cl = classNameFactory("vc-plugins-");
@@ -60,6 +63,22 @@ function showErrorToast(message: string) {
             position: Toasts.Position.BOTTOM
         }
     });
+}
+
+const isOn = (name: string) => IS_SAFE_MODE ? !!Settings.plugins[name]?.enabled : isPluginEnabled(name);
+
+function SafeModeCard() {
+    return (
+        <Card className={classes(cl("info-card"), "vc-warning-card")}>
+            <HeadingTertiary>{t("Safe mode")}</HeadingTertiary>
+            <Paragraph className={cl("dep-text")}>
+                {t("No plugin is running right now. The switches show and change what's on after you restart normally.")}
+            </Paragraph>
+            <Button variant="primary" className={cl("restart-button")} onClick={restartNormally}>
+                {t("Restart normally")}
+            </Button>
+        </Card>
+    );
 }
 
 function ReloadRequiredCard() {
@@ -233,7 +252,7 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
         }
 
         const { status } = searchValue;
-        const enabled = isPluginEnabled(plugin.name);
+        const enabled = isOn(plugin.name);
 
         switch (status) {
             case SearchStatus.DISABLED:
@@ -271,7 +290,8 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
         return (
             plugin.name.toLowerCase().includes(search.replace(/\s+/g, "")) ||
             plugin.description.toLowerCase().includes(search) ||
-            plugin.tags?.some(tag => tag.toLowerCase().includes(search))
+            plugin.tags?.some(tag => tag.toLowerCase().includes(search)) ||
+            plugin.searchTerms?.some(term => term.toLowerCase().includes(search))
         );
     }, [searchValue, search]);
 
@@ -354,7 +374,7 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
         for (const plugin of enabledPlugins) {
             const pluginSettings = settings.plugins[plugin];
 
-            if (Plugins[plugin].patches?.length) {
+            if (IS_SAFE_MODE || Plugins[plugin].patches?.length) {
                 pluginSettings.enabled = false;
                 changes.handleChange(plugin);
                 restartNeeded = true;
@@ -393,13 +413,13 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
         const isApiPlugin = (plugin: string) => plugin.endsWith("API") || Plugins[plugin].required;
 
         const totalPlugins = Object.keys(Plugins).filter(p => !isApiPlugin(p));
-        const enabledPlugins = totalPlugins.filter(p => isPluginEnabled(p));
+        const enabledPlugins = totalPlugins.filter(isOn);
         const visiblePlugins = totalPlugins.filter(p => !Plugins[p].hidden);
 
         const totalStockPlugins = visiblePlugins.filter(p => !PluginMeta[p].userPlugin).length;
         const totalUserPlugins = visiblePlugins.filter(p => PluginMeta[p].userPlugin).length;
-        const enabledStockPlugins = visiblePlugins.filter(p => isPluginEnabled(p) && !PluginMeta[p].userPlugin).length;
-        const enabledUserPlugins = visiblePlugins.filter(p => isPluginEnabled(p) && PluginMeta[p].userPlugin).length;
+        const enabledStockPlugins = visiblePlugins.filter(p => isOn(p) && !PluginMeta[p].userPlugin).length;
+        const enabledUserPlugins = visiblePlugins.filter(p => isOn(p) && PluginMeta[p].userPlugin).length;
         return { totalStockPlugins, totalUserPlugins, enabledStockPlugins, enabledUserPlugins, enabledPlugins };
     }, [settings.plugins]);
     const allPlugins = [...moggcordPlugins, ...othersPlugins];
@@ -428,7 +448,9 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
 
     return (
         <SettingsTab>
-            {!premiumOnly && changes.hasChanges && <ReloadRequiredCard />}
+            {IS_SAFE_MODE
+                ? <SafeModeCard />
+                : !premiumOnly && changes.hasChanges && <ReloadRequiredCard />}
 
             {!premiumOnly && (
                 <div className={cl("stats-container")} style={{ display: "grid", gridTemplateColumns: "1fr" }}>
@@ -445,6 +467,8 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
                     />
                 </div>
             )}
+
+            {!premiumOnly && <ProfilesBar onRestartNeeded={() => handleRestartNeeded("Profile", "plugins")} />}
 
             <HeadingTertiary className={classes(Margins.top20, Margins.bottom8)}>
                 {t("Filters")}

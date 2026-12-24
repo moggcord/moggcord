@@ -1,6 +1,5 @@
 .vc-text-base {
     font-family: var(--font-primary);
-    color: var(--text-default);
     margin: 0;
 }
 
@@ -23,4 +22,8 @@
 
 .vc-text-tabular-numbers {
     font-variant-numeric: tabular-nums;
+}
+
+.vc-text-defaultColor {
+    color: var(--text-default);
 }

@@ -125,7 +125,7 @@ export default definePlugin({
             predicate: () => settings.store.allCallTimers,
             replacement: [
                 {
-                    match: /user:(\i).*?\.EMBEDDED.{0,25};(?=return 0!==(\i)\.length)/,
+                    match: /user:(\i).*?\.isEmbedded;(?=return 0!==(\i)\.length)/,
                     replace: "$&$2.push($self.renderTimer($1.id));",
                     predicate: () => !settings.store.showWithoutHover,
                 },
@@ -137,10 +137,10 @@ export default definePlugin({
             ]
         },
         {
-            find: "renderConnectionStatus(){",
+            find: '"voice_panel"',
             replacement: {
-                match: /(renderConnectionStatus\(\).{0,1000}?lineClamp:1,children:)(\i)(?=,|}\))/,
-                replace: "$1[$2,$self.renderConnectionTimer(this.props?.channel?.id)]"
+                match: /("RTCConnectionMenu".{0,300}?lineClamp:1,children:)(\i)(?=,|}\))/,
+                replace: "$1[$2,$self.renderConnectionTimer({ channelId: this?.props?.channel?.id })]"
             }
         }
     ],
@@ -265,13 +265,13 @@ export default definePlugin({
         );
     },
 
-    renderConnectionTimer(channelId: string) {
+    renderConnectionTimer({ channelId }: { channelId: string | undefined; }) {
         return <ErrorBoundary noop>
             <this.ConnectionTimer channelId={channelId} />
         </ErrorBoundary>;
     },
 
-    ConnectionTimer({ channelId }: { channelId: string; }) {
+    ConnectionTimer({ channelId }: { channelId: string | undefined; }) {
         const time = useTimer({
             deps: [channelId]
         });

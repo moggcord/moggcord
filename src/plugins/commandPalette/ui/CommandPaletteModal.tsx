@@ -1468,7 +1468,7 @@ export function CommandPaletteModal({ modalProps, instanceKey }: { modalProps: R
                                                 onMouseDown={() => setShowPromptDropdown(true)}
                                             >
                                                 <TextInput
-                                                    ref={promptInputRef}
+                                                    inputRef={promptInputRef}
                                                     className={cl("prompt-active-input")}
                                                     value={promptInputValue}
                                                     onChange={value => {

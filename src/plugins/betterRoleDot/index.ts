@@ -74,10 +74,8 @@ export default definePlugin({
             }
         },
         {
-            find: ".roleVerifiedIcon",
-            all: true,
+            find: '"Unexpected null width"',
             predicate: () => settings.store.copyRoleColorInProfilePopout && !settings.store.bothStyles,
-            noWarn: true,
             replacement: {
                 match: /"dot"===\i/,
                 replace: "true"

@@ -134,8 +134,8 @@ export default definePlugin({
         {
             find: "streamSourceNode",
             replacement: {
-                match: /this\._volume\s*=\s*(\i);/,
-                replace: "this._volume=$1;$self.onVolumeChange(this);",
+                match: /(?<=this\._volume=.{0,60}?,)this\.updateAudioElement\(\)/,
+                replace: "$&,$self.onVolumeChange(this)",
             },
         },
     ],

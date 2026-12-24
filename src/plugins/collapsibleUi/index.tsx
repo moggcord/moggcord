@@ -458,7 +458,7 @@ export default definePlugin({
             find: ".CHANNEL_SIDEBAR_RESIZED,{",
             replacement: [
                 {
-                    match: /"data-fullscreen":\i.{0,150},\{isSidebarOpen:/,
+                    match: /"data-fullscreen":\i.{0,250},\{isSidebarOpen:/,
                     replace: '...$self._useSurfaceProps("base"),$&'
                 },
                 {

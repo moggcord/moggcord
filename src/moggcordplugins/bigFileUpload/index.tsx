@@ -19,7 +19,6 @@ import { Button, DraftType, Forms, Menu, PermissionsBits, PermissionStore, React
 const Native = VencordNative.pluginHelpers.BigFileUpload as PluginNative<typeof import("./native")>;
 
 const UploadStore = findByPropsLazy("getUploads");
-const OptionClasses = findByPropsLazy("optionName", "optionIcon", "optionLabel");
 
 function createCloneableStore(initialState: any) {
     const store = { ...initialState };
@@ -474,12 +473,8 @@ const ctxMenuPatch: NavContextMenuPatchCallback = (children, props) => {
     children.splice(1, 0,
         <Menu.MenuItem
             id="upload-big-file"
-            label={
-                <div className={OptionClasses.optionLabel}>
-                    <OpenExternalIcon className={OptionClasses.optionIcon} height={24} width={24} />
-                    <div className={OptionClasses.optionName}>Upload a Big File</div>
-                </div>
-            }
+            label="Upload a Big File"
+            leadingAccessory={{ type: "icon", icon: OpenExternalIcon }}
             action={triggerFileUpload}
         />
     );

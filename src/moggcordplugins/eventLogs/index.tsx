@@ -7,11 +7,12 @@
 import "./styles.css";
 
 import { addHeaderBarButton, HeaderBarButton, removeHeaderBarButton } from "@api/HeaderBar";
+import { openUserProfile } from "@utils/discord";
 import { t, useI18n } from "@utils/i18n";
 import { ModalCloseButton,ModalContent, ModalHeader, ModalRoot, openModal } from "@utils/modal";
 import definePlugin from "@utils/types";
 import { findByPropsLazy, findStoreLazy } from "@webpack";
-import { ContextMenuApi, Forms, Menu, Select,showToast, Toasts } from "@webpack/common";
+import { ChannelActions, ContextMenuApi, Forms, Menu, Select,showToast, Toasts } from "@webpack/common";
 import { React, useCallback,useEffect, useMemo, useState } from "@webpack/common";
 
 const Dispatcher = findByPropsLazy("dispatch", "subscribe", "unsubscribe");
@@ -37,9 +38,6 @@ const navigateTo = (path: string) => {
         console.error("Navigation error", e);
     }
 };
-
-const VoiceStateActionCreators = findByPropsLazy("selectVoiceChannel") || findByPropsLazy("connectToVoiceChannel");
-const ClipboardModule = findByPropsLazy("copy", "copyLink");
 
 type LogType =
     | "message_delete" | "message_edit"
@@ -238,11 +236,7 @@ function LogRow({ e }: { e: LogEntry; }) {
         try {
             // Pour le vocal
             if (e.type.startsWith("voice_")) {
-                if (VoiceStateActionCreators?.selectVoiceChannel) {
-                    VoiceStateActionCreators.selectVoiceChannel(e.channelId);
-                } else if (VoiceStateActionCreators?.connectToVoiceChannel) {
-                    VoiceStateActionCreators.connectToVoiceChannel(e.guildId, e.channelId);
-                }
+                ChannelActions.selectVoiceChannel(e.channelId);
                 return;
             }
 
@@ -288,15 +282,7 @@ function LogRow({ e }: { e: LogEntry; }) {
                         <Menu.MenuItem
                             id="open-profile"
                             label={t("Open Profile")}
-                            action={() => {
-                                const UserProfileModal = findByPropsLazy("openUserProfileModal") || findByPropsLazy("fetchProfile");
-                                if (UserProfileModal?.openUserProfileModal) {
-                                    UserProfileModal.openUserProfileModal({ userId: e.authorId });
-                                } else {
-                                    // Fallback navigation
-                                    navigateTo(`/channels/@me/${e.authorId}`);
-                                }
-                            }}
+                            action={() => openUserProfile(e.authorId!)}
                         />
                         <Menu.MenuSeparator />
                         <Menu.MenuItem

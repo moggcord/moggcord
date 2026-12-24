@@ -5,7 +5,9 @@
  */
 
 import { showNotice } from "@api/Notices";
+import { getEnabledConflicts } from "@api/PluginConflicts";
 import { isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
+import { IS_SAFE_MODE } from "@api/SafeMode";
 import { CogWheel, InfoIcon } from "@components/Icons";
 import { AddonCard } from "@components/settings/AddonCard";
 import { classNameFactory } from "@utils/css";
@@ -13,8 +15,10 @@ import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
 import { ModalCloseButton, ModalContent, ModalHeader, ModalRoot, ModalSize,openModal } from "@utils/modal";
 import { OptionType, Plugin } from "@utils/types";
-import { React, showToast, Text, Toasts } from "@webpack/common";
+import { Modal, React, showToast, Text, Toasts } from "@webpack/common";
 import { Settings } from "Vencord";
+
+import Plugins from "~plugins";
 
 import { TUTORIAL_CACHE } from "./components/Common";
 import { openPluginModal } from "./PluginModal";
@@ -75,10 +79,56 @@ function useTutorialExists(pluginName: string) {
 
 export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, onMouseLeave, isNew }: PluginCardProps) {
     const settings = Settings.plugins[plugin.name];
-    const isEnabled = () => isPluginEnabled(plugin.name);
+    const isEnabled = () => IS_SAFE_MODE ? !!settings.enabled : isPluginEnabled(plugin.name);
     const hasTutorial = useTutorialExists(plugin.name);
 
     function toggleEnabled() {
+        if (IS_SAFE_MODE) {
+            settings.enabled = !settings.enabled;
+            onRestartNeeded(plugin.name, "enabled");
+            return;
+        }
+
+        const conflicts = isEnabled() ? [] : getEnabledConflicts(plugin.name);
+        if (!conflicts.length) return applyToggle();
+
+        const names = { name: plugin.name, others: conflicts.join(", ") };
+        openModal(props => (
+            <Modal
+                {...props}
+                size="sm"
+                title={t("{name} and {others} don't go together", names)}
+                subtitle={t("They change the same part of Discord, so one of them would stop working.")}
+                actions={[
+                    {
+                        text: t("Keep both on"),
+                        variant: "secondary",
+                        onClick() {
+                            props.onClose();
+                            applyToggle();
+                        }
+                    },
+                    {
+                        text: t("Use {name}", names),
+                        variant: "primary",
+                        onClick() {
+                            props.onClose();
+                            conflicts.forEach(turnOff);
+                            applyToggle();
+                        }
+                    }
+                ]}
+            />
+        ));
+    }
+
+    function turnOff(name: string) {
+        const other = Plugins[name];
+        Settings.plugins[name].enabled = false;
+        if (pluginRequiresRestart(other) || other.started && !stopPlugin(other)) onRestartNeeded(name, "enabled");
+    }
+
+    function applyToggle() {
         const wasEnabled = isEnabled();
 
         if (!wasEnabled) {

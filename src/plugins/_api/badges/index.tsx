@@ -18,7 +18,7 @@
 
 import "./fixDiscordBadgePadding.css";
 
-import { _getBadges, BadgeListProcessors, BadgePosition, BadgeUserArgs, ProfileBadge } from "@api/Badges";
+import { _getBadges, BadgeListProcessors, BadgePosition, BadgeRarity, BadgeUserArgs, DirectoryBadge, ProfileBadge } from "@api/Badges";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Devs } from "@utils/constants";
 import { copyWithToast } from "@utils/discord";
@@ -41,6 +41,7 @@ const USERPLUGIN_CONTRIBUTOR_BADGE = "https://equicord.org/assets/icons/misc/use
 
 const ContributorBadge: ProfileBadge = {
     description: "Vencord Contributor",
+    infoLabel: "Vencord",
     iconSrc: CONTRIBUTOR_BADGE,
     position: BadgePosition.START,
     shouldShow: ({ userId }) => shouldShowContributorBadge(userId),
@@ -49,6 +50,7 @@ const ContributorBadge: ProfileBadge = {
 
 const EquicordContributorBadge: ProfileBadge = {
     description: "Equicord Contributor",
+    infoLabel: "Equicord",
     iconSrc: EQUICORD_CONTRIBUTOR_BADGE,
     position: BadgePosition.START,
     shouldShow: ({ userId }) => shouldShowEquicordContributorBadge(userId),
@@ -82,6 +84,7 @@ const UserPluginContributorBadge: ProfileBadge = {
 
 let DonorBadges = {} as Record<string, Array<Record<"tooltip" | "badge", string>>>;
 let EquicordDonorBadges = {} as Record<string, Array<Record<"tooltip" | "badge", string>>>;
+let DirectoryBadges = {} as Record<string, DirectoryBadge>;
 
 async function loadBadges(url: string, noCache = false) {
     const init = {} as RequestInit;
@@ -98,9 +101,31 @@ async function loadAllBadges(noCache = false) {
     EquicordDonorBadges = equicordBadges;
 
     await loadMoggcordBadgeData(noCache);
+    DirectoryBadges = {};
 }
 
 let intervalId: any;
+
+function toDirectoryBadge(badge: ProfileBadge & { id?: string; }, userId: string): DirectoryBadge {
+    const id = `vc-${userId}-${badge.id}`;
+
+    return DirectoryBadges[id] ??= {
+        badge_id: id,
+        name: badge.name ?? badge.description ?? "",
+        description: badge.detail ?? badge.description ?? badge.name ?? "",
+        info_label: badge.infoLabel ?? "Moggcord",
+        rarity: badge.rarity ?? BadgeRarity.COMMON,
+        simple_icon_url: badge.iconSrc!,
+        complex_icon_static_url: badge.largeIconSrc ?? badge.iconSrc!,
+        obtained_at: badge.obtainedAt,
+        is_earnable: false,
+        owned: true,
+        hidden: false,
+        tiers: [],
+        userId,
+        originalBadgeId: badge.id
+    };
+}
 
 export function BadgeContextMenu({ badge }: { badge: ProfileBadge & BadgeUserArgs; }) {
     return (
@@ -141,13 +166,17 @@ export default definePlugin({
                     replace: "...$1.props,$&"
                 },
                 {
-                    match: /(?<=forceOpen:.{0,40}?\i\((\i)\.id\).{0,100}?)children:/,
-                    replace: "children:$1.component?$self.renderBadgeComponent({...$1}) :"
+                    match: /(?<=fallbackIconSrc:.{0,50}?)children:(?=.{0,50}?(\i)\.id)/,
+                    replace: "children:$1.component?$self.renderBadgeComponent({...$1}):"
                 },
                 // handle onClick and onContextMenu
                 {
                     match: /href:(\i)\.link/,
                     replace: "...$self.getBadgeMouseEventHandlers($1),$&"
+                },
+                {
+                    match: /legacyBadgeId:(\i),userId:(\i),.{0,100}?=\i,\i=\(0,\i\.\i\)\(\1\)/,
+                    replace: "$&??$self.getDirectoryBadgeId($1,$2)"
                 }
             ]
         },
@@ -156,6 +185,20 @@ export default definePlugin({
             replacement: {
                 match: /getBadges\(\)\{(.{0,100}?)return\[/,
                 replace: "getBadges(){return $self.processBadges(this,this.mcUnprocessedBadges())}mcUnprocessedBadges(){$1return[...$self.getBadges(this),"
+            }
+        },
+        {
+            find: '"BadgeDirectoryStore"',
+            replacement: {
+                match: /getBadgeById\((\i),(\i)\)\{/,
+                replace: "$&const vencordBadge=$self.getDirectoryBadge($1);if(vencordBadge)return vencordBadge;"
+            }
+        },
+        {
+            find: '"badge-directory-owned"',
+            replacement: {
+                match: /\?(\i\.\i\.getBadges\((\i)\))(?=:\[\],\[\2\]\))/g,
+                replace: "?[...$1,...$self.getDirectoryBadges($2)]"
             }
         }
     ],
@@ -191,6 +234,7 @@ export default definePlugin({
 
     async stop() {
         clearInterval(intervalId);
+        DirectoryBadges = {};
     },
 
     getBadges(profile: { userId: string; guildId: string; }) {
@@ -202,6 +246,23 @@ export default definePlugin({
             new Logger("BadgeAPI#getBadges").error(e);
             return [];
         }
+    },
+
+    getDirectoryBadge(id: string) {
+        return DirectoryBadges[id];
+    },
+
+    getDirectoryBadges(userId: string) {
+        return this.getBadges({ userId, guildId: "" })
+            .filter(badge => badge.iconSrc)
+            .map(badge => toDirectoryBadge(badge, userId));
+    },
+
+    getDirectoryBadgeId(badgeId: string, userId?: string) {
+        if (!userId) return;
+
+        return this.getDirectoryBadges(userId)
+            .find(badge => badge.originalBadgeId === badgeId)?.badge_id;
     },
 
     processBadges(profile: BadgeUserArgs, badges: any[]) {
@@ -239,6 +300,7 @@ export default definePlugin({
         return DonorBadges[userId]?.map(badge => ({
             iconSrc: badge.badge,
             description: badge.tooltip,
+            infoLabel: "Vencord Donor",
             position: BadgePosition.START,
             props: {
                 style: {
@@ -258,6 +320,7 @@ export default definePlugin({
         return EquicordDonorBadges[userId]?.map(badge => ({
             iconSrc: badge.badge,
             description: badge.tooltip,
+            infoLabel: badge.tooltip === "Equicord Translator" ? "Equicord" : "Equicord Donor",
             position: BadgePosition.START,
             props: {
                 style: {

@@ -97,6 +97,13 @@ export function ImportPreview({ report, apply, ...props }: Props) {
                         {report.incompatible.map(({ name, target }) => <p key={name}><strong>{name}</strong> {t("is unavailable on this client ({target}).", { target })}</p>)}
                     </section>
                 )}
+                {report.withheld.length > 0 && (
+                    <section className={cl("section", "missing-section")}>
+                        <div className={cl("section-heading")}><ImportIcon kind="alert" /><h3>{t("Left out for your safety")}</h3><span className={cl("count")}>{report.withheld.length}</span></div>
+                        <p>{t("Keys, passwords, upload accounts and who may act for you never come from a file. Set them again in these plugins if you need them.")}</p>
+                        <PluginList names={report.withheld} tone="missing" />
+                    </section>
+                )}
                 <details className={cl("section", "accordion")}>
                     <summary><span>{t("Included and ready")}</span><span className={cl("count", "ready-count")}>{report.ready.length}</span></summary>
                     <p>{t("Already included in Moggcord. No separate download is needed.")}</p>

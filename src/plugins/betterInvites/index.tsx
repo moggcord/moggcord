@@ -6,8 +6,9 @@
 
 import "./style.css";
 
+import ErrorBoundary from "@components/ErrorBoundary";
 import { InfoIcon } from "@components/Icons";
-import { Devs, EquicordDevs } from "@utils/constants";
+import { Devs } from "@utils/constants";
 import { openUserProfile } from "@utils/discord";
 import { classes } from "@utils/misc";
 import definePlugin, { StartAt } from "@utils/types";
@@ -35,13 +36,13 @@ export default definePlugin({
     name: "BetterInvites",
     description: "See invites expiration date, view inviter profile and preview servers before joining by clicking the name",
     tags: ["Appearance", "Customisation", "Chat", "Servers"],
-    authors: [EquicordDevs.iamme, Devs.thororen],
+    authors: [Devs.iamme, Devs.thororen],
     patches: [
         {
             find: "#{intl::xdCLeM::raw}",
             replacement: [
                 {
-                    match: /profile:\i\}\),.{0,20}profile:\i(?=.{0,20}profile:\i)/,
+                    match: /profile:\i,disableGuildNameClick:!\i/,
                     replace: "$&,invite:arguments[0].invite"
                 }
             ]
@@ -50,19 +51,21 @@ export default definePlugin({
             find: "isBannerVisible:!1})},",
             replacement: [
                 {
-                    // make the button clickable
                     match: /children:(\i)\.name\}\)\}\)\}\)/,
                     replace: "onClick:$self.Lurkable($1),$&"
                 },
                 {
-                    // tip gets inserted in the name container, header gets inserted beside it
-                    match: /(:(\i),disableGuildNameClick:.{0,20}\}\),\i)(\]\}\))/,
-                    replace: "$1,$self.RenderTip(arguments[0].invite?.expires_at)$3,$self.Header(arguments[0].invite?.inviter,$2.name)"
-                }
+                    match: /(profile:\i\}\))/,
+                    replace: "$1,$self.renderTip({expires_at:arguments[0]?.invite?.expires_at})"
+                },
+                {
+                    match: /(?<=\]\}\),)(?=.{0,15}onlineCount:\i\.onlineCount)/,
+                    replace: "$self.renderHeader({inviter:arguments[0]?.invite?.inviter,guildName:arguments[0]?.profile?.name}),"
+                },
             ]
         },
     ],
-    RenderTip(expires_at: string) {
+    renderTip: ErrorBoundary.wrap(({ expires_at }: { expires_at: string; }) => {
         if (!expires_at) return null;
         const timestamp = <>{Parser.parse(`<t:${Math.round(new Date(expires_at).getTime() / 1000)}:R>`)}</>;
         const tooltipText = (
@@ -84,8 +87,8 @@ export default definePlugin({
                 )}
             </Tooltip>
         );
-    },
-    Header(inviter: User | undefined, guildName: string) {
+    }, { noop: true }),
+    renderHeader: ErrorBoundary.wrap(({ inviter, guildName }: { inviter: User | undefined; guildName: string; }) => {
         if (!inviter) return null;
 
         const userId = UserStore.getCurrentUser().id;
@@ -108,7 +111,7 @@ export default definePlugin({
                 </div>
             </div>
         );
-    },
+    }, { noop: true }),
     Lurkable: (guild?: Guild) => {
         if (!guild) return null;
         return new Set(guild.features).has("DISCOVERABLE") ? () => lurk(guild.id) : null;

@@ -677,6 +677,22 @@ export const Devs = /* #__PURE__*/ Object.freeze({
         name: "I'm not playing in real life",
         id: 841939724306087986n
     },
+    c0nnorgg: {
+        name: "c0nnorgg",
+        id: 1088882977985003620n
+    },
+    f3tch: {
+        name: "f3tch",
+        id: 1016388460929626174n
+    },
+    Darxoon: {
+        name: "Darxoon",
+        id: 409745838898937866n
+    },
+    nightmaresan: {
+        name: "NightmareSan",
+        id: 304239816466235392n
+    },
 } satisfies Record<string, Dev>);
 
 export const EquicordDevs = Object.freeze({
@@ -1386,6 +1402,58 @@ export const EquicordDevs = Object.freeze({
         name: "_.tt",
         id: 497966466617049089n
     },
+    Miguelki: {
+        name: "Miguelki",
+        id: 523415130751500298n
+    },
+    benjas333: {
+        name: "benjas333",
+        id: 456577284464443394n
+    },
+    penguinwokrs: {
+        name: "penguinwokrs",
+        id: 385266832136863746n
+    },
+    yonn2222: {
+        name: "yonn2222",
+        id: 821835831844012103n
+    },
+    Gir0fa: {
+        name: "gir0fa",
+        id: 1282734265955520545n
+    },
+    Kiri: {
+        name: "Kiri",
+        id: 310525496771346434n
+    },
+    dhopcs: {
+        name: "dhopcs",
+        id: 206309860038410240n
+    },
+    yafyx: {
+        name: "kiniyaku",
+        id: 658209494609821699n
+    },
+    dka: {
+        name: "DKA",
+        id: 119386840624005121n
+    },
+    NassCT: {
+        name: "NassCT",
+        id: 354996937868705793n
+    },
+    Moowi: {
+        name: "Moowi",
+        id: 246128594756173824n
+    },
+    sketchmyname: {
+        name: "sketchmyname",
+        id: 1412164910443663491n
+    },
+    Rockykln: {
+        name: "Rockykln",
+        id: 722068753617125466n
+    }
 } satisfies Record<string, Dev>);
 
 // iife so #__PURE__ works correctly

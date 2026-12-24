@@ -21,6 +21,7 @@ export interface PluginImportReport {
     unchanged: string[];
     missingDisabled: string[];
     projectedEnabled: string[];
+    withheld: string[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -31,17 +32,19 @@ export function inspectPluginImport(
     imported: unknown,
     catalog: Record<string, CatalogPlugin>,
     excluded: Record<string, string>,
-    current: Record<string, unknown>
+    current: Record<string, unknown>,
+    sensitiveKeys = new Set<string>()
 ): PluginImportReport {
     if (!isRecord(imported)) throw new Error("The backup does not contain a valid plugin settings object.");
     const report: PluginImportReport = {
-        configured: 0, enabledInBackup: 0, ready: [], internal: [], missing: [], incompatible: [], disabled: [], unchanged: [], missingDisabled: [], projectedEnabled: []
+        configured: 0, enabledInBackup: 0, ready: [], internal: [], missing: [], incompatible: [], disabled: [], unchanged: [], missingDisabled: [], projectedEnabled: [], withheld: []
     };
     for (const [name, settings] of Object.entries(imported)) {
         if (!isRecord(settings) || (settings.enabled !== undefined && typeof settings.enabled !== "boolean"))
             throw new Error("The backup contains invalid plugin settings.");
         report.configured++;
         const available = Object.hasOwn(catalog, name);
+        if (Object.keys(settings).some(key => sensitiveKeys.has(key))) report.withheld.push(name);
         if (settings.enabled === undefined) {
             report.unchanged.push(name);
             continue;
@@ -66,7 +69,7 @@ export function inspectPluginImport(
             : isRecord(saved) && typeof saved.enabled === "boolean" ? saved.enabled : plugin.enabledByDefault === true;
         if (enabled) report.projectedEnabled.push(name);
     }
-    for (const names of [report.ready, report.internal, report.missing, report.disabled, report.unchanged, report.missingDisabled, report.projectedEnabled]) names.sort((a, b) => a.localeCompare(b));
+    for (const names of [report.ready, report.internal, report.missing, report.disabled, report.unchanged, report.missingDisabled, report.projectedEnabled, report.withheld]) names.sort((a, b) => a.localeCompare(b));
     report.incompatible.sort((a, b) => a.name.localeCompare(b.name));
     return report;
 }

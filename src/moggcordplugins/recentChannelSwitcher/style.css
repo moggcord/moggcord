@@ -1,0 +1,111 @@
+.vc-rcs-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+}
+
+.vc-rcs-card {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding-right: 4px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--background-mod-subtle);
+}
+
+.vc-rcs-selected {
+    border-color: var(--brand-500);
+    background: var(--background-mod-strong);
+}
+
+.vc-rcs-channel {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 8px;
+    background: none;
+    color: var(--text-default);
+    text-align: left;
+}
+
+.vc-rcs-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: var(--background-mod-strong);
+    font-weight: 700;
+    object-fit: cover;
+}
+
+.vc-rcs-round {
+    border-radius: 50%;
+}
+
+.vc-rcs-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.vc-rcs-name,
+.vc-rcs-guild {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-rcs-name {
+    color: var(--text-strong);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.vc-rcs-guild {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.vc-rcs-mentions {
+    flex: none;
+    min-width: 8px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--status-danger);
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+}
+
+.vc-rcs-action {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    background: none;
+    color: var(--interactive-text-default);
+}
+
+.vc-rcs-action:hover {
+    background: var(--background-mod-normal);
+    color: var(--interactive-text-hover);
+}
+
+.vc-rcs-starred {
+    color: var(--status-warning);
+}
+
+.vc-rcs-empty {
+    padding: 16px;
+    color: var(--text-muted);
+    text-align: center;
+}

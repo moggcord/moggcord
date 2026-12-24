@@ -5,10 +5,10 @@
  */
 
 import * as t from "@vencord/discord-types";
-import { filters, findByCodeLazy, findComponentByCodeLazy, findExportedComponentLazy, mapMangledModuleLazy } from "@webpack";
+import { filters, findByCodeLazy, findComponentByCodeLazy, mapMangledModuleLazy } from "@webpack";
 
 export const Modal: t.Modal = findComponentByCodeLazy("actionBarInputLayout:", "scrollerRef:", "actionsFullWidth:");
-export const ConfirmModal: t.ConfirmModal = findExportedComponentLazy("ConfirmModal");
+export { ConfirmModal } from "@components/ConfirmModal";
 
 export const openMediaModal: (props: t.MediaModalProps) => void = findByCodeLazy("hasMediaOptions", "shouldHideMediaOptions");
 
@@ -16,7 +16,7 @@ const ModalAPI: t.ModalAPI = mapMangledModuleLazy(".modalKey?", {
     openModalLazy: filters.byCode(".modalKey?"),
     openModal: filters.byCode(",instant:"),
     closeModal: filters.byCode(".onCloseCallback()"),
-    closeAllModals: filters.byCode(".getState();for")
+    closeAllModals: filters.byCode(".getState();for", " in ")
 });
 
 export const { openModalLazy, openModal, closeModal, closeAllModals } = ModalAPI;

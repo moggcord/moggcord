@@ -7,34 +7,13 @@
 import ErrorBoundary from "@components/ErrorBoundary";
 import { Logger } from "@utils/Logger";
 import { classes } from "@utils/misc";
-import { filters, find, findComponentByCodeLazy, onceReady } from "@webpack";
-import { Clickable, Tooltip, useEffect, useState } from "@webpack/common";
-import type { ComponentType, JSX, MouseEventHandler, ReactNode } from "react";
+import { findComponentByCodeLazy, findCssClassesLazy } from "@webpack";
+import { Clickable, React, Tooltip, useEffect, useState } from "@webpack/common";
+import type { ComponentType, JSX, MouseEventHandler, PropsWithChildren, ReactNode } from "react";
 
 const logger = new Logger("HeaderBarAPI");
 
-const FALLBACK_HEADER_BAR_CLASSES = {
-    clickable: "vc-header-bar-clickable",
-    withHighlight: "vc-header-bar-with-highlight",
-};
-
-function resolveHeaderBarClasses() {
-    try {
-        const mod = find(filters.byClassNames("clickable", "withHighlight"), { isIndirect: true, topLevelOnly: true });
-        if (!mod || typeof mod !== "object") return FALLBACK_HEADER_BAR_CLASSES;
-
-        const values = Object.values(mod).filter(v => typeof v === "string") as string[];
-        const clickable = values.find(v => /clickable/i.test(v));
-        const withHighlight = values.find(v => /highlight/i.test(v));
-        if (clickable && withHighlight) return { clickable, withHighlight };
-    } catch { /* ignore */ }
-    return FALLBACK_HEADER_BAR_CLASSES;
-}
-
-let headerBarClasses = FALLBACK_HEADER_BAR_CLASSES;
-onceReady.then(() => {
-    headerBarClasses = resolveHeaderBarClasses();
-}).catch(() => { });
+const HeaderBarClasses = findCssClassesLazy("clickable", "selected", "badge", "badgeContainer");
 
 export interface HeaderBarButtonProps {
     /** The icon component to render inside the button */
@@ -121,8 +100,8 @@ export function HeaderBarButton(props: HeaderBarButtonProps & { ref?: React.RefO
             {({ onMouseEnter, onMouseLeave }) => (
                 <Clickable
                     {...{ innerRef: ref } as any}
-                    className={classes(headerBarClasses.clickable, headerBarClasses.withHighlight, className)}
-                    style={{ width: iconSize, boxSizing: "content-box", justifyContent: "center", color: "oklab(0.745437 0.00131872 -0.00849736)", margin: "0 4px", cursor: "pointer" }}
+                    className={classes(HeaderBarClasses.clickable, className)}
+                    style={{ width: Math.max(iconSize, 24), height: Math.max(iconSize, 24), boxSizing: "content-box", justifyContent: "center" }}
                     onClick={onClick}
                     onContextMenu={onContextMenu}
                     onMouseEnter={onMouseEnter}
@@ -139,7 +118,7 @@ export function HeaderBarButton(props: HeaderBarButtonProps & { ref?: React.RefO
     );
 }
 
-const HeaderBarIconLazy = findComponentByCodeLazy(".HEADER_BAR_BADGE_TOP:", '"aria-haspopup":') as ComponentType<ChannelToolbarButtonProps>;
+const HeaderBarIconLazy = findComponentByCodeLazy("tooltipPosition:", '"aria-haspopup":', '"data-jump-section":') as ComponentType<ChannelToolbarButtonProps>;
 const HeaderBarIcon = ErrorBoundary.wrap(
     (props: ChannelToolbarButtonProps) => <HeaderBarIconLazy {...props} />,
     { fallback: ({ wrappedProps }) => <HeaderBarButton {...(wrappedProps as ChannelToolbarButtonProps)} /> }
@@ -282,6 +261,18 @@ export function _notifyStealthChange() {
 }
 export function addStealthListener(fn: () => void) { stealthListeners.add(fn); }
 export function removeStealthListener(fn: () => void) { stealthListeners.delete(fn); }
+
+export function HideInStealthMode({ children }: PropsWithChildren) {
+    const hidden = React.useSyncExternalStore(
+        listener => {
+            addStealthListener(listener);
+            return () => removeStealthListener(listener);
+        },
+        isStealthModeEnabled
+    );
+
+    return hidden ? null : <>{children}</>;
+}
 
 function HeaderBarButtons() {
     const [, forceUpdate] = useState(0);

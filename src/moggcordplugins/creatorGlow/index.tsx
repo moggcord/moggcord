@@ -3,8 +3,8 @@
  */
 
 import { Settings } from "@api/Settings";
+import RoleColorEverywhere from "@moggcordplugins/roleColorEverywhere";
 import IrcColorsPlugin from "@plugins/ircColors";
-import RoleColorEverywhere from "@plugins/roleColorEverywhere";
 import definePlugin from "@utils/types";
 
 import {
@@ -39,7 +39,7 @@ export default definePlugin({
         }
 
         if (Settings.plugins.RoleColorEverywhere?.enabled && userId && context?.guildId) {
-            return RoleColorEverywhere.getColorString(userId, context.guildId)
+            return RoleColorEverywhere.getMember(userId, context.guildId)?.member.colorString
                 ?? context?.originalColor
                 ?? context?.colorString;
         }

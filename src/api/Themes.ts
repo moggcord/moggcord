@@ -18,6 +18,7 @@
 
 import "./ThemeFixes.css";
 
+import { IS_SAFE_MODE } from "@api/SafeMode";
 import { Settings, SettingsStore } from "@api/Settings";
 import { createAndAppendStyle } from "@utils/css";
 import { ThemeStore } from "@vencord/discord-types";
@@ -104,7 +105,7 @@ function updatePopoutWindows() {
 }
 
 function init() {
-    if (IS_USERSCRIPT) return;
+    if (IS_USERSCRIPT || IS_SAFE_MODE) return;
 
     initThemes();
 
@@ -133,7 +134,7 @@ if (document.readyState === "loading") {
 }
 
 export function initQuickCssThemeStore(themeStore: ThemeStore) {
-    if (IS_USERSCRIPT) return;
+    if (IS_USERSCRIPT || IS_SAFE_MODE) return;
 
     initThemes();
 

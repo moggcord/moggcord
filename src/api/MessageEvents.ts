@@ -30,37 +30,51 @@ export interface MessageObject {
     tts: boolean;
 }
 
-export interface MessageReplyOptions {
-    messageReference: Message["messageReference"];
-    allowedMentions?: {
-        parse: Array<string>;
-        users?: Array<string>;
-        roles?: Array<string>;
-        repliedUser: boolean;
-    };
-}
-
-export interface MessageOptions {
+export interface MessageContentOptions {
+    content: string;
+    channelId: string;
+    command: unknown | null;
+    isGif?: boolean;
     stickers?: string[];
     uploads?: CloudUpload[];
-    replyOptions: MessageReplyOptions;
+    alsoForwardToChannelId?: string;
+
+    scheduledTimestamp?: unknown;
+    mediaMention?: unknown;
+}
+
+export interface SendMessageOptions extends MessageContentOptions {
+    messageReference?: Message["messageReference"];
+    allowedMentions?: {
+        parse: string[];
+        repliedUser: boolean;
+    };
+    location: string;
+    stickerIds?: string[];
+    attachmentsToUpload?: CloudUpload[];
+}
+
+export interface SendMessageProps {
+    hasStickers: boolean;
+    hasAttachments: boolean;
     content: string;
     channel: Channel;
     type?: any;
     openWarningPopout: (props: any) => any;
 }
 
-export type MessageSendListener = (channelId: string, messageObj: MessageObject, options: MessageOptions) => Promisable<void | { cancel: boolean; }>;
+export type MessageSendListener = (channelId: string, messageObj: MessageObject, options: SendMessageOptions, props: SendMessageProps) => Promisable<void | { cancel: boolean; }>;
 export type MessageEditListener = (channelId: string, messageId: string, messageObj: MessageObject) => Promisable<void | { cancel: boolean; }>;
 
 const sendListeners = new Set<MessageSendListener>();
 const editListeners = new Set<MessageEditListener>();
 
-export async function _handlePreSend(channelId: string, messageObj: MessageObject, options: MessageOptions, replyOptions: MessageReplyOptions) {
-    options.replyOptions = replyOptions;
+export async function _handlePreSend(channelId: string, messageObj: MessageObject, options: SendMessageOptions, props: SendMessageProps, contentOptions: MessageContentOptions) {
+    const mergedOptions = { ...contentOptions, ...options };
+
     for (const listener of sendListeners) {
         try {
-            const result = await listener(channelId, messageObj, options);
+            const result = await listener(channelId, messageObj, mergedOptions, props);
             if (result?.cancel) {
                 return true;
             }
@@ -68,6 +82,7 @@ export async function _handlePreSend(channelId: string, messageObj: MessageObjec
             MessageEventsLogger.error("MessageSendHandler: Listener encountered an unknown error\n", e);
         }
     }
+    if (mergedOptions.attachmentsToUpload) options.attachmentsToUpload = mergedOptions.attachmentsToUpload;
     return false;
 }
 

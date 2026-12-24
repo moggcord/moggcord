@@ -6,9 +6,11 @@
 
 import * as DataStore from "@api/DataStore";
 import { definePluginSettings } from "@api/Settings";
+import { t } from "@utils/i18n";
 import { OptionType } from "@utils/types";
 import definePlugin from "@utils/types";
-import { Constants, RestAPI, UserStore } from "@webpack/common";
+import { wrapMethod } from "@utils/wrapMethod";
+import { Constants, RestAPI, showToast, Toasts, UserStore } from "@webpack/common";
 
 const settings = definePluginSettings({
     enabled: {
@@ -35,6 +37,10 @@ const settings = definePluginSettings({
 });
 
 const DB_KEY = "AntiDeleteMessage_cache";
+const MINUTE = 60_000;
+const MAX_RESENDS_PER_MINUTE = 5;
+const MAX_RESENDS_PER_TEXT = 2;
+const MESSAGE_PATH = /\/channels\/\d+\/messages\/(\d+)$/;
 
 interface CachedMessage {
     content: string;
@@ -103,6 +109,19 @@ function addToCache(messageId: string, data: CachedMessage) {
 
     memCache[messageId] = data;
     scheduleSave();
+}
+
+const deletedHere = new Set<string>();
+let unwrapDelete: (() => void) | undefined;
+let recentResends: { content: string; at: number; }[] = [];
+
+function mayResend(content: string) {
+    const now = Date.now();
+    recentResends = recentResends.filter(({ at }) => now - at < 10 * MINUTE);
+    if (recentResends.filter(resend => resend.content === content).length >= MAX_RESENDS_PER_TEXT) return false;
+    if (recentResends.filter(({ at }) => now - at < MINUTE).length >= MAX_RESENDS_PER_MINUTE) return false;
+    recentResends.push({ content, at: now });
+    return true;
 }
 
 async function resendMessage(cached: CachedMessage) {
@@ -190,15 +209,28 @@ export default definePlugin({
             delete memCache[id];
             scheduleSave();
 
+            if (deletedHere.delete(id)) return;
+            if (!mayResend(cached.content)) {
+                showToast(t("Your message keeps getting deleted, so it was not sent again."), Toasts.Type.MESSAGE);
+                return;
+            }
+
             setTimeout(() => resendMessage(cached), 400);
         },
     },
 
     async start() {
+        unwrapDelete = wrapMethod(RestAPI, "del", function (original, request) {
+            const id = MESSAGE_PATH.exec(typeof request === "string" ? request : request.url)?.[1];
+            if (id && memCache[id]) deletedHere.add(id);
+            return original.call(this, request);
+        });
         await loadCache();
     },
 
     stop() {
+        unwrapDelete?.();
+        deletedHere.clear();
         if (saveTimer) {
             clearTimeout(saveTimer);
             // Final synchronous save

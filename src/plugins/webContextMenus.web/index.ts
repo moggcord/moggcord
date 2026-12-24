@@ -236,7 +236,7 @@ export default definePlugin({
             }
         },
         {
-            find: "#{intl::COPY}),hint:",
+            find: "#{intl::COPY}),shortcut:",
             replacement: [
                 {
                     match: /\i\.isPlatformEmbedded/,

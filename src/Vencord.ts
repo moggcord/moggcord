@@ -32,6 +32,7 @@ export * as WebpackPatcher from "./webpack/patchWebpack";
 export { PlainSettings, Settings };
 
 import { coreStyleRootNode, initStyles } from "@api/Styles";
+import { showSafeModeScreen } from "@components/safeMode";
 import { openSettingsTabModal, UpdaterTab } from "@components/settings";
 import { debounce } from "@shared/debounce";
 import { IS_WINDOWS } from "@utils/constants";
@@ -45,7 +46,9 @@ import { initI18n } from "./api/I18n";
 import { popNotice, showNotice } from "./api/Notices";
 import { showNotification } from "./api/Notifications";
 import { initPluginManager, isPluginEnabled, isPluginRequired, PMLogger, startAllPlugins } from "./api/PluginManager";
+import { IS_SAFE_MODE, watchStart } from "./api/SafeMode";
 import { PlainSettings, Settings, SettingsStore } from "./api/Settings";
+import { maybeTakeDailySnapshot } from "./api/SettingsSnapshots";
 import { getCloudSettings, putCloudSettings, shouldCloudSync } from "./api/SettingsSync/cloudSync";
 import { localStorage } from "./utils/localStorage";
 import { relaunch } from "./utils/native";
@@ -207,13 +210,32 @@ async function notifyBrokenPatches() {
     );
 }
 
+async function notifyUndoneUpdate() {
+    const version = await VencordNative.updater.takeRollbackNotice();
+    if (!version) return;
+
+    showNotification({
+        title: t("A Moggcord update was undone"),
+        body: t("Moggcord {version} didn't start on this PC, so the version before it is running again. It will be tried again tomorrow.", { version }),
+        permanent: true,
+        noPersist: true
+    });
+}
+
 async function init() {
     await onceReady;
 
-    setTimeout(notifyBrokenPatches, BROKEN_PATCH_NOTICE_DELAY);
+    if (!IS_SAFE_MODE) setTimeout(notifyBrokenPatches, BROKEN_PATCH_NOTICE_DELAY);
     initI18n();
 
     startAllPlugins(StartAt.WebpackReady);
+
+    watchStart(() => {
+        if (!IS_UPDATER_DISABLED) VencordNative.updater.confirmUpdate(VERSION);
+        if (!IS_SAFE_MODE) maybeTakeDailySnapshot();
+    });
+    if (IS_SAFE_MODE) setTimeout(showSafeModeScreen, 2_000);
+    if (!IS_WEB && !IS_UPDATER_DISABLED) notifyUndoneUpdate();
 
     syncSettings();
     initTrayIpc();

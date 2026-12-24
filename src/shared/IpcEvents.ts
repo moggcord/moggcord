@@ -75,6 +75,13 @@ export const enum IpcEvents {
 
     RELAUNCH_APP = "MoggcordRelaunchApp",
 
+    BOOT_BEGIN = "MoggcordBootBegin",
+    BOOT_CONFIRM = "MoggcordBootConfirm",
+    BOOT_REPORT_CRASH = "MoggcordBootReportCrash",
+    BOOT_REQUEST_SAFE_MODE = "MoggcordBootRequestSafeMode",
+    CONFIRM_UPDATE = "MoggcordConfirmUpdate",
+    TAKE_ROLLBACK_NOTICE = "MoggcordTakeRollbackNotice",
+
     WORLD_BOMB_TYPE = "WorldBombType",
     WORLD_BOMB_PRESS_ENTER = "WorldBombPressEnter",
     WORLD_BOMB_PRESS_BACKSPACE = "WorldBombPressBackspace",

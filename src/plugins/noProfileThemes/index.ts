@@ -27,9 +27,9 @@ export default definePlugin({
     authors: [Devs.TheKodeToad],
     patches: [
         {
-            find: "hasThemeColors(){",
+            find: "canEditThemes(){",
             replacement: {
-                match: /get canUsePremiumProfileCustomization\(\){return /,
+                match: /get canEditThemes\(\){return /,
                 replace: "$&$self.isCurrentUser(this?.userId)&&"
             }
         },
