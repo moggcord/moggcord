@@ -170,7 +170,7 @@ export default definePlugin({
             // Same find as ReviewDB
             find: '"UserProfilePopout");',
             replacement: {
-                match: /userId:\i\.id,guild:\i\}\)(?=])/,
+                match: /userId:\i\.id,guild:\i\}\)(?=(?:,Vencord\.Plugins\.plugins\[[^\]]+\]\.\w+\(arguments\[0\]\))*])/,
                 replace: "$&,$self.profilePopoutComponent(arguments[0])"
             }
         }

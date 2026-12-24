@@ -131,7 +131,7 @@ export default definePlugin({
         {
             find: 'location:"VoiceSettingsModal"',
             replacement: {
-                match: /(\{delay:\i\},\i\),onValueRender:.{0,100}?maxValue:)2e3/,
+                match: /(\{delay:\i\},\i\),formatValue:.{0,100}?maxValue:)2e3/,
                 replace: "$1$self.settings.store.pttDelayMax",
             },
         },

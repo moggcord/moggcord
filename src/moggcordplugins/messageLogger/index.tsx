@@ -901,7 +901,7 @@ export default definePlugin({
             find: ".SEND_FAILED,",
             replacement: {
                 // Render editHistory behind the message content
-                match: /\]:\i.isUnsupported.{0,20}?,children:\[/,
+                match: /\]:\i.isUnsupported.{0,20}?,(?:style:[^,]{0,120}?\(\i\),)?children:\[/,
                 replace: "$&arguments[0]?.message?.editHistory?.length>0&&$self.renderEdits(arguments[0]),"
             }
         },
