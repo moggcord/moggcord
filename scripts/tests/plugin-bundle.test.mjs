@@ -30,6 +30,11 @@ test("public catalog statistics follow the desktop registry without personal plu
     assert.deepEqual(counts, await catalogCounts(source));
 });
 
+test("PlatformSpoofer stays out, also when plugins are taken over from elsewhere", async () => {
+    const source = await loadGenerated(globPlugins("discordDesktop", { includeUserPlugins: false }));
+    assert(!/platform-?spoofer/i.test(source), "it told Discord's servers you were on another device, which puts accounts at risk");
+});
+
 test("catalog statistics exclude hidden entries, deduplicate names and never execute plugin code", async t => {
     const temp = await mkdtemp(join(tmpdir(), "moggcord-catalog-"));
     assert(resolve(temp).startsWith(resolve(tmpdir()) + "/") || resolve(temp).startsWith(resolve(tmpdir()) + "\\"));
