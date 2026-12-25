@@ -60,7 +60,7 @@ export default definePlugin({
             find: '.CUSTOM_GIFT?""',
             replacement: [
                 {
-                    match: /\i\.memo\(function\((\i)\)\{(?=let \i,\i)/,
+                    match: /\i\.memo\(function\((\i)\)\{(?:\1\.message=[^;]+;)?(?=let \i,\i)/,
                     replace: "$&$1.message=$self.transformMessage($1?.message);",
                 },
                 {

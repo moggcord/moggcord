@@ -6,6 +6,7 @@
 
 import { PlainSettings } from "@api/Settings";
 import { reviewPluginImport } from "@components/settings/tabs/sync/ImportPreview";
+import { parseConfig } from "@plugins/_core/configSharing/format";
 import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
 import { chooseFile, saveFile } from "@utils/web";
@@ -236,6 +237,7 @@ export async function uploadSettingsBackup(type: BackupType = "all", showToast =
     async function applyBackup(data: string) {
         const parsed = JSON.parse(data);
         if (!isSafeObject(parsed)) throw new Error("Unsafe Settings");
+        if (parseConfig(data)) return toast(Toasts.Type.FAILURE, t("This is a shared config, not a backup. Use Import a config for it."));
         if ((type === "all" || type === "plugins") && parsed?.settings?.plugins != null) {
             const report = inspectPluginImport(parsed.settings.plugins, Plugins, ExcludedPlugins, PlainSettings.plugins, SENSITIVE_PLUGIN_KEYS);
             await reviewPluginImport(report, () => importSettings(data, type));

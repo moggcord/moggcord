@@ -14,9 +14,17 @@ import Plugins from "~plugins";
 
 const logger = new Logger("PluginProfiles", "#9ccbff");
 
+function setEnabled(name: string, enabled: boolean) {
+    try {
+        Settings.plugins[name].enabled = enabled;
+    } catch (err) {
+        logger.error(`${name} couldn't react to being turned ${enabled ? "on" : "off"}`, err);
+    }
+}
+
 function turnOn(name: string) {
     const plugin = Plugins[name];
-    Settings.plugins[name].enabled = true;
+    setEnabled(name, true);
     if (IS_SAFE_MODE) return true;
 
     const { restartNeeded, failures } = startDependenciesRecursive(plugin);
@@ -27,7 +35,7 @@ function turnOn(name: string) {
 
 function turnOff(name: string) {
     const plugin = Plugins[name];
-    Settings.plugins[name].enabled = false;
+    setEnabled(name, false);
 
     return IS_SAFE_MODE || pluginRequiresRestart(plugin) || !!plugin.started && !stopPlugin(plugin);
 }
@@ -42,11 +50,12 @@ export function previewProfile({ plugins }: PluginProfile) {
     };
 }
 
+export const switchPlugins = ({ on, off }: Record<"on" | "off", string[]>) => [...off.map(turnOff), ...on.map(turnOn)].includes(true);
+
 export async function switchToProfile(profile: PluginProfile) {
     await takeSnapshot("profile");
 
-    const { on, off } = previewProfile(profile);
-    return [...off.map(turnOff), ...on.map(turnOn)].includes(true);
+    return switchPlugins(previewProfile(profile));
 }
 
 export function saveCurrentAsProfile(name: string) {

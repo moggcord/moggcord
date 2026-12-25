@@ -18,6 +18,7 @@ function describe(kind: SnapshotKind) {
     if (kind === "daily") return t("Daily, after Discord started fine");
     if (kind === "manual") return t("Taken by you");
     if (kind === "profile") return t("Before switching to another profile");
+    if (kind === "config") return t("Before using a config");
     return t("Before going back to a snapshot");
 }
 

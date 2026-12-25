@@ -76,15 +76,42 @@ test("only plugins that are on count as a conflict, in both directions", async (
     assert.deepEqual([...getEnabledConflicts("Live")], []);
 });
 
+test("going back also resets settings that had no value yet, and keeps keys, newer plugins and the way forward", async () => {
+    const store = new Map(), written = [];
+    const PlainSettings = { useQuickCss: true, plugins: { Zoom: { enabled: true, size: 160 }, Upload: { enabled: false } } };
+    const before = JSON.parse(JSON.stringify(PlainSettings));
+    const snapshots = await load("src/api/SettingsSnapshots.ts", {
+        "@api/DataStore": { get: async key => store.get(key), set: async (key, value) => store.set(key, value) },
+        "@api/Settings": { PlainSettings },
+        "~plugins": { __esModule: true, default: {}, ExcludedPlugins: {} },
+        "@components/settings/tabs/sync/ImportPreview": {},
+        "@utils/i18n": { t: text => text }, "@utils/Logger": Logger, "@utils/web": {},
+        "@webpack/common": { Toasts: { Type: {} } }, "..": { DataStore: {} }
+    }, { VencordNative: { settings: { get: () => PlainSettings, set: async settings => written.push(JSON.stringify(settings)) }, quickCss: { get: async () => "" } } });
+
+    await snapshots.createSnapshot("config");
+    Object.assign(PlainSettings.plugins, { Zoom: { enabled: true, size: 300, square: true }, Upload: { enabled: true, ziplineToken: "secret", autoSend: true }, New: { enabled: true, mode: "bold" } });
+    const changed = JSON.parse(JSON.stringify(PlainSettings));
+
+    await snapshots.restoreSnapshot((await snapshots.listSnapshots())[0].id);
+    assert.deepEqual(PlainSettings.plugins, { ...before.plugins, Upload: { enabled: false, ziplineToken: "secret" }, New: changed.plugins.New });
+    assert.equal(written.at(-1), JSON.stringify(PlainSettings));
+
+    const [forward] = await snapshots.listSnapshots();
+    assert.equal(forward.kind, "restore");
+    await snapshots.restoreSnapshot(forward.id);
+    assert.deepEqual(PlainSettings, changed);
+});
+
 test("snapshots keep seven daily copies, never touch the ones taken by hand early, and can be put back", async () => {
     const store = new Map(), imported = [];
     let now = 1_000;
     const snapshots = await load("src/api/SettingsSnapshots.ts", {
         "@api/DataStore": { get: async key => store.get(key), set: async (key, value) => store.set(key, value) },
         "@api/Settings": { PlainSettings: { plugins: { Live: { enabled: true }, Other: { enabled: false } } } },
-        "@api/SettingsSync/offline": { exportSettings: async options => JSON.stringify(options), importSettings: async data => imported.push(data) },
+        "@api/SettingsSync/offline": { exportSettings: async options => JSON.stringify({ options, settings: {} }), importSettings: async data => imported.push(data), stripSensitiveData: settings => settings },
         "@utils/Logger": Logger
-    }, { Date: { now: () => now } });
+    }, { Date: { now: () => now }, VencordNative: { settings: { set: async () => { } } } });
 
     await snapshots.takeSnapshot("manual");
     for (let day = 0; day < 10; day++) {
@@ -99,7 +126,7 @@ test("snapshots keep seven daily copies, never touch the ones taken by hand earl
     assert.equal("data" in list[0], false);
 
     await snapshots.restoreSnapshot(list.at(-1).id);
-    assert.deepEqual(JSON.parse(imported[0]), { minify: true, syncDataStore: false });
+    assert.deepEqual(JSON.parse(imported[0]).options, { minify: true, syncDataStore: false });
     assert.equal((await snapshots.listSnapshots())[0].kind, "restore");
     await assert.rejects(snapshots.restoreSnapshot("gone"));
     await snapshots.deleteSnapshot(list[0].id);

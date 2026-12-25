@@ -28,11 +28,16 @@ import { t } from "@utils/i18n";
 import { Margins } from "@utils/margins";
 import { React } from "@webpack/common";
 
+import { ShareConfigSection } from "./ShareConfig";
 import { SnapshotsSection } from "./Snapshots";
 
 function BackupAndRestoreTab() {
     return (
         <SettingsTab>
+            <ShareConfigSection />
+
+            <Divider className={Margins.bottom20} />
+
             <Heading className={Margins.top16}>{t("Backup & Restore")}</Heading>
             <Paragraph className={Margins.bottom20}>
                 {t("Import and export your Moggcord settings as a JSON file. This allows you to easily transfer your settings to another device, or recover them after reinstalling Moggcord or Discord.")}

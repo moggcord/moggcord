@@ -41,9 +41,15 @@ The import merges saved values into current settings; imported values can overri
 
 Restarting loads code already present in your build. It does not fetch missing plugins. Install compatible missing code separately, then import or enable its settings as appropriate.
 
+## Share your setup or use someone else's
+
+**Share my config** at the top of **Backup & Restore** posts your setup in #configs on the Moggcord server, from your own account. You see the post and the whole file first, and nothing is sent until you select **Share**. A config holds the names of your plugins and their switches, numbers and choices. Of the text you typed, only a short list of harmless settings such as colors is included. Lists, keys, account names, blocked words and automatic replies stay on your PC.
+
+To use a config, select **Use this config** below it in the chat, or **Import a config** to paste text or open a file. Moggcord shows what turns on, which settings change and which plugins can get an account suspended. **Add to my setup** keeps your other plugins on, **Use only this** turns them off. Your setup is saved as a snapshot first. Configs made on a phone only work on phones, and the other way around.
+
 ## Go back to earlier settings
 
-Moggcord keeps a snapshot of your settings once a day while Discord runs fine, and one before you switch plugin profiles. Open **Moggcord Settings → Backup & Restore → Snapshots** and select **Go back** next to a date. Discord restarts, and what you had before is saved as a snapshot too. Snapshots stay on this device and leave out keys and tokens.
+Moggcord keeps a snapshot of your settings once a day while Discord runs fine, and one before you switch plugin profiles or use a config. Open **Moggcord Settings → Backup & Restore → Snapshots** and select **Go back** next to a date. Discord restarts, and what you had before is saved as a snapshot too. Snapshots stay on this device and leave out keys and tokens.
 
 ## Keep backups private
 
@@ -51,4 +57,4 @@ The exporter removes a list of known sensitive plugin keys. That list is not a g
 
 ## Source of truth
 
-[Backup interface](../../src/components/settings/tabs/sync/BackupAndRestoreTab.tsx) · [Export/import implementation](../../src/api/SettingsSync/offline.ts) · [Plugin import analysis](../../src/api/SettingsSync/pluginImport.ts) · [Import review](../../src/components/settings/tabs/sync/ImportPreview.tsx)
+[Backup interface](../../src/components/settings/tabs/sync/BackupAndRestoreTab.tsx) · [Export/import implementation](../../src/api/SettingsSync/offline.ts) · [Plugin import analysis](../../src/api/SettingsSync/pluginImport.ts) · [Import review](../../src/components/settings/tabs/sync/ImportPreview.tsx) · [What a config may contain](../../src/plugins/_core/configSharing/privacy.ts)

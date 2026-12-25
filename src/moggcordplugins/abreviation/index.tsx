@@ -174,7 +174,7 @@ const settings = definePluginSettings({
         description: "",
         options: [
             { label: "Whole message only (e.g. 'mdr' alone)", value: "exact" },
-            { label: "Every word in the message", value: "word" },
+            { label: "Every word in the message", value: "word", default: true },
         ],
     },
     caseSensitive: {

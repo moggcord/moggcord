@@ -80,8 +80,8 @@ const settings = definePluginSettings({
     },
     emojiID: {
         description: "Emoji ID (default (from Vencord Server): 1026532993923293184)",
-        type: OptionType.BIGINT,
-        default: 1026532993923293184n
+        type: OptionType.STRING,
+        default: "1026532993923293184"
     }
 });
 

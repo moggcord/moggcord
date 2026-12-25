@@ -1,0 +1,43 @@
+.vc-config-sharing-post {
+    margin: 0;
+    padding: 12px;
+    color: var(--text-default);
+    background: var(--background-base-lower-alt);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm, 8px);
+}
+
+.vc-config-sharing-hint {
+    color: var(--text-subtle);
+    font-size: 12px;
+}
+
+.vc-config-sharing-file {
+    max-height: 200px;
+    margin: 8px 0 0;
+    overflow: auto;
+    font-family: var(--font-code);
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thin-thumb) var(--scrollbar-thin-track);
+}
+
+.vc-config-sharing-changes {
+    padding: 4px 0;
+    color: var(--text-default);
+}
+
+.vc-config-sharing-changes summary {
+    cursor: pointer;
+}
+
+.vc-config-sharing-changes[open] {
+    padding-bottom: 8px;
+}
+
+.vc-config-sharing-use {
+    margin-top: 4px;
+}

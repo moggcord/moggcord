@@ -65,6 +65,7 @@ test("a backup never brings in or takes out who may act for the user, keys or up
     const imports = {
         "@api/Settings": { PlainSettings },
         "@components/settings/tabs/sync/ImportPreview": { reviewPluginImport: async (report, apply) => { reviewed = report; await apply(); } },
+        "@plugins/_core/configSharing/format": { parseConfig: () => null },
         "@utils/i18n": { t: text => text },
         "@utils/Logger": { Logger: class { error(error) { throw error; } } },
         "@utils/web": { chooseFile() {} },

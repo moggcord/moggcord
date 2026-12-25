@@ -83,8 +83,12 @@ async function loadImport({ file, type = "all", notify = true, rejectWrite = fal
     const inspection = await transform(await readFile("src/api/SettingsSync/pluginImport.ts", "utf8"), { loader: "ts", format: "cjs" });
     const inspectionModule = { exports: {} };
     vm.runInNewContext(inspection.code, { module: inspectionModule, exports: inspectionModule.exports });
+    const format = await transform(await readFile("src/plugins/_core/configSharing/format.ts", "utf8"), { loader: "ts", format: "cjs" });
+    const formatModule = { exports: {} };
+    vm.runInNewContext(format.code, { module: formatModule, exports: formatModule.exports });
     const imports = {
         "@api/Settings": { PlainSettings: plain },
+        "@plugins/_core/configSharing/format": formatModule.exports,
         "./pluginImport": inspectionModule.exports,
         "~plugins": { __esModule: true, default: { Example: {} }, ExcludedPlugins: {} },
         "@components/settings/tabs/sync/ImportPreview": { reviewPluginImport: async (report, apply) => {
@@ -142,6 +146,16 @@ test("failed or malformed imports show a useful error while cancel and silent im
     assert.equal(cancelled.writes.length, 0);
     assert.equal(cancelled.plain.plugins.Example, undefined);
     assert.equal(cancelled.shown.length, 0);
+});
+
+test("a shared config opened as a backup says where it belongs and imports nothing", async () => {
+    const file = JSON.stringify({ v: 1, app: "pc", name: "Daily", moggcord: "1.20.0", on: ["Example"], settings: { Example: { mode: "bold" } } });
+    for (const type of ["all", "plugins", "css", "datastore"]) {
+        const state = await loadImport({ file, type });
+        assert.match(state.shown.at(-1).text, /shared config, not a backup.*Import a config/);
+        assert.deepEqual([state.writes.length, state.reviews.length, state.css.length, state.data.length], [0, 0, 0, 0]);
+        assert.deepEqual(state.plain, { plugins: { Existing: { enabled: true } } });
+    }
 });
 
 const updaterText = await readFile("src/components/settings/tabs/updater/index.tsx", "utf8");

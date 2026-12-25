@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.16](1.19.16.md) | Share your setup in #configs and use someone else's | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.16) |
 | [1.19.15](1.19.15.md) | PlatformSpoofer is gone, because it put accounts at risk | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.15) |
 | [1.19.14](1.19.14.md) | Discord no longer gets stuck after a restart | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.14) |
 | [1.19.13](1.19.13.md) | Plugins that got in each other's way work side by side | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.13) |
