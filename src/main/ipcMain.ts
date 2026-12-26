@@ -893,7 +893,7 @@ if (IS_DISCORD_DESKTOP) {
     });
 }
 
-ipcMain.handle(IpcEvents.RELAUNCH_APP, relaunchApp);
+ipcMain.handle(IpcEvents.RELAUNCH_APP, () => relaunchApp());
 
 const OFFICIAL_UPDATE_URL = "https://github.com/caedesdev/moggcord/releases/latest/download/Moggcord-Installer.exe";
 

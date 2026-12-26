@@ -42,6 +42,11 @@ pub struct WindowsOperator<C: DiscordControl> {
 
 fn is_stock_archive(path: &Path) -> bool { file_size(path) >= STOCK_ARCHIVE_BYTES }
 
+/// Discord's new native client lives in `phoenix-<version>` next to `app-<version>` and holds nothing a mod could change.
+fn is_phoenix(version_folder: &Path) -> bool {
+    version_folder.file_name().is_some_and(|name| name.to_string_lossy().to_ascii_lowercase().starts_with("phoenix-"))
+}
+
 fn has_archive(resources: &Path) -> bool {
     is_file(&resources.join("app.asar")) || is_file(&resources.join("_app.asar"))
 }
@@ -85,7 +90,7 @@ impl<C: DiscordControl + 'static> Operator for WindowsOperator<C> {
 impl<C: DiscordControl> WindowsOperator<C> {
     /// Runs `change` while Discord is closed and starts Discord again. When
     /// installing from `installing` (the build folder) and Discord starts from another version than the patched one, Moggcord is
-    /// added there too. A failed change leaves a Discord that still starts.
+    /// added there too, unless it is Discord's new client. A failed change leaves a Discord that still starts.
     fn with_discord_closed(&self, resources: &Path, installing: Option<&Path>, progress: &dyn Progress, change: impl FnOnce() -> Result<()>) -> Result<Option<String>> {
         progress.report(90.0, "Closing Discord...", None);
         self.control.close(resources)?;
@@ -96,8 +101,9 @@ impl<C: DiscordControl> WindowsOperator<C> {
         }
         progress.report(97.0, "Starting Discord...", None);
         let mut running = self.control.start(resources);
+        let phoenix = running.as_deref().and_then(Path::parent).is_some_and(is_phoenix);
         if let (None, Some(dist_dir)) = (&failure, installing) {
-            if let Some(started) = running.clone().filter(|started| !is_moggcord_package(&started.join("app").join("package.json"))) {
+            if let Some(started) = running.clone().filter(|started| !phoenix && !is_moggcord_package(&started.join("app").join("package.json"))) {
                 log::write(format!("Discord started from a version without Moggcord: {}", started.display()));
                 progress.report(98.0, "Adding Moggcord to the Discord version that started...", None);
                 self.control.close(resources)?;
@@ -114,6 +120,9 @@ impl<C: DiscordControl> WindowsOperator<C> {
             bail!("{error}{suffix}");
         }
         progress.report(100.0, "Done", None);
+        if phoenix && installing.is_some() {
+            return Ok(Some("Discord opened its new version, which Moggcord can’t change yet. Switch back to the previous version in Discord’s settings, then start Discord again.".to_string()));
+        }
         Ok(running.is_none().then(|| "Discord didn’t open by itself. Start it from the Start menu or the taskbar.".to_string()))
     }
 }
@@ -328,7 +337,7 @@ impl WindowsDiscord {
                 let Some(folder) = running.path.parent() else { continue };
                 if crate::fsutil::same_path(folder, app_dir) { return Some(folder.to_path_buf()); }
                 let in_channel = folder.parent().is_some_and(|parent| crate::fsutil::same_path(parent, root));
-                let versioned = folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with("app-"));
+                let versioned = is_phoenix(folder) || folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with("app-"));
                 if !crate::fsutil::same_path(root, app_dir) && in_channel && versioned { return Some(folder.to_path_buf()); }
             }
             std::thread::sleep(std::time::Duration::from_millis(300));
@@ -525,6 +534,26 @@ mod tests {
         assert_eq!(outcome.result, "installed");
         assert!(is_injected_windows(&other));
         assert_eq!(*fake.events.lock().unwrap(), ["close", "start", "close", "start"]);
+    }
+
+    #[test]
+    fn leaves_discords_new_client_alone_and_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let channel = dir.path().join("Discord");
+        fs::create_dir_all(&channel).unwrap();
+        let versions = windows_channel(&channel, "Discord.exe", &["1.0.1"]);
+        let phoenix = channel.join("phoenix-2.0.1");
+        fs::create_dir_all(&phoenix).unwrap();
+        fs::write(phoenix.join("Discord.exe"), "native client").unwrap();
+        let fake = Arc::new(FakeDiscord::default());
+        *fake.start_from.lock().unwrap() = Some(phoenix.join("resources"));
+        let operator = operator(dir.path(), fake.clone());
+        let outcome = operator.run(Action::Install, &versions[0].to_string_lossy(), false, &LogProgress).unwrap();
+        assert_eq!(outcome.result, "installed");
+        assert!(outcome.warning.unwrap().contains("new version"));
+        assert!(is_injected_windows(&versions[0]));
+        assert!(!phoenix.join("resources").exists());
+        assert_eq!(*fake.events.lock().unwrap(), ["close", "start"]);
     }
 
     #[test]

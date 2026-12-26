@@ -4,17 +4,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { spawn } from "child_process";
-import { app } from "electron";
+import { app, session } from "electron";
 
-export function relaunchApp() {
-    if (process.platform === "win32") {
-        spawn(process.execPath, process.argv.slice(1), {
-            detached: true,
-            stdio: "ignore"
-        }).unref();
-    } else {
-        app.relaunch();
+/** Starts Discord again once this one is gone. Two at a time block each other, because both need the same folder. */
+export function relaunchApp(args = process.argv.slice(1)) {
+    try {
+        session.defaultSession.flushStorageData();
+    } catch (err) {
+        console.error("[Moggcord] Failed to save the page's data before restarting", err);
     }
+
+    app.relaunch({ args });
     app.exit(0);
 }

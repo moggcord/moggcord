@@ -32,7 +32,7 @@ function loadUpdater(t, { platform = "linux", broken = false, lean = false, sepa
         for (const file of buildFiles) fs.writeFileSync(join(folder, file), `${folder === source ? "new" : "old"} ${file}`);
         writeBuildInfo(folder, folder === source && !broken ? "1.18.24" : "1.18.23");
     }
-    const handlers = new Map();
+    const handlers = new Map(), appEvents = new Map(), ends = [];
     if (missingService) fs.rmSync(join(source, "community-service.cjs"));
     const archive = zipSync(Object.fromEntries([...buildFiles, "build-info.json"].filter(file => !missingService || file !== "community-service.cjs").map(file => [file, fs.readFileSync(join(source, file))])));
     const requests = [];
@@ -53,7 +53,7 @@ function loadUpdater(t, { platform = "linux", broken = false, lean = false, sepa
         "@main/utils/constants": { DATA_DIR: directory },
         "../moggcordLoader": { getPatcherInstallDir: () => destination, getMoggcordLocalDistDir: () => mirror },
         "../postInstallRelaunch": { markPendingRelaunch() {} },
-        electron: { ipcMain: { handle: (key, callback) => handlers.set(key, callback) }, app: { on() {}, getPath: () => directory } },
+        electron: { ipcMain: { handle: (key, callback) => handlers.set(key, callback) }, app: { on: (name, callback) => appEvents.set(name, callback), getPath: () => directory, quit: () => ends.push("quit"), exit: () => ends.push("exit") } },
         "original-fs": fs,
         child_process: { execFile: (program, args, options, callback) => {
             assert.equal(program, "powershell.exe"); assert(options.windowsHide); assert.equal(options.timeout, 120_000);
@@ -64,7 +64,7 @@ function loadUpdater(t, { platform = "linux", broken = false, lean = false, sepa
     const testProcess = new Proxy(process, { get: (target, property) => property === "platform" ? platform : Reflect.get(target, property) });
     const context = { require: name => replacements[name] ?? require(name), exports: {}, module: { exports: {} }, __dirname: join(directory, "wrong-bundle-directory"), console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, Buffer, AbortController, AbortSignal, process: testProcess };
     vm.runInNewContext(compiled.outputFiles[0].text, context);
-    return { handlers, directory, destination, mirror, network, requests, metadataRequests, archive };
+    return { handlers, appEvents, ends, directory, destination, mirror, network, requests, metadataRequests, archive };
 }
 
 for (const platform of ["win32", "darwin", "linux"]) for (const broken of [false, true]) test(`${platform} updater ${broken ? "rejects the stale release without reporting success" : "replaces the active patcher directory and clears the repeated update"}`, async t => {
@@ -83,6 +83,24 @@ for (const platform of ["win32", "darwin", "linux"]) for (const broken of [false
     if (!broken) assert.equal(fs.readdirSync(directory).some(name => name.startsWith("moggcord-download-")), false);
     assert.equal(fs.existsSync(join(directory, "update-state.json")), !broken);
     if (!broken) assert.equal(fs.readFileSync(join(directory, "previous-version", "renderer.js"), "utf8"), "old renderer.js");
+});
+
+for (const broken of [false, true]) test(`quitting with a ${broken ? "broken" : "finished"} download still quits the normal way, so Discord can start its own update`, async t => {
+    const { handlers, appEvents, ends, destination } = loadUpdater(t, { platform: "win32", broken });
+    await handlers.get("check")();
+    let delayed = 0;
+    const quit = () => appEvents.get("before-quit")({ preventDefault: () => delayed++ });
+    quit();
+    assert.equal(delayed, 0, "nothing is downloaded yet");
+
+    assert.equal((await handlers.get("download")()).value, true);
+    quit();
+    assert.equal(delayed, 1);
+    while (!ends.length) await new Promise(done => setTimeout(done, 5));
+    assert.deepEqual(ends, ["quit"]);
+    assert.equal(fs.readFileSync(join(destination, "renderer.js"), "utf8"), `${broken ? "old" : "new"} renderer.js`);
+    quit();
+    assert.equal(delayed, 1, "the second time nothing holds Discord back");
 });
 
 for (const platform of ["win32", "darwin", "linux"]) test(`${platform} refuses an update that omits its required local community service`, async t => {

@@ -50,7 +50,7 @@ Without explicit data overrides, the injected runtime derives its data location 
 
 ## Diagnostics
 
-The current Windows crash logger writes `%LOCALAPPDATA%\Moggcord\crash-log.txt`. It records session starts and selected main-process failures. Review and redact an excerpt before sharing it. Do not attach whole account/settings directories as a substitute for diagnostics.
+The current Windows crash logger writes `%LOCALAPPDATA%\Moggcord\crash-log.txt`. It records session starts, every step of a start with its time (lines with `start +`) and selected main-process failures. Review and redact an excerpt before sharing it. Do not attach whole account/settings directories as a substitute for diagnostics.
 
 The logger currently derives this path from `LOCALAPPDATA`; this reference does not promise an equivalent fixed macOS/Linux log location. Include how you launched the client when reporting a non-Windows logging problem.
 

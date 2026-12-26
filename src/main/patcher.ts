@@ -19,7 +19,7 @@
 import { onceDefined } from "@shared/onceDefined";
 import electron, { app, BrowserWindowConstructorOptions, Menu, nativeImage, session } from "electron";
 import { existsSync as fsExistsSync, statSync as fsStatSync } from "original-fs";
-import { dirname, join } from "path";
+import { basename, dirname, join } from "path";
 import { registerMediaPermissionsForSession } from "../moggcord/main/mediaPermissions";
 
 import { crashLog, crashLogPath, installCrashLogHandlers } from "./crashLog";
@@ -29,9 +29,8 @@ import { installMoggcordLoadingScreen } from "./loadingScreen";
 import { validateMoggcordDist, syncDistToLocal, getPatcherInstallDir } from "./moggcordLoader";
 import { injectNoDragGuard } from "./noDragGuard";
 import { schedulePostInstallRelaunchIfNeeded, clearPendingRelaunchMarker } from "./postInstallRelaunch";
-import { isLiveWindow } from "./safeWebContents";
 import { MOGGCORD_AVATAR_DATA_URL } from "./splashAssets";
-import { installMoggcordSplashOverlay } from "./splashOverlay";
+import { noteStart, watchMainWindow, watchSplashWindow, watchStart } from "./startWatch";
 import { installPopoutGuard } from "./utils/popoutGuard";
 import { RendererSettings } from "./settings";
 import { patchTrayMenu } from "./trayMenu";
@@ -73,7 +72,19 @@ if (IS_VESKTOP || IS_EQUIBOP) require.main!.filename = join(dirname(injectorPath
 // @ts-expect-error Untyped method? Dies from cringe
 app.setAppPath(asarPath);
 
+const PRELOAD = join(PATCHER_DIR, "preload.js");
+
+/** Without a preload Discord's page never reports that it is there, and the start window stays open forever */
+function hasPreload() {
+    try {
+        return fsStatSync(PRELOAD).size > 0;
+    } catch {
+        return false;
+    }
+}
+
 if (!IS_VANILLA) {
+    watchStart();
     startCommunityDownloads(PATCHER_DIR);
     console.log("[Moggcord] Post-install auto-relaunch disabled (no 60s kill timer).");
     schedulePostInstallRelaunchIfNeeded();
@@ -122,7 +133,8 @@ if (!IS_VANILLA) {
             if (options?.webPreferences?.preload && options.title && !isDiscordPopout) {
                 const original = options.webPreferences.preload;
                 const isMainWindow = options.title === "Discord";
-                options.webPreferences.preload = join(PATCHER_DIR, "preload.js");
+                if (hasPreload()) options.webPreferences.preload = PRELOAD;
+                else noteStart("preload.js is missing, Discord starts without Moggcord");
                 options.webPreferences.sandbox = false;
                 // work around discord unloading when in background
                 options.webPreferences.backgroundThrottling = false;
@@ -205,6 +217,7 @@ if (!IS_VANILLA) {
                 });
 
                 if (isMainWindow) {
+                    watchMainWindow(this, PRELOAD);
                     installMoggcordLoadingScreen(this);
                     installMoggcordHomeIcon(this);
 
@@ -318,21 +331,8 @@ if (!IS_VANILLA) {
                 if (!isDiscordPopout) {
                     injectNoDragGuard(this.webContents);
                 }
+                if (/splash/i.test(basename(options?.webPreferences?.preload ?? ""))) watchSplashWindow(this);
             }
-
-            // Paint Moggcord branding over Discord's native splash window.
-            try {
-                const wc = this.webContents;
-                const checkSplash = () => {
-                    try {
-                        if (!isLiveWindow(this)) return;
-                        const url = wc.getURL();
-                        if (/splash/i.test(url)) installMoggcordSplashOverlay(this);
-                    } catch { /* window may be gone */ }
-                };
-                wc.once("dom-ready", checkSplash);
-                wc.once("did-finish-load", checkSplash);
-            } catch { /* ignore */ }
         }
     }
     Object.assign(BrowserWindow, electron.BrowserWindow);

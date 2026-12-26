@@ -68,7 +68,11 @@ ipcMain.handle(IpcEvents.BOOT_CONFIRM, (_, enabledPlugins: unknown) => {
 
 ipcMain.handle(IpcEvents.BOOT_REPORT_CRASH, (_, plugins: unknown) => write(addSuspects(read(), plugins)));
 
-ipcMain.handle(IpcEvents.BOOT_REQUEST_SAFE_MODE, () => write({ ...read(), safeNext: true }));
+export function requestSafeMode() {
+    write({ ...read(), safeNext: true });
+}
+
+ipcMain.handle(IpcEvents.BOOT_REQUEST_SAFE_MODE, requestSafeMode);
 
 export function forgetFailedStarts() {
     write({ ...read(), pending: 0 });

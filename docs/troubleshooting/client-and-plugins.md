@@ -8,6 +8,24 @@ Check the Discord channel you opened. A Canary installation does not change Stab
 
 ## Discord doesn't finish starting
 
+The small start window shows what Discord is doing. Right after Discord released an update, it can download more than 100 MB here, which takes a while on a slow connection.
+
+If a start gets stuck, the window says why and offers a button:
+
+| The window says | What to do |
+| --- | --- |
+| Another Discord is still running in the background and blocks the start | Select **Close it and restart**. Discord then starts with your account and settings as before. |
+| The other Discord can't be closed | End Discord in the Task Manager or restart your PC. |
+| Discord can't get its update | Check your internet connection. If it works, restart your PC. |
+| Discord is loaded, but Moggcord doesn't finish starting | Select **Restart in safe mode** and turn off the plugin named there. |
+| Files of Moggcord are damaged | Open the Moggcord installer and choose **Repair**. |
+
+Moggcord 1.19.16 and older only show **Loading Moggcord**. If that never ends, open the [Moggcord installer](https://github.com/moggcord/moggcord/releases/latest) and choose **Repair**. It closes every Discord that is left in the background and installs the current version. Your account and settings stay, so there is no need to delete Discord's folders.
+
+If it still doesn't start, [report it](reporting-bugs.md) with the last lines that contain `start +` from `%LOCALAPPDATA%\Moggcord\crash-log.txt`. They name the step where it stopped.
+
+### Safe mode
+
 After three failed starts in a row, Moggcord starts in safe mode: its plugins, themes and QuickCSS are off, and nothing is changed. The window that opens names the plugins that most likely caused it. Turn them off there and restart. To start safe mode yourself, open the Moggcord settings and select **Restart in safe mode**.
 
 ## Server settings are gray or blank

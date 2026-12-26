@@ -150,7 +150,8 @@ const patchCsp = (headers: PolicyMap) => {
             pushDirective(directive, "blob:", "data:", "vencord:", "vesktop:", "equicord:", "equibop:", "https://*.githubusercontent.com", "https://*.amazonaws.com");
         }
 
-        for (const [host, directives] of Object.entries(NativeSettings.store.customCspRules)) {
+        for (const [host, directives] of Object.entries(NativeSettings.store.customCspRules ?? {})) {
+            if (!Array.isArray(directives)) continue;
             for (const directive of directives) {
                 pushDirective(directive, host);
             }
@@ -169,8 +170,14 @@ const patchCsp = (headers: PolicyMap) => {
 export function initCsp() {
     session.defaultSession.webRequest.onHeadersReceived(({ responseHeaders, resourceType }, cb) => {
         if (responseHeaders) {
-            if (resourceType === "mainFrame" || resourceType === "subFrame")
-                patchCsp(responseHeaders);
+            if (resourceType === "mainFrame" || resourceType === "subFrame") {
+                try {
+                    patchCsp(responseHeaders);
+                } catch (err) {
+                    // Without an answer below, the page would never load
+                    console.error("[Moggcord] Failed to adjust the page's security rules", err);
+                }
+            }
 
             // Fix hosts that don't properly set the css content type, such as
             // raw.githubusercontent.com

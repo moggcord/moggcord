@@ -74,6 +74,7 @@ export const enum IpcEvents {
     INSTALL_VB_CABLE = "MoggcordInstallVBCable",
 
     RELAUNCH_APP = "MoggcordRelaunchApp",
+    PRELOAD_FAILED = "MoggcordPreloadFailed",
 
     BOOT_BEGIN = "MoggcordBootBegin",
     BOOT_CONFIRM = "MoggcordBootConfirm",

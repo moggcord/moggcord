@@ -286,21 +286,21 @@ async function buildOrDefer(): Promise<boolean> {
     return false;
 }
 
+let updatingOnQuit = false;
+
 app.on("before-quit", event => {
     // Only defer quit when a zip was actually downloaded — not when fetchUpdates()
     // merely stored a GitHub URL after a background update check.
     const hasPending = pendingZipPath && existsSync(pendingZipPath);
-    if (!hasPending) return;
+    if (!hasPending || updatingOnQuit) return;
     if (isApplying) return;
 
+    updatingOnQuit = true;
     event.preventDefault();
     console.log("[Moggcord] Applying pending update before quit...");
 
     const safetyTimeout = setTimeout(() => {
         console.error("[Moggcord] Update on quit timed out — forcing exit.");
-        pendingDownloadUrl = null;
-        pendingVersion = null;
-        pendingZipPath = null;
         app.exit(0);
     }, 45_000);
 
@@ -316,12 +316,11 @@ app.on("before-quit", event => {
             } else console.warn("[Moggcord] Update on quit returned false.");
         } catch (err) {
             console.error("[Moggcord] Update on quit failed:", err);
-            pendingDownloadUrl = null;
-            pendingVersion = null;
-            pendingZipPath = null;
         } finally {
             clearTimeout(safetyTimeout);
-            app.exit(0);
+            // Quit the normal way, or Discord doesn't start its own new version after updating itself
+            setTimeout(() => app.exit(0), 10_000).unref();
+            app.quit();
         }
     })();
 });

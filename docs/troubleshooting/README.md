@@ -11,7 +11,7 @@ Choose the symptom that matches what you can observe. Record the Moggcord versio
 | Installer access/permission error | [Installer: permissions](installation.md#permission-or-write-error) |
 | Update stays on Installing or Downloading | [Update: stuck operation](updates.md#the-updater-stays-busy) |
 | Update Available returns after restarting | [Update: repeated banner](updates.md#the-update-banner-keeps-returning) |
-| Discord doesn't finish starting | [Client: safe mode](client-and-plugins.md#discord-doesnt-finish-starting) |
+| Discord doesn't finish starting or stays on Loading Moggcord | [Client: stuck start](client-and-plugins.md#discord-doesnt-finish-starting) |
 | Moggcord settings are absent | [Client: wrong channel or loader](client-and-plugins.md#moggcord-settings-are-missing) |
 | Server settings are gray/blank | [Client: blank settings](client-and-plugins.md#server-settings-are-gray-or-blank) |
 | A settings import does not enable every saved entry | [Client: imported plugin count](client-and-plugins.md#a-backup-has-more-entries-than-visible-enabled-plugins) |
