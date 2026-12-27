@@ -17,7 +17,7 @@ import definePlugin, { OptionType } from "@utils/types";
 import { React, SelectedChannelStore, showToast, Toasts } from "@webpack/common";
 
 import { desktopMedia, routeDesktopSource, stopDesktopCaptures } from "./capture";
-import { browserFirst, browserVideoSupported, driverlessPatches, getDaveProtocolVersion, getVoiceStereoDiagnostics, markDaveStoreReady, mixedVoiceActivity, prepareVoiceResources, registerVoiceInput, replaceVoiceInputStream, reportDaveWorkerFailure, setDiscordMixedInput, shouldUseStereo, stereoAnswer, stereoOffer, stopDriverless, voiceConnected } from "./driverless";
+import { browserFirst, browserVideoSupported, driverlessPatches, getDaveProtocolVersion, getVoiceStereoDiagnostics, markDaveStoreReady, mixedVoiceActivity, prepareVoiceResources, registerVoiceInput, replaceVoiceInputStream, reportDaveWorkerFailure, setDiscordMixedInput, shouldUseStereo, stereoAnswer, stereoOffer, stopDriverless, voiceConnected,type VoiceStereoDiagnostics } from "./driverless";
 import { createSoundboardEngine, type SoundboardEngine } from "./engine";
 import { SoundboardIcon } from "./icons";
 import { fetchOnlineSound, searchOnlineSounds } from "./online";
@@ -132,9 +132,23 @@ async function openSoundboard(): Promise<void> {
         const controller = await ensureEngine();
         modalKey = openModal(props => <ModalRoot transitionState={props.transitionState} size={ModalSize.DYNAMIC} className={cl("modal")} aria-label="Soundboard Studio">
             <Panel engine={controller} onClose={props.onClose} searchOnline={searchOnlineSounds} fetchOnline={fetchOnlineSound} diagnoseVoice={async () => {
-                const result = await getVoiceStereoDiagnostics();
-                result.details.unshift(...controller.getVoiceLatencyDiagnostics());
                 const state = controller.getSnapshot();
+                const result: VoiceStereoDiagnostics = state.voiceTransport === "stream" ? await getVoiceStereoDiagnostics() : {
+                    checkedAt: new Date().toISOString(),
+                    status: state.sending ? "unverified" : "mix-off",
+                    summary: state.sending
+                        ? "Local cable output is active. Discord's microphone selection and remote playback are not verified."
+                        : state.settings.sendToVoice
+                            ? "Send to voice is on, but virtual cable output is not active."
+                            : "Send to voice is off. Virtual cable output is not active.",
+                    details: [
+                        `Selected cable output: ${state.outputDevices.find(device => device.id === state.settings.outputDeviceId)?.label ?? "None selected"}.`,
+                        "In Discord's Voice & Video settings, select CABLE Output (VB-Audio Virtual Cable) as the input device.",
+                        "This local check does not verify encoded stereo or what other participants hear.",
+                        ...(state.error ? [`Mixer error: ${state.error}`] : [])
+                    ]
+                };
+                result.details.unshift(...controller.getVoiceLatencyDiagnostics());
                 result.details.unshift(`Mixer settings: input +${state.settings.inputGain} dB; microphone output boost +${state.settings.microphoneOutputBoost} dB; master ${state.settings.masterVolume}%.`);
                 logger.info("Local voice stereo diagnostics", JSON.stringify(result));
                 return result;

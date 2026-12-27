@@ -7,6 +7,7 @@ import "./soundboard/core.test.mjs";
 import "./soundboard/driverless.test.mjs";
 import "./soundboard/dave-integration.test.mjs";
 import "./soundboard/plugin-bootstrap.test.mjs";
+import "./soundboard/voice-diagnostics.test.mjs";
 import "./soundboard/online-native.test.mjs";
 import "./soundboard/pitch.test.mjs";
 import "./soundboard/pitch-wasm.test.mjs";
