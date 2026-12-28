@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.19](1.19.19.md) | Restore the original purple Soundboard Studio layout | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.19) |
 | [1.19.18](1.19.18.md) | Restore plugin switches, including Soundboard Studio Direct voice | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.18) |
 | [1.19.17](1.19.17.md) | A stuck start tells you why and gets you out | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.17) |
 | [1.19.16](1.19.16.md) | Share your setup in #configs and use someone else's | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.16) |
