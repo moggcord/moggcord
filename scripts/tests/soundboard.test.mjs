@@ -13,5 +13,6 @@ import "./soundboard/pitch.test.mjs";
 import "./soundboard/pitch-wasm.test.mjs";
 import "./soundboard/pitch-configuration.test.mjs";
 import "./soundboard/panel-interactions.test.mjs";
+import "./soundboard/classic-panel.test.mjs";
 import "./soundboard/video-compatibility.test.mjs";
 import "./soundboard/capture.test.mjs";

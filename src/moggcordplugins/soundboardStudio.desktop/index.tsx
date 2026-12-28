@@ -38,7 +38,7 @@ let voiceSync: ReturnType<typeof setTimeout> | undefined;
 const settings = definePluginSettings({
     directVoice: {
         type: OptionType.BOOLEAN,
-        description: "Send the mix straight into voice without a virtual cable. This replaces Discord's voice engine with the browser one, which breaks screen sharing.",
+        description: "Send the mix into voice without a virtual cable using Discord's browser voice engine.",
         default: false,
         restartNeeded: true
     }
@@ -201,8 +201,8 @@ export default definePlugin({
     settingsAboutComponent: () => <>
         <Paragraph>Import local audio, assign twelve sound pads, and mix music with your microphone. Alt+1 through Alt+0, Alt+- and Alt+= play assigned pads.</Paragraph>
         <Paragraph>Pitch and 8D affect your microphone. Music and sound pads keep their own controls. Pitch adds processing delay; stereo playback also depends on the voice connection and the listener's setup. The limiter controls peaks and does not remove pitch artifacts.</Paragraph>
-        <Paragraph>By default the mix plays into VB-Audio Virtual Cable: pick CABLE Output as your microphone in Discord's voice settings. Direct voice skips the cable but swaps Discord's voice engine, so screen sharing stops working while it is on.</Paragraph>
-        <Paragraph>Use Check voice audio to inspect the current connection. Restart Discord after enabling or disabling this plugin.</Paragraph>
+        <Paragraph>By default the mix plays into VB-Audio Virtual Cable: pick CABLE Output as your microphone in Discord's voice settings. Direct voice sends the mix through Discord's browser voice engine without a virtual cable.</Paragraph>
+        <Paragraph>Use Check voice audio to inspect the current connection. Fully restart Discord after enabling or disabling this plugin or changing Direct voice.</Paragraph>
         <Button onClick={() => { void openSoundboard(); }}>Open soundboard</Button>
     </>,
     userAreaButton: { icon: SoundboardIcon, render: ErrorBoundary.wrap(SoundboardButton, { noop: true }) as UserAreaButtonFactory },

@@ -68,7 +68,7 @@ test("the complete plugin imports before Discord React without capture, playback
     assert.equal(calls.reloads, 0);
 });
 
-test("Discord's native voice engine, and with it screen sharing, stays unless direct voice is opted into", async () => {
+test("Discord's native voice engine stays selected until direct voice is opted into", async () => {
     const { plugin, pluginStore } = await fixture();
     assert.equal(plugin.settings.definition.directVoice.default, false);
     assert.equal(plugin.settings.definition.directVoice.restartNeeded, true);
