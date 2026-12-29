@@ -50,6 +50,8 @@ export function getBanRisk(plugin: string) {
             return t("It disconnects and mutes people by itself, again and again.");
         case "VoiceChatUtilities":
             return t("It moves, mutes or disconnects a whole voice channel at once.");
+        case "DisconnectAllVoice":
+            return t("It disconnects many people in a row.");
         case "FakeDeafen":
             return t("It tells Discord's servers you're muted or deafened when you aren't.");
         case "DoubleCall":

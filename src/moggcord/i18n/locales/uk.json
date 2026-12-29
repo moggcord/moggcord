@@ -2911,6 +2911,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Схоже, у цьому повідомленні є {what}, тому його не надіслано. Натисніть Enter ще раз, щоб усе одно надіслати.",
     "This name will be shown in the App Icons list.": "Це ім’я буде показано у списку іконок застосунку.",
     "This plugin allows you to enlarge stream previews": "Плагін дозволяє збільшувати попередні перегляди трансляцій",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Плагін дозволяє виконувати кілька дій над цілим каналом (переміщення, вимкнення мікрофона, відключення тощо) (спочатку від dutake)",
     "This plugin is required by:": "Цей плагін потрібен для:",
     "This plugin is required by: {plugins}": "Цей плагін потрібен для: {plugins}",
     "This plugin is required for Equicord to function.": "Цей плагін необхідний для роботи Equicord.",

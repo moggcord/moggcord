@@ -2895,6 +2895,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Ez az üzenet úgy tűnik, {what} van benne, ezért nem lett elküldve. Nyomd meg újra az Entert, ha mégis el szeretnéd küldeni.",
     "This name will be shown in the App Icons list.": "Ez a név jelenik meg az Alkalmazásikonok listájában.",
     "This plugin allows you to enlarge stream previews": "Ez a plugin lehetővé teszi a stream-előnézetek nagyítását",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Ez a plugin lehetővé teszi, hogy egy egész csatornán több műveletet hajts végre (áthelyezés, némítás, lecsatlakoztatás stb.) (eredetileg dutake)",
     "This plugin is required by:": "Ezt a bővítményt igénylik:",
     "This plugin is required by: {plugins}": "Ezt a bővítményt igénylik: {plugins}",
     "This plugin is required for Equicord to function.": "Ez a bővítmény szükséges az Equicord működéséhez.",

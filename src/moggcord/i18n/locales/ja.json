@@ -2892,6 +2892,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "このメッセージには{what}が含まれているようなので、送信されませんでした。そのまま送信するには、もう一度Enterを押してください。",
     "This name will be shown in the App Icons list.": "この名前がアプリアイコンの一覧に表示されます。",
     "This plugin allows you to enlarge stream previews": "このプラグインで配信のプレビューを拡大できます",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "チャンネル全体に対して複数の操作(移動、ミュート、切断など)を実行できるプラグインです(原作者: dutake)",
     "This plugin is required by:": "このプラグインは次のプラグインに必要です:",
     "This plugin is required by: {plugins}": "このプラグインは次のプラグインに必要です: {plugins}",
     "This plugin is required for Equicord to function.": "このプラグインはEquicordの動作に必要です。",

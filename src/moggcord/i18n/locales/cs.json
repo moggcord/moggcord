@@ -2890,6 +2890,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Tato zpráva vypadá, že obsahuje {what}, proto nebyla odeslána. Stisknutím Enter ji přesto odešleš.",
     "This name will be shown in the App Icons list.": "Tento název se zobrazí v seznamu ikon aplikace.",
     "This plugin allows you to enlarge stream previews": "Tento plugin umožňuje zvětšit náhledy streamů",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Tento plugin umožňuje provádět více akcí na celém kanálu (přesunout, ztlumit, odpojit atd.) (původně od dutake)",
     "This plugin is required by:": "Tento plugin vyžadují:",
     "This plugin is required by: {plugins}": "Tento plugin vyžadují: {plugins}",
     "This plugin is required for Equicord to function.": "Tento plugin je vyžadován pro fungování Equicordu.",

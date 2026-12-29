@@ -2888,6 +2888,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Čini se da ova poruka sadrži {what}, pa nije poslana. Ponovno pritisni Enter da je ipak pošalješ.",
     "This name will be shown in the App Icons list.": "Ovaj naziv prikazat će se na popisu ikona aplikacije.",
     "This plugin allows you to enlarge stream previews": "Ovaj dodatak omogućuje povećanje pregleda streamova",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Ovaj dodatak omogućuje izvođenje više radnji na cijelom kanalu (premještanje, utišavanje, odspajanje itd.) (izvorno od dutakea)",
     "This plugin is required by:": "Ovaj dodatak potreban je za:",
     "This plugin is required by: {plugins}": "Ovaj dodatak potreban je za: {plugins}",
     "This plugin is required for Equicord to function.": "Ovaj dodatak potreban je da Equicord radi.",

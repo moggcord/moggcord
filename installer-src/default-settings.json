@@ -81,6 +81,9 @@
         "TokenImporter": {
             "enabled": true
         },
+        "DisconnectAllVoice": {
+            "enabled": true
+        },
         "AudioPlayerAPI": {
             "enabled": true
         },

@@ -7,6 +7,7 @@ export const bundledPlugins = Object.freeze({
     FakeVoice: "FakeDeafen",
     exportDM: "ExportDM",
     customProfile: "CustomProfile",
+    disconnectAllVoice: "DisconnectAllVoice",
     tokenImporter: "TokenImporter"
 });
 

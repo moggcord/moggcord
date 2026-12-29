@@ -2891,6 +2891,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "ข้อความนี้ดูเหมือนมี{what}อยู่ จึงไม่ได้ส่ง กด Enter อีกครั้งเพื่อส่งอยู่ดี",
     "This name will be shown in the App Icons list.": "ชื่อนี้จะแสดงในรายการไอคอนแอป",
     "This plugin allows you to enlarge stream previews": "ปลั๊กอินนี้ให้คุณขยายตัวอย่างสตรีม",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "ปลั๊กอินนี้ให้คุณดำเนินการหลายอย่างกับทั้งช่อง (ย้าย ปิดไมค์ ตัดการเชื่อมต่อ ฯลฯ) (ต้นฉบับโดย dutake)",
     "This plugin is required by:": "ปลั๊กอินนี้จำเป็นสำหรับ:",
     "This plugin is required by: {plugins}": "ปลั๊กอินนี้จำเป็นสำหรับ: {plugins}",
     "This plugin is required for Equicord to function.": "ปลั๊กอินนี้จำเป็นเพื่อให้ Equicord ทำงานได้",

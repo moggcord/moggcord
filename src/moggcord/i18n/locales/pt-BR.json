@@ -2881,6 +2881,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Esta mensagem parece ter {what}, então não foi enviada. Pressione Enter de novo para enviar mesmo assim.",
     "This name will be shown in the App Icons list.": "Este nome será exibido na lista de ícones do app.",
     "This plugin allows you to enlarge stream previews": "Este plugin permite ampliar as prévias de transmissões",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Este plugin permite executar várias ações em um canal inteiro (mover, silenciar, desconectar etc.) (originalmente por dutake)",
     "This plugin is required by:": "Este plugin é necessário para:",
     "This plugin is required by: {plugins}": "Este plugin é necessário para: {plugins}",
     "This plugin is required for Equicord to function.": "Este plugin é necessário para o Equicord funcionar.",

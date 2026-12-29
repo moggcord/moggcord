@@ -22,7 +22,7 @@ Platform-specific plugins keep their target restrictions. Internal API and core 
 
 The release's `version.json.pluginCatalog` contains generated desktop catalog counts. Since 1.18.44 this metadata is stored in the version-matched technical release, `updates-v<version>`. Counts can change between versions and should not be inferred from the number of folders in one source directory.
 
-## Four default-enabled plugins
+## Five default-enabled plugins
 
 | Plugin | General purpose |
 | --- | --- |
@@ -30,6 +30,7 @@ The release's `version.json.pluginCatalog` contains generated desktop catalog co
 | ExportDM | Export direct-message conversations and attachments |
 | CustomProfile | Local profile customization |
 | TokenImporter | Imported-account management |
+| DisconnectAllVoice | Get everyone out of a server's voice channels from its right-click menu |
 
 These are defaults for fresh installations. Existing on/off choices are respected. Earlier catalog migrations disabled stale optional activations once; that history is recorded in the [legacy release notes](../releases/legacy-notes.md).
 

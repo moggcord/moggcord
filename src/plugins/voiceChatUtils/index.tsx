@@ -9,17 +9,26 @@ import { definePluginSettings } from "@api/Settings";
 import { Devs, EquicordDevs } from "@utils/constants";
 import { insertTextIntoChatInputBox } from "@utils/discord";
 import { Logger } from "@utils/Logger";
-import { pluralise, sleep } from "@utils/misc";
+import { sleep } from "@utils/misc";
 import definePlugin, { makeRange, OptionType } from "@utils/types";
-import type { Channel, Guild } from "@vencord/discord-types";
-import { Alerts, ChannelStore, GuildChannelStore, Menu, PermissionsBits, PermissionStore, React, RestAPI, UserStore, VoiceStateStore } from "@webpack/common";
+import type { Channel } from "@vencord/discord-types";
+import { GuildChannelStore, Menu, React, RestAPI, UserStore, VoiceStateStore } from "@webpack/common";
 
 const logger = new Logger("VoiceChatUtilities");
 
+async function patchUser(guildId: string, userId: string, body: Record<string, any>, attempt = 1) {
+    try {
+        await RestAPI.patch({ url: `/guilds/${guildId}/members/${userId}`, body });
+    } catch (error: any) {
+        if (error?.status !== 429 || attempt === 3) return logger.error(`Could not update ${userId}`, error);
+        await sleep((Number(error.body?.retry_after) || 5) * 1000);
+        await patchUser(guildId, userId, body, attempt + 1);
+    }
+}
+
 async function patchUsers(guildId: string, userIds: string[], body: Record<string, any>) {
     for (const [index, userId] of userIds.entries()) {
-        await RestAPI.patch({ url: `/guilds/${guildId}/members/${userId}`, body })
-            .catch(error => logger.error(`Could not update ${userId}`, error));
+        await patchUser(guildId, userId, body);
 
         if ((index + 1) % settings.store.waitAfter === 0) await sleep(settings.store.waitSeconds * 1000);
     }
@@ -32,17 +41,6 @@ function sendPatch(channel: Channel, body: Record<string, any>, bypass = false) 
         .filter(userId => bypass || userId !== myId);
 
     patchUsers(channel.guild_id, userIds, body);
-}
-
-function getMovableVoiceUsers(guild: Guild) {
-    const myId = UserStore.getCurrentUser().id;
-
-    return Object.values(VoiceStateStore.getVoiceStates(guild.id))
-        .filter(({ userId, channelId }) => {
-            const channel = channelId ? ChannelStore.getChannel(channelId) : null;
-            return userId !== myId && channel != null && PermissionStore.can(PermissionsBits.MOVE_MEMBERS, channel);
-        })
-        .map(({ userId }) => userId);
 }
 
 function mentionVoiceUsers(channel: Channel) {
@@ -152,27 +150,6 @@ const VoiceChannelContext: NavContextMenuPatchCallback = (children, { channel }:
     );
 };
 
-const GuildContext: NavContextMenuPatchCallback = (children, { guild }: { guild?: Guild; }) => {
-    if (!guild) return;
-    const userCount = getMovableVoiceUsers(guild).length;
-    if (!userCount) return;
-
-    children.push(
-        <Menu.MenuItem
-            id="voice-tools-disconnect-guild"
-            label="Disconnect all users"
-            color="danger"
-            action={() => Alerts.show({
-                title: "Disconnect all users?",
-                body: `This disconnects ${pluralise(userCount, "user")} from every voice channel in ${guild.name} that you can move members in.`,
-                confirmText: "Disconnect",
-                cancelText: "Cancel",
-                onConfirm: () => patchUsers(guild.id, getMovableVoiceUsers(guild), { channel_id: null })
-            })}
-        />
-    );
-};
-
 const settings = definePluginSettings({
     waitAfter: {
         type: OptionType.SLIDER,
@@ -190,14 +167,13 @@ const settings = definePluginSettings({
 
 export default definePlugin({
     name: "VoiceChatUtilities",
-    description: "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) or disconnect everyone in a server's voice channels (originally by dutake)",
+    description: "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)",
     tags: ["Chat", "Servers", "Voice"],
     authors: [Devs.D3SOX, EquicordDevs.nickwoah],
 
     settings,
 
     contextMenus: {
-        "channel-context": VoiceChannelContext,
-        "guild-context": GuildContext
+        "channel-context": VoiceChannelContext
     },
 });

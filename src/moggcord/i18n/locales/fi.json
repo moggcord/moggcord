@@ -2896,6 +2896,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Viesti näyttää sisältävän {what}, joten sitä ei lähetetty. Lähetä se silti painamalla Enter uudelleen.",
     "This name will be shown in the App Icons list.": "Tämä nimi näytetään sovelluskuvakkeiden luettelossa.",
     "This plugin allows you to enlarge stream previews": "Tämän lisäosan avulla voit suurentaa suoratoistojen esikatseluja",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Tämän lisäosan avulla voit suorittaa useita toimintoja koko kanavalle (siirrä, mykistä, katkaise yhteys jne.) (alun perin dutake)",
     "This plugin is required by:": "Tätä lisäosaa tarvitsevat:",
     "This plugin is required by: {plugins}": "Tätä lisäosaa tarvitsevat: {plugins}",
     "This plugin is required for Equicord to function.": "Tämä lisäosa vaaditaan Equicordin toimintaan.",

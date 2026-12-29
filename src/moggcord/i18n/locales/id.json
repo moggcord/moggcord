@@ -2855,6 +2855,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Pesan ini tampaknya berisi {what}, jadi tidak dikirim. Tekan Enter lagi untuk tetap mengirimnya.",
     "This name will be shown in the App Icons list.": "Nama ini akan ditampilkan di daftar Ikon Aplikasi.",
     "This plugin allows you to enlarge stream previews": "Plugin ini memungkinkanmu memperbesar pratinjau stream",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Plugin ini memungkinkanmu melakukan beberapa aksi sekaligus pada seluruh channel (pindahkan, bisukan, putuskan, dll.) (aslinya oleh dutake)",
     "This plugin is required by:": "Plugin ini diperlukan oleh:",
     "This plugin is required by: {plugins}": "Plugin ini diperlukan oleh: {plugins}",
     "This plugin is required for Equicord to function.": "Plugin ini diperlukan agar Equicord berfungsi.",

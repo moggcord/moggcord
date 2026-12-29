@@ -2905,6 +2905,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "这条消息里似乎包含{what}，所以没有发送。再按一次 Enter 即可照常发送。",
     "This name will be shown in the App Icons list.": "此名称将显示在应用图标列表中。",
     "This plugin allows you to enlarge stream previews": "此插件允许你放大串流预览",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "此插件允许你对整个频道执行多种操作（移动、静音、断开连接等）（最初由 dutake 开发）",
     "This plugin is required by:": "以下插件需要此插件：",
     "This plugin is required by: {plugins}": "以下插件需要此插件：{plugins}",
     "This plugin is required for Equicord to function.": "Equicord 需要此插件才能运行。",

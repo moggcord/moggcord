@@ -2889,6 +2889,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Αυτό το μήνυμα φαίνεται να περιέχει {what}, γι' αυτό δεν στάλθηκε. Πατήστε ξανά Enter για να σταλεί παρ' όλα αυτά.",
     "This name will be shown in the App Icons list.": "Αυτό το όνομα θα εμφανίζεται στη λίστα εικονιδίων εφαρμογής.",
     "This plugin allows you to enlarge stream previews": "Αυτό το πρόσθετο σου επιτρέπει να μεγεθύνεις τις προεπισκοπήσεις stream",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Αυτό το πρόσθετο σου επιτρέπει να εκτελείς πολλαπλές ενέργειες σε ολόκληρο κανάλι (μετακίνηση, σίγαση, αποσύνδεση κ.λπ.) (αρχικά από τον dutake)",
     "This plugin is required by:": "Αυτό το πρόσθετο απαιτείται από:",
     "This plugin is required by: {plugins}": "Αυτό το πρόσθετο απαιτείται από: {plugins}",
     "This plugin is required for Equicord to function.": "Αυτό το πρόσθετο απαιτείται για να λειτουργεί το Equicord.",

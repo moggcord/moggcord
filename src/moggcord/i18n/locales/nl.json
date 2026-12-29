@@ -2865,6 +2865,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Dit bericht lijkt {what} te bevatten en is daarom niet verzonden. Druk nogmaals op Enter om het toch te verzenden.",
     "This name will be shown in the App Icons list.": "Deze naam wordt getoond in de lijst met app-iconen.",
     "This plugin allows you to enlarge stream previews": "Met deze plugin kun je streampreviews vergroten",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Met deze plugin kun je meerdere acties uitvoeren op een heel kanaal (verplaatsen, dempen, verbinding verbreken, enz.) (oorspronkelijk door dutake)",
     "This plugin is required by:": "Deze plugin is vereist voor:",
     "This plugin is required by: {plugins}": "Deze plugin is vereist voor: {plugins}",
     "This plugin is required for Equicord to function.": "Deze plugin is nodig om Equicord te laten werken.",

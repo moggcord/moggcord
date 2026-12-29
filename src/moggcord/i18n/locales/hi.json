@@ -2886,6 +2886,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "इस मैसेज में {what} जैसा कुछ लग रहा है, इसलिए यह भेजा नहीं गया। फिर भी भेजने के लिए Enter दोबारा दबाएँ।",
     "This name will be shown in the App Icons list.": "यह नाम App Icons सूची में दिखाया जाएगा।",
     "This plugin allows you to enlarge stream previews": "यह प्लगइन आपको स्ट्रीम प्रीव्यू बड़ा करने देता है",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "यह प्लगइन पूरे चैनल पर कई कार्रवाइयाँ (मूव, म्यूट, डिस्कनेक्ट आदि) करने देता है (मूल रूप से dutake द्वारा)",
     "This plugin is required by:": "इस प्लगइन की ज़रूरत इन्हें है:",
     "This plugin is required by: {plugins}": "इस प्लगइन की ज़रूरत इन्हें है: {plugins}",
     "This plugin is required for Equicord to function.": "Equicord के काम करने के लिए यह प्लगइन ज़रूरी है।",

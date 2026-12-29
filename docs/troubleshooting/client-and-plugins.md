@@ -40,9 +40,9 @@ A backup contains saved configuration, not plugin binaries. It can include disab
 
 Enable available bundled plugins through settings. Install missing compatible community code separately. Repeated imports/restarts do not fetch absent source. See [Backup and restore](../guides/backup-and-restore.md).
 
-## I only see four plugins
+## I only see five plugins
 
-The four defaults are an activation policy, not the intended total catalog. Use **Show All** and clear search/filter text. Confirm that you are on a release containing both collections, then fully restart after updating/repairing.
+The five defaults are an activation policy, not the intended total catalog. Use **Show All** and clear search/filter text. Confirm that you are on a release containing both collections, then fully restart after updating/repairing.
 
 Do not compare a count of enabled visible entries with all files under `src/plugins` or `src/moggcordplugins`; those include different categories and platform restrictions. See [Plugins and defaults](../guides/plugins.md).
 

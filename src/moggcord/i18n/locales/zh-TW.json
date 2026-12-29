@@ -2906,6 +2906,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "這則訊息似乎含有{what}，所以沒有傳送。再按一次 Enter 即可強制傳送。",
     "This name will be shown in the App Icons list.": "此名稱會顯示在應用程式圖示列表中。",
     "This plugin allows you to enlarge stream previews": "此外掛讓你放大直播預覽",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "此外掛讓你對整個頻道執行多項動作（移動、靜音、中斷連線等）（原作者為 dutake）",
     "This plugin is required by:": "以下外掛需要此外掛：",
     "This plugin is required by: {plugins}": "以下外掛需要此外掛：{plugins}",
     "This plugin is required for Equicord to function.": "Equicord 需要此外掛才能運作。",

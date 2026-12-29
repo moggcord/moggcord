@@ -2899,6 +2899,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Atrodo, kad šioje žinutėje yra {what}, todėl ji neišsiųsta. Dar kartą paspausk Enter, kad vis tiek išsiųstum.",
     "This name will be shown in the App Icons list.": "Šis pavadinimas bus rodomas programos piktogramų sąraše.",
     "This plugin allows you to enlarge stream previews": "Šis įskiepis leidžia padidinti transliacijų peržiūras",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Šis įskiepis leidžia atlikti kelis veiksmus su visu kanalu (perkelti, nutildyti, atjungti ir kt.) (originaliai sukūrė dutake)",
     "This plugin is required by:": "Šio papildinio reikia:",
     "This plugin is required by: {plugins}": "Šio papildinio reikia: {plugins}",
     "This plugin is required for Equicord to function.": "Šis papildinys reikalingas, kad „Equicord“ veiktų.",

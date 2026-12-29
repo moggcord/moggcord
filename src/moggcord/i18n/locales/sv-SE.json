@@ -2880,6 +2880,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Det här meddelandet verkar innehålla {what}, så det skickades inte. Tryck på Enter igen för att skicka det ändå.",
     "This name will be shown in the App Icons list.": "Det här namnet visas i listan över appikoner.",
     "This plugin allows you to enlarge stream previews": "Det här pluginet låter dig förstora streamförhandsvisningar",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Det här pluginet låter dig utföra flera åtgärder på en hel kanal (flytta, tysta, koppla från osv.) (ursprungligen av dutake)",
     "This plugin is required by:": "Det här pluginet krävs av:",
     "This plugin is required by: {plugins}": "Det här pluginet krävs av: {plugins}",
     "This plugin is required for Equicord to function.": "Det här pluginet krävs för att Equicord ska fungera.",

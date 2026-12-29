@@ -2897,6 +2897,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "이 메시지에 {what}이(가) 들어 있는 것 같아 전송하지 않았습니다. 그래도 보내려면 Enter를 한 번 더 누르세요.",
     "This name will be shown in the App Icons list.": "이 이름은 앱 아이콘 목록에 표시됩니다.",
     "This plugin allows you to enlarge stream previews": "스트림 미리보기를 확대할 수 있는 플러그인입니다.",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "채널 전체에 여러 작업(이동, 음소거, 연결 끊기 등)을 한 번에 실행할 수 있는 플러그인입니다. (원작자: dutake)",
     "This plugin is required by:": "이 플러그인은 다음 플러그인에 필요합니다:",
     "This plugin is required by: {plugins}": "이 플러그인은 다음 플러그인에 필요합니다: {plugins}",
     "This plugin is required for Equicord to function.": "이 플러그인은 Equicord가 작동하는 데 필요합니다.",

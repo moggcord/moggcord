@@ -2888,6 +2888,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Tin nhắn này có vẻ chứa {what} nên chưa được gửi. Nhấn Enter lần nữa để vẫn gửi.",
     "This name will be shown in the App Icons list.": "Tên này sẽ hiển thị trong danh sách Biểu tượng ứng dụng.",
     "This plugin allows you to enlarge stream previews": "Plugin này cho phép bạn phóng to bản xem trước stream",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Plugin này cho phép bạn thực hiện nhiều hành động trên toàn bộ một kênh (chuyển, tắt mic, ngắt kết nối, v.v.) (gốc bởi dutake)",
     "This plugin is required by:": "Plugin này được yêu cầu bởi:",
     "This plugin is required by: {plugins}": "Plugin này được yêu cầu bởi: {plugins}",
     "This plugin is required for Equicord to function.": "Plugin này bắt buộc để Equicord hoạt động.",

@@ -2888,6 +2888,7 @@
     "This message looks like it has {what} in it, so it wasn't sent. Press Enter again to send it anyway.": "Denne meldingen ser ut til å inneholde {what}, så den ble ikke sendt. Trykk Enter igjen for å sende den likevel.",
     "This name will be shown in the App Icons list.": "Dette navnet vises i listen over appikoner.",
     "This plugin allows you to enlarge stream previews": "Dette programtillegget lar deg forstørre forhåndsvisninger av strømmer",
+    "This plugin allows you to perform multiple actions on an entire channel (move, mute, disconnect, etc.) (originally by dutake)": "Dette programtillegget lar deg utføre flere handlinger på en hel kanal (flytte, dempe, koble fra osv.) (opprinnelig av dutake)",
     "This plugin is required by:": "Dette programtillegget kreves av:",
     "This plugin is required by: {plugins}": "Dette programtillegget kreves av: {plugins}",
     "This plugin is required for Equicord to function.": "Dette programtillegget kreves for at Equicord skal fungere.",
