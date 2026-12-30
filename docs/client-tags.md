@@ -16,13 +16,37 @@ Create an invitation code and give it to a friend. The friend connects their own
 
 Owners can load a membership list showing authenticated Moggcord usernames and status:
 
+In **Mitglieder**, the owner can choose **Schreibrechte geben** for an active member. That member becomes an editor and can add, change and remove tags in the shared list. Every connected member receives those changes on the next sync. Editors cannot issue invitations or manage other members of the owner's list.
+
+To write a shared tag, the editor right-clicks a Discord user, opens **ClientTags verwalten**, and selects the shared list under **Speichern in**. **Meine Tags** continues to save only to the editor's personal list. Automatic outgoing-DM markers always go to the personal list.
+
+**Schreibrechte entziehen** returns an editor to read-only access. The server checks current permissions for every write, including retried offline changes. Rejected shared changes are discarded with a visible status message; personal pending changes continue syncing. Removing, banning or leaving a list also clears editor rights. Rejoining begins as a viewer.
+
+The settings manager is in the modal's scrollable settings content, split into **Konto**, **Listen**, **Mitglieder** and **Sammelaktion**. Long member lists remain inside the scrollable panel.
+
 - **Entfernen** ends current membership. A valid invitation can be used to rejoin.
 - **Bannen** also prevents that Moggcord account from joining again, including with a replacement invitation.
 - **Entbannen** permits a fresh invitation join. It does not automatically restore membership.
 
-A new invitation invalidates the previous code for future joins; existing members remain. Access checks happen on the server for every synchronization. Changes normally appear within 15 seconds. Already copied information cannot be recalled. Account bans do not identify or block other independently registered accounts.
+A new invitation invalidates the previous code for future joins; existing active members keep their current role. Access checks happen on the server for every synchronization and shared write. Changes normally appear within 15 seconds. Already copied information cannot be recalled. Account bans do not identify or block other independently registered accounts.
 
 Connection tokens expire after 90 days. Use **Anmeldung erneuern** to reconnect the same Moggcord account without losing queued local changes. Pending operations are stored locally and retried. When a shared list cannot be refreshed, its tags are hidden until a successful refresh. Personal access requests are not implemented.
+
+## Bulk tags
+
+In **Sammelaktion**, paste Discord user IDs, one per line, or select a `.txt` or `.csv` text file up to 256 KiB. Whitespace, commas and semicolons also separate IDs. IDs remain strings; no numeric conversion is performed. Duplicate IDs are counted once. A batch accepts up to 1,000 different IDs. Invalid input prevents the action instead of silently skipping records.
+
+For example, paste:
+
+```text
+123456789012345678
+234567890123456789
+345678901234567890
+```
+
+Choose **Meine Tags** or a shared list in which you have editor rights, enter `Staff` and choose a color. **Tag für 3 User hinzufügen** sets that tag for the three IDs. **Tag für 3 User entfernen** removes only `Staff` from those IDs; other labels remain. Repeating an action skips records already in the requested state. The same controls work locally without an account and synchronize when connected.
+
+Cloud writes are queued and sent in bounded batches. The status shows whether synchronization has completed. Each server batch is atomic; a large action can span several batches. If permissions are revoked or the list is full, completed batches remain and unsent work is reported by the synchronization status. This feature changes tag metadata and does not send Discord messages.
 
 ## Existing personal SharedUserTags plugin
 
@@ -32,4 +56,4 @@ ClientTags imports own local tags from `SharedUserTags.v1` once, when no ClientT
 
 The matching website module and verification page are in `server/client-tags`. They integrate with the website's existing account database and session validation. This is separate from the desktop installer. The server must have that module deployed before clients can pair, join lists or manage members.
 
-The optional account connection stores tag metadata on moggcord.cc. Disconnecting preserves own local tags and revokes that client's connection token. Invitations authorize read-only membership; callers cannot select an owner by supplying an arbitrary user ID.
+The optional account connection stores tag metadata on moggcord.cc. Disconnecting preserves own local tags and revokes that client's connection token. Invitations start with read-only membership. Owners explicitly grant editor rights; callers cannot gain access by supplying an arbitrary user ID or list ID.

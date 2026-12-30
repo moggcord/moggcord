@@ -1,4 +1,4 @@
-.vc-shared-user-tags-badges {
+.vc-client-tags-badges {
     display: inline-flex;
     gap: 4px;
     flex-wrap: wrap;
@@ -6,7 +6,7 @@
     margin-inline: 4px;
 }
 
-.vc-shared-user-tags-badge {
+.vc-client-tags-badge {
     border: 1px solid;
     border-radius: 4px;
     padding: 1px 5px;
@@ -20,25 +20,80 @@
     white-space: nowrap;
 }
 
-.vc-shared-user-tags-panel {
+.vc-client-tags-panel {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 16px 0;
+    padding: 4px 8px 12px 4px;
+    max-height: min(50vh, 520px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    box-sizing: border-box;
+    min-width: 0;
     color: var(--text-normal, #eee);
 }
 
-.vc-shared-user-tags-panel h2 {
+.vc-client-tags-panel > * {
+    flex-shrink: 0;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.vc-client-tags-settings {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.vc-client-tags-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.vc-client-tags-tabs button {
+    flex: 1;
+}
+
+.vc-client-tags-tabs button[aria-pressed="false"] {
+    background: var(--background-secondary, #202127);
+}
+
+.vc-client-tags-panel p {
+    margin: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+}
+
+.vc-client-tags-panel summary {
+    cursor: pointer;
+}
+
+.vc-client-tags-role {
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--background-secondary, #202127);
+    font-size: 12px;
+}
+
+.vc-client-tags-panel h2 {
     font-size: 18px;
 }
 
-.vc-shared-user-tags-panel label {
+.vc-client-tags-panel label {
     display: flex;
     flex-direction: column;
     gap: 6px;
 }
 
-.vc-shared-user-tags-panel input {
+.vc-client-tags-panel input,
+.vc-client-tags-panel textarea,
+.vc-client-tags-panel select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
     border: 1px solid var(--background-modifier-accent, #555);
     border-radius: 5px;
     padding: 8px;
@@ -46,7 +101,8 @@
     color: var(--text-normal, #eee);
 }
 
-.vc-shared-user-tags-panel button {
+.vc-client-tags-panel button,
+.vc-client-tags-tabs button {
     border: 1px solid #7982f5;
     border-radius: 5px;
     padding: 8px 10px;
@@ -55,17 +111,28 @@
     cursor: pointer;
 }
 
-.vc-shared-user-tags-panel button:disabled {
+.vc-client-tags-panel button:disabled,
+.vc-client-tags-tabs button:disabled {
     opacity: .5;
     cursor: default;
 }
 
-.vc-shared-user-tags-panel button:focus-visible, .vc-shared-user-tags-panel input:focus-visible {
+.vc-client-tags-panel textarea {
+    resize: vertical;
+    min-height: 100px;
+    font: inherit;
+}
+
+.vc-client-tags-panel button:focus-visible,
+.vc-client-tags-panel input:focus-visible,
+.vc-client-tags-panel textarea:focus-visible,
+.vc-client-tags-panel select:focus-visible,
+.vc-client-tags-tabs button:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 2px;
 }
 
-.vc-shared-user-tags-row {
+.vc-client-tags-row {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
