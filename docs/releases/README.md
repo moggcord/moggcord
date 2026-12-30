@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.21](1.19.21.md) | ClientTags with account sync, invitation codes and member bans | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.21) |
 | [1.19.20](1.19.20.md) | Disconnect All Voice gets everyone out of a server's voice channels | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.20) |
 | [1.19.19](1.19.19.md) | Restore the original purple Soundboard Studio layout | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.19) |
 | [1.19.18](1.19.18.md) | Restore plugin switches, including Soundboard Studio Direct voice | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.18) |

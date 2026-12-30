@@ -1,0 +1,73 @@
+.vc-shared-user-tags-badges {
+    display: inline-flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-inline: 4px;
+}
+
+.vc-shared-user-tags-badge {
+    border: 1px solid;
+    border-radius: 4px;
+    padding: 1px 5px;
+    background: var(--background-secondary, #202127);
+    color: var(--text-normal, #eee);
+    font-size: 11px;
+    line-height: 16px;
+    max-width: 240px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-shared-user-tags-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 0;
+    color: var(--text-normal, #eee);
+}
+
+.vc-shared-user-tags-panel h2 {
+    font-size: 18px;
+}
+
+.vc-shared-user-tags-panel label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.vc-shared-user-tags-panel input {
+    border: 1px solid var(--background-modifier-accent, #555);
+    border-radius: 5px;
+    padding: 8px;
+    background: var(--background-secondary, #202127);
+    color: var(--text-normal, #eee);
+}
+
+.vc-shared-user-tags-panel button {
+    border: 1px solid #7982f5;
+    border-radius: 5px;
+    padding: 8px 10px;
+    background: #3944af;
+    color: #fff;
+    cursor: pointer;
+}
+
+.vc-shared-user-tags-panel button:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.vc-shared-user-tags-panel button:focus-visible, .vc-shared-user-tags-panel input:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+.vc-shared-user-tags-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}
