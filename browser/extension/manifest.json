@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "minimum_chrome_version": "111",
   "name": "Moggcord Web",
-  "version": "1.19.22.1",
+  "version": "1.19.23.1",
   "description": "Moggcord plugins, themes and QuickCSS for Discord in your browser.",
   "author": "Moggcord contributors",
   "homepage_url": "https://moggcord.cc/#browser-extension",
@@ -94,5 +94,5 @@
       }
     ]
   },
-  "version_name": "1.19.22 (Web 1)"
+  "version_name": "1.19.23 (Web 1)"
 }
