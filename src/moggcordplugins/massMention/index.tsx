@@ -19,7 +19,6 @@
 import { ApplicationCommandInputType, ApplicationCommandOptionType, findOption } from "@api/Commands";
 import { showNotification } from "@api/Notifications";
 import { definePluginSettings } from "@api/Settings";
-import { AutomationLegalWarning } from "@illegalcordplugins/legalWarnings";
 import { EquicordDevs } from "@utils/constants";
 import { sendMessage } from "@utils/discord";
 import definePlugin, { OptionType } from "@utils/types";
@@ -46,7 +45,6 @@ export default definePlugin({
     authors: [EquicordDevs.irritably],
     tags: ["Utility", "Chat"],
     settings,
-    settingsAboutComponent: AutomationLegalWarning,
     dependencies: ["CommandsAPI"],
 
     commands: [
