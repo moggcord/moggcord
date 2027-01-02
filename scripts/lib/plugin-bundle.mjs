@@ -19,12 +19,15 @@ export const internalPlugins = Object.freeze({
 
 const internalDirectories = new Set(["plugins/_api", "plugins/_core", "moggcordplugins/_api"]);
 
+const excludedPlugins = new Set(["platformSpoofer"]);
+
 export function pluginBundleKind(directory, filename) {
     if (directory === "userplugins") return "user";
     if (filename.endsWith(".css")) return null;
     if (internalDirectories.has(directory)) return "internal";
     if (directory === "plugins") return "optional";
     if (directory !== "moggcordplugins") return null;
+    if (excludedPlugins.has(filename)) return null;
     if (Object.hasOwn(bundledPlugins, filename)) return "standard";
     if (Object.hasOwn(internalPlugins, filename)) return "internal";
     return "optional";
