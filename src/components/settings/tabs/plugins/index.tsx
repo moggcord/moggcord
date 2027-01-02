@@ -314,13 +314,15 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
 
     const handleRestartNeeded = useCallback((name: string, key: string) => changes.handleChange(`${name}:${key}`), [changes]);
 
+    const starred: string[] | undefined = settings.plugins.PluginStars?.enabled ? settings.plugins.PluginStars.starred : undefined;
+
     const { moggcordPlugins, othersPlugins, requiredPlugins } = useMemo(() => {
         const moggcordPlugins = [] as JSX.Element[];
         const othersPlugins = [] as JSX.Element[];
         const requiredPlugins = [] as JSX.Element[];
 
         const showApi = searchValue.status === SearchStatus.API_PLUGINS;
-        for (const p of sortedPlugins) {
+        for (const p of lodash.sortBy(sortedPlugins, ({ name }) => !starred?.includes(name))) {
             if (p.hidden || (!p.settings?.def && p.name.endsWith("API") && !showApi))
                 continue;
 
@@ -366,7 +368,7 @@ export default function PluginSettings({ premiumOnly = false }: PluginSettingsPr
             }
         }
         return { moggcordPlugins, othersPlugins, requiredPlugins };
-    }, [sortedPlugins, searchValue, newPluginsSet, depMap, settings.plugins, pluginFilter, handleRestartNeeded]);
+    }, [sortedPlugins, searchValue, newPluginsSet, depMap, settings.plugins, pluginFilter, handleRestartNeeded, starred]);
 
     function resetCheckAndDo() {
         let restartNeeded = false;

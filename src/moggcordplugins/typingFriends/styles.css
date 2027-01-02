@@ -1,0 +1,80 @@
+.vc-typing-friends-list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    padding: 16px 20px;
+    overflow-y: auto;
+}
+
+.vc-typing-friends-empty {
+    margin: auto;
+    color: var(--text-muted);
+}
+
+.vc-typing-friends-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.vc-typing-friends-row:hover {
+    background: var(--background-mod-subtle);
+}
+
+.vc-typing-friends-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+}
+
+.vc-typing-friends-text {
+    min-width: 0;
+}
+
+.vc-typing-friends-name,
+.vc-typing-friends-place {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-typing-friends-name {
+    color: var(--text-default);
+    font-weight: 600;
+}
+
+.vc-typing-friends-place {
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+.vc-typing-friends-guild {
+    position: relative;
+}
+
+.vc-typing-friends-guild-icons {
+    position: absolute;
+    inset: 0 2px 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
+.vc-typing-friends-guild-icon {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--background-base-lowest);
+    border-radius: 50%;
+    background: var(--background-base-lowest);
+    color: var(--text-default);
+    font-size: 9px;
+    font-weight: 700;
+}

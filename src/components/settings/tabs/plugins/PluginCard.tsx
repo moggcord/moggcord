@@ -8,8 +8,9 @@ import { showNotice } from "@api/Notices";
 import { getEnabledConflicts } from "@api/PluginConflicts";
 import { isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
 import { IS_SAFE_MODE } from "@api/SafeMode";
-import { CogWheel, InfoIcon } from "@components/Icons";
+import { CogWheel, InfoIcon, StarFilled, StarOutlined } from "@components/Icons";
 import { AddonCard } from "@components/settings/AddonCard";
+import type PluginStars from "@moggcordplugins/pluginStars";
 import { classNameFactory } from "@utils/css";
 import { t } from "@utils/i18n";
 import { Logger } from "@utils/Logger";
@@ -81,6 +82,10 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
     const settings = Settings.plugins[plugin.name];
     const isEnabled = () => IS_SAFE_MODE ? !!settings.enabled : isPluginEnabled(plugin.name);
     const hasTutorial = useTutorialExists(plugin.name);
+    const stars = isPluginEnabled("PluginStars") ? Plugins.PluginStars as unknown as typeof PluginStars : null;
+    const isStarred = stars?.isStarred(plugin.name);
+    const StarIcon = isStarred ? StarFilled : StarOutlined;
+    const starLabel = isStarred ? t("Remove star") : t("Pin to the top");
 
     function toggleEnabled() {
         if (IS_SAFE_MODE) {
@@ -266,7 +271,17 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
             disabled={disabled}
             onMouseEnter={onMouseEnter}
             onMouseLeave={onMouseLeave}
-            infoButton={
+            infoButton={<>
+                {stars && (
+                    <button
+                        aria-label={starLabel}
+                        title={starLabel}
+                        onClick={() => stars.toggleStar(plugin.name)}
+                        className={cl("info-button")}
+                    >
+                        <StarIcon className={cl("info-icon")} />
+                    </button>
+                )}
                 <button
                     role="switch"
                     onClick={() => openPluginModal(plugin, onRestartNeeded)}
@@ -277,6 +292,6 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
                         : <InfoIcon className={cl("info-icon")} />
                     }
                 </button>
-            } />
+            </>} />
     );
 }

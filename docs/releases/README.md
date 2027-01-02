@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.25](1.19.25.md) | 21 new plugins, such as DynamicIsland, DiscordLock and TypingFriends | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.25) |
 | [1.19.24](1.19.24.md) | Plugin buttons get their own row, so settings stays in the account panel | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.24) |
 | [1.19.23](1.19.23.md) | Multi Instance keeps your accounts logged in, and TextStyles is new | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.23) |
 | [1.19.22](1.19.22.md) | ClientTags editor permissions and contained settings layout | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.22) |

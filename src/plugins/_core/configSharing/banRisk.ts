@@ -28,8 +28,10 @@ export function getBanRisk(plugin: string) {
         case "SilentEdit":
             return t("It sends a new message and deletes the old one by itself.");
         case "DMBomb":
+        case "DontLimitMe":
         case "FloodPanel":
         case "MassDM":
+        case "MassMention":
             return t("It sends many messages in a row.");
         case "FileSplitter":
         case "SplitLargeMessages":
@@ -39,6 +41,7 @@ export function getBanRisk(plugin: string) {
         case "ClanSwitcher":
             return t("It changes your server tag by itself, again and again.");
         case "SpotifyLyricsStatus":
+        case "StatusCycler":
             return t("It changes your status every few seconds.");
         case "AntiMoveDeco":
         case "FollowUser":
@@ -68,6 +71,8 @@ export function getBanRisk(plugin: string) {
             return t("It leaves many servers in a row.");
         case "MuteAllServers":
             return t("It changes the settings of all your servers in a row.");
+        case "SearchEverywhere":
+            return t("It searches all your servers in a row.");
         case "ServerBackup":
         case "ServerCloner":
             return t("It creates many channels and roles in a row.");
