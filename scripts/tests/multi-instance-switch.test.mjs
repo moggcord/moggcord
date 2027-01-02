@@ -17,7 +17,7 @@ const bundled = build({
 }).then(r => r.outputFiles[0].text);
 
 // Discord's account switch function, its auth actions and its token store, as far as the switch uses them
-async function load({ discordTokens = {}, discordSwitchFound = true } = {}) {
+async function load({ discordTokens = {}, discordSwitchFound = true, switcherUsers = [] } = {}) {
     const calls = [];
     let current = "me";
     const discordSwitch = async id => {
@@ -38,21 +38,24 @@ async function load({ discordTokens = {}, discordSwitchFound = true } = {}) {
     };
     const imports = {
         "@api/HeaderBar": { HeaderBarButton: () => null },
+        "@api/Settings": { definePluginSettings: () => ({ withPrivateSettings: () => ({ store: {}, plain: {} }) }) },
+        "@components/Button": {}, "@components/ErrorBoundary": { __esModule: true, default: { wrap: component => component } },
         "@api/index": { DataStore: { get: async () => undefined, set: async () => { } } },
         "@utils/i18n": { t: text => text },
-        "@utils/modal": { ModalCloseButton: () => null, ModalContent: () => null, ModalHeader: () => null, ModalRoot: () => null, openModal() { } },
-        "@utils/types": { __esModule: true, default: plugin => plugin },
+        "@utils/css": { classNameFactory: () => () => "" },
+        "@utils/Logger": { Logger: class { error() { } } },
+        "@utils/react": {},
+        "@utils/types": { __esModule: true, default: plugin => plugin, OptionType: {} },
         "@webpack": {
             findByCode: (...code) => {
                 assert.equal(JSON.stringify(code), '["MULTI_ACCOUNT_SWITCH_START",".switchAccountToken("]');
                 return discordSwitchFound ? discordSwitch : null;
             },
             findByProps: (...names) => props[names.join()] ?? null,
-            findStoreLazy: () => null,
+            findStoreLazy: () => ({ getUsers: () => switcherUsers }),
         },
         "@webpack/common": {
-            FluxDispatcher: { subscribe() { }, unsubscribe() { }, dispatch() { } },
-            Forms: {}, React: { createElement: () => null }, ReactDOM: {}, Toasts: {},
+            React: { createElement: () => null },
             UserStore: { getCurrentUser: () => ({ id: current }) },
         },
     };
@@ -67,10 +70,10 @@ async function load({ discordTokens = {}, discordSwitchFound = true } = {}) {
             return imports[name];
         },
     });
-    return { switchAccount: module.exports.switchAccount, calls };
+    return { switchAccount: module.exports.switchAccount, getAccounts: module.exports.getAccounts, calls };
 }
 
-const account = (id, { token = "", isNative = true } = {}) => ({ id, token, isNative, hasToken: !!token, username: id, discriminator: "0", avatar: "" });
+const account = (id, { token = "", isNative = true } = {}) => ({ token, isNative, user: { id, username: id, avatarUrl: "" } });
 
 test("Quick switch to an account in Discord's switcher uses Discord's own switch", async () => {
     const { switchAccount, calls } = await load({ discordTokens: { alt: "token-alt" } });
@@ -86,7 +89,7 @@ test("Quick switch to an account from TokenImporter logs in with its token, with
 
 test("Quick switch logs in with Discord's token when its switch function can't be found", async () => {
     const { switchAccount, calls } = await load({ discordTokens: { alt: "token-alt" }, discordSwitchFound: false });
-    assert.equal(await switchAccount(account("alt")), true);
+    assert.equal(await switchAccount(account("alt", { token: "token-alt" })), true);
     assert.equal(JSON.stringify(calls), '[["token","token-alt"]]');
 });
 
@@ -96,4 +99,25 @@ test("Quick switch to a logged out account fails at once", async () => {
     assert.equal(await switchAccount(account("gone")), false);
     assert.ok(Date.now() - started < 1000);
     assert.deepEqual(calls, []);
+});
+
+test("The accounts come from Discord's switcher and TokenImporter, without the current one", async () => {
+    const { getAccounts } = await load({
+        discordTokens: { 1: "token-1", 2: "old-token-2" },
+        switcherUsers: [
+            { id: "1", username: "anna", avatar: "hash", discriminator: "0", tokenStatus: 2 },
+            { id: "2", username: "bea", avatar: null, discriminator: "0", tokenStatus: 0 },
+            { id: "9", username: "me", avatar: null, discriminator: "0", tokenStatus: 2 },
+        ],
+    });
+    const imported = [
+        { id: "1", username: "anna", token: "stale-1", avatar: "" },
+        { id: "2", username: "bea", token: "new-token-2", avatar: "" },
+        { id: "3", username: "cleo", token: "token-3", avatar: "https://cdn.discordapp.com/embed/avatars/3.png" },
+        { id: "9", username: "me", token: "token-9", avatar: "" },
+    ];
+    const accounts = [...getAccounts(imported, "9").values()];
+    assert.equal(JSON.stringify(accounts.map(({ user, token, isNative }) => [user.id, token, isNative])), '[["1","token-1",true],["2","new-token-2",true],["3","token-3",false]]');
+    assert.equal(accounts[0].user.avatarUrl, "https://cdn.discordapp.com/avatars/1/hash.webp?size=128");
+    assert.equal(accounts[1].user.avatarUrl, "https://cdn.discordapp.com/embed/avatars/0.png");
 });

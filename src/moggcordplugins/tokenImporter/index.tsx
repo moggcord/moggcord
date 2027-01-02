@@ -65,17 +65,8 @@ async function saveAccounts(accounts: SavedAccount[]): Promise<void> {
     await DataStore.set(STORE_KEY, deduplicated);
 }
 
-function switchToAccount(token: string, userId?: string) {
+function switchToAccount(token: string) {
     try {
-        const isMultiInstance = window.location.href.includes("multi-instance=true") || (window as any).IS_MULTI_INSTANCE;
-        if (isMultiInstance && userId) {
-            if (typeof VencordNative?.pluginHelpers?.MultiInstance?.openInstanceWindow === "function") {
-                VencordNative.pluginHelpers.MultiInstance.openInstanceWindow(token, userId, true);
-                window.close();
-                return;
-            }
-        }
-
         // Do not dispatch fake CONNECTION_OPEN / LOGIN_SUCCESS — that leaves Discord in a
         // half-connected state where stores request guild members on a closing WebSocket.
         window.localStorage.setItem("token", `"${token}"`);
@@ -540,7 +531,7 @@ function TokenModal({ rootProps }: { rootProps: any; }) {
                                                         <span className="ti-token-hidden" onClick={() => navigator.clipboard.writeText(a.token)} title="Copy token" style={{ cursor: "pointer" }}>••••••••••••••••••••••••</span>
                                                     </div>
                                                     <div className="ti-row-actions">
-                                                        <button className="ti-switch-btn" onClick={() => switchToAccount(a.token, a.id)}>Switch</button>
+                                                        <button className="ti-switch-btn" onClick={() => switchToAccount(a.token)}>Switch</button>
                                                         <button className="ti-del-btn" style={{ color: "#b9bbbe" }} title="Copy Token" onClick={() => {
                                                             const native = (window as any).DiscordNative?.clipboard?.copy;
                                                             if (typeof native === "function") native(a.token);

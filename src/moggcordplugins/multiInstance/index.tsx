@@ -8,707 +8,822 @@ import "./styles.css";
 
 import { HeaderBarButton } from "@api/HeaderBar";
 import { DataStore } from "@api/index";
+import { definePluginSettings } from "@api/Settings";
+import { Button } from "@components/Button";
+import ErrorBoundary from "@components/ErrorBoundary";
+import { classNameFactory } from "@utils/css";
 import { t } from "@utils/i18n";
-import { ModalCloseButton, ModalContent, ModalHeader, ModalRoot, openModal } from "@utils/modal";
-import definePlugin, { PluginNative } from "@utils/types";
+import { Logger } from "@utils/Logger";
+import { useTimer } from "@utils/react";
+import definePlugin, { OptionType, type PluginNative } from "@utils/types";
+import type { RenderModalProps } from "@vencord/discord-types";
 import { findByCode, findByProps, findStoreLazy } from "@webpack";
-import { FluxDispatcher, Forms, React, ReactDOM, Toasts, UserStore } from "@webpack/common";
+import { Avatar, ContextMenuApi, Menu, Modal, openModal, React, showToast, TextInput, UserStore, useStateFromStores } from "@webpack/common";
+import type { MouseEvent as ReactMouseEvent, SVGProps } from "react";
 
-const Native = VencordNative.pluginHelpers.MultiInstance as PluginNative<typeof import("./native")>;
-const STORE_KEY = "TokenImporter_accounts";
-const MI_TOKEN_CACHE_KEY = "moggcord-mi-token-cache";
+import type { InstanceMode, InstanceStatus, InstanceUser } from "./native";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Token cache — capture les tokens des accounts natifs Discord
-// ─────────────────────────────────────────────────────────────────────────────
+const Native = VencordNative?.pluginHelpers?.MultiInstance as PluginNative<typeof import("./native")> | undefined;
 
-let tokenCache: Record<string, string> = {};
-let tokenCacheLoaded = false;
+const MultiAccountStore = findStoreLazy("MultiAccountStore");
+const logger = new Logger("MultiInstance");
+const cl = classNameFactory("vc-multi-instance-");
 
-async function loadTokenCache(): Promise<void> {
-    if (tokenCacheLoaded) return;
-    tokenCache = (await DataStore.get<Record<string, string>>(MI_TOKEN_CACHE_KEY)) ?? {};
-    tokenCacheLoaded = true;
+const TOKEN_IMPORTER_KEY = "TokenImporter_accounts";
+const INVALID_TOKEN_STATUS = 0;
+const ICON_SETTING_KEYS: Array<"showIcon"> = ["showIcon"];
+const SESSION_SETTING_KEYS: Array<"blockExternalTokenAccess" | "performanceMode"> = ["blockExternalTokenAccess", "performanceMode"];
+const DOMAINS = ["discord.com", "ptb.discord.com", "canary.discord.com"] as const;
+const DOMAIN_LABELS: Record<DiscordDomain, string> = {
+    "discord.com": "Discord",
+    "ptb.discord.com": "PTB",
+    "canary.discord.com": "Canary"
+};
+const DEFAULT_DOMAIN: DiscordDomain = "discord.com";
+const DEFAULT_PROFILES: InstanceProfile[] = [{ id: "secondary", name: "Secondary Discord", domain: DEFAULT_DOMAIN }];
+const ALL_INSTANCES_BUSY_ID = "__all__";
+
+type DiscordDomain = typeof DOMAINS[number];
+
+interface InstanceProfile {
+    id: string;
+    name: string;
+    saveSession?: boolean;
+    domain?: DiscordDomain;
+    mode?: InstanceMode;
+    user?: InstanceUser;
 }
 
-async function saveTokenCache(): Promise<void> {
-    await DataStore.set(MI_TOKEN_CACHE_KEY, tokenCache);
-}
-
-async function syncTokensFromImporter(): Promise<void> {
-    try {
-        const saved = await DataStore.get<SavedAccount[]>(STORE_KEY);
-        if (!saved?.length) return;
-        for (const acc of saved) {
-            if (acc.id && acc.token) cacheToken(acc.id, acc.token);
-        }
-        await saveTokenCache();
-    } catch { }
-}
-
-function cacheToken(userId: string, token: string): void {
-    if (!userId || !token) return;
-    tokenCache[userId] = token;
-}
-
-function captureCurrentToken(): void {
-    try {
-        const tokenMod = findByProps("getToken", "encryptAndStoreTokens");
-        const token = tokenMod?.getToken?.();
-        const user = UserStore.getCurrentUser();
-        if (token && user?.id) {
-            cacheToken(user.id, token);
-            saveTokenCache();
-        }
-    } catch { }
-}
-
-function onValidateTokenSuccess(event: any) {
-    const userId = event?.userId ?? event?.user_id ?? event?.user?.id;
-    const token = event?.token;
-    if (userId && token) {
-        cacheToken(userId, token);
-        void saveTokenCache();
-    }
-}
-
-function onLoginSuccess(event: any) {
-    const token = event?.token;
-    const userId = UserStore.getCurrentUser()?.id;
-    if (token && userId) {
-        cacheToken(userId, token);
-        void saveTokenCache();
-    }
-    captureCurrentToken();
-}
-
-function hookFluxDispatcher(): (() => void) | null {
-    try {
-        FluxDispatcher.subscribe("MULTI_ACCOUNT_VALIDATE_TOKEN_SUCCESS", onValidateTokenSuccess);
-        FluxDispatcher.subscribe("LOGIN_SUCCESS", onLoginSuccess);
-        return () => {
-            FluxDispatcher.unsubscribe("MULTI_ACCOUNT_VALIDATE_TOKEN_SUCCESS", onValidateTokenSuccess);
-            FluxDispatcher.unsubscribe("LOGIN_SUCCESS", onLoginSuccess);
-        };
-    } catch { return null; }
-}
-
-function isMultiAccountStore(mod: any): boolean {
-    try {
-        if (!mod || typeof mod.getUsers !== "function") return false;
-        if (typeof mod.getFrequentlyUsedEmojis === "function") return false;
-        const users = mod.getUsers();
-        if (!Array.isArray(users)) return false;
-        if (users.length > 0) {
-            const first = users[0];
-            if (typeof first !== "object" || first === null) return false;
-            if (typeof first.id !== "string") return false;
-            if ("type" in first || "permissions" in first || "parentId" in first) return false;
-        }
-        return true;
-    } catch {
-        return false;
-    }
-}
-
-let resolvedMultiAccountStore: any = null;
-
-function getMultiAccountStore() {
-    if (resolvedMultiAccountStore) return resolvedMultiAccountStore;
-    try {
-        const lazy = findStoreLazy("MultiAccountStore");
-        if (lazy && isMultiAccountStore(lazy)) {
-            resolvedMultiAccountStore = lazy;
-            return lazy;
-        }
-    } catch { }
-    const mod = findByProps("getUsers", "getValidUsers", "getHasLoggedInAccounts");
-    if (mod && isMultiAccountStore(mod)) {
-        resolvedMultiAccountStore = mod;
-        return mod;
-    }
-    return null;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────────────────────────
-
-interface SavedAccount {
+interface ImportedAccount {
     id: string;
     token: string;
     username: string;
-    discriminator: string;
     avatar: string;
 }
 
-interface AccountEntry extends SavedAccount {
-    hasToken: boolean;
+interface SwitcherUser {
+    id: string;
+    username: string;
+    globalName?: string | null;
+    avatar?: string | null;
+    discriminator?: string;
+    tokenStatus?: number;
+}
+
+interface InstanceAccount {
     isNative: boolean;
+    token: string;
+    user: InstanceUser;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────────────────────
+interface PrivateSettings {
+    instances?: InstanceProfile[];
+}
 
-function getAvatarUrl(id: string, hash?: string | null, discriminator?: string): string {
-    if (hash) return `https://cdn.discordapp.com/avatars/${id}/${hash}.webp?size=64`;
-    const idx = discriminator && discriminator !== "0"
-        ? parseInt(discriminator) % 5
+function getErrorMessage(error: unknown) {
+    return error instanceof Error ? error.message : String(error);
+}
+
+function getAvatarUrl({ id, avatar, discriminator }: Pick<SwitcherUser, "id" | "avatar" | "discriminator">) {
+    if (avatar) return `https://cdn.discordapp.com/avatars/${id}/${avatar}.webp?size=128`;
+
+    const index = discriminator && discriminator !== "0"
+        ? Number(discriminator) % 5
         : Number(BigInt(id) >> 22n) % 6;
-    return `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
+    return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
 }
 
-/** The token Discord itself keeps for one of the accounts in its account switcher */
 function discordToken(userId: string): string {
-    try {
-        return findByProps("getToken", "encryptAndStoreTokens")?.getToken?.(userId) ?? "";
-    } catch {
-        return "";
+    return findByProps("getToken", "encryptAndStoreTokens")?.getToken?.(userId) ?? "";
+}
+
+export function getAccounts(imported: ImportedAccount[], currentUserId?: string) {
+    const accounts = new Map<string, InstanceAccount>();
+
+    for (const user of MultiAccountStore.getUsers() as SwitcherUser[]) {
+        if (user.id === currentUserId) continue;
+
+        accounts.set(user.id, {
+            isNative: true,
+            token: user.tokenStatus === INVALID_TOKEN_STATUS ? "" : discordToken(user.id),
+            user: { id: user.id, username: user.username, globalName: user.globalName, avatarUrl: getAvatarUrl(user) }
+        });
     }
-}
 
-function getNativeAccounts(): SavedAccount[] {
-    try {
-        const store = getMultiAccountStore();
-        const users: any[] = store?.getUsers?.() ?? [];
-        return users.filter(u => u?.id).map(u => ({
-            id: u.id,
-            token: tokenCache[u.id] || discordToken(u.id),
-            username: u.globalName || u.username || `User_${u.id.slice(-4)}`,
-            discriminator: u.discriminator ?? "0",
-            avatar: getAvatarUrl(u.id, u.avatar, u.discriminator),
-        }));
-    } catch {
-        return [];
+    for (const { id, token, username, avatar } of imported) {
+        if (id === currentUserId) continue;
+
+        const known = accounts.get(id);
+        if (known) known.token ||= token;
+        else accounts.set(id, { isNative: false, token, user: { id, username, avatarUrl: avatar } });
     }
+
+    return accounts;
 }
 
-function isMultiInstanceWindow() {
-    return window.location.href.includes("multi-instance=true") || !!(window as any).IS_MULTI_INSTANCE;
-}
-
-/**
- * Switches this window to the account as Discord's own account switcher does, without reloading. Discord's switch
- * function has a minified name in its build now, so it's found by its code: looked up by name it wasn't found, and
- * every Quick switch to an account Discord knows failed.
- */
-export async function switchAccount(acc: AccountEntry): Promise<boolean> {
+export async function switchAccount({ isNative, token, user: { id } }: InstanceAccount): Promise<boolean> {
     try {
-        // Discord's switch needs its own token for the account; without one the account is logged out
-        if (acc.isNative && discordToken(acc.id)) {
+        if (isNative && discordToken(id)) {
             const discordSwitch = findByCode("MULTI_ACCOUNT_SWITCH_START", ".switchAccountToken(");
             if (typeof discordSwitch === "function") {
-                await discordSwitch(acc.id);
-                return await waitForUserSwitch(acc.id);
+                await discordSwitch(id);
+                return await waitForUserSwitch(id);
             }
         }
 
-        // Other accounts log in with their token, as an account added to Discord does
-        const token = acc.token || discordToken(acc.id);
-        if (!token) return false;
         const auth = findByProps("switchAccountToken", "loginToken");
-        if (typeof auth?.switchAccountToken === "function") {
-            await auth.switchAccountToken(token);
-            return await waitForUserSwitch(acc.id);
-        }
+        if (!token || typeof auth?.switchAccountToken !== "function") return false;
 
-        // Without Discord's login: the token is stored and Discord loads again with it
-        findByProps("getToken", "setToken")?.setToken?.(token);
-        try { window.localStorage.setItem("token", JSON.stringify(token)); } catch { }
-        setTimeout(() => location.reload(), 350);
-        return true;
-    } catch (err) {
-        console.warn("[MultiInstance] Switching to", acc.id, "failed", err);
+        await auth.switchAccountToken(token);
+        return await waitForUserSwitch(id);
+    } catch (error) {
+        logger.error("Switching accounts failed", error);
         return false;
     }
 }
 
-// A switch is done once Discord connected as the account, which can take a few seconds
-function waitForUserSwitch(userId: string, timeoutMs = 15000): Promise<boolean> {
-    return new Promise(resolve => {
-        const start = Date.now();
-        const tick = () => {
-            if (UserStore.getCurrentUser()?.id === userId) {
-                captureCurrentToken();
-                resolve(true);
-                return;
-            }
-            if (Date.now() - start >= timeoutMs) {
-                resolve(false);
-                return;
-            }
-            setTimeout(tick, 100);
-        };
-        tick();
-    });
-}
-
-async function handleAccountSwitch(acc: AccountEntry, setStatus: (s: string | null) => void, close: () => void) {
-    // A second Discord window belongs to its account: switching there opens the other account's window instead
-    if (isMultiInstanceWindow() && acc.token) {
-        void Native.openInstanceWindow(acc.token, acc.id, true).then(() => window.close());
-        return;
+async function waitForUserSwitch(userId: string) {
+    for (let waited = 0; waited < 15000; waited += 100) {
+        if (UserStore.getCurrentUser()?.id === userId) return true;
+        await new Promise(resolve => setTimeout(resolve, 100));
     }
 
-    setStatus("Wechsle Account…");
-    if (await switchAccount(acc)) {
-        close();
-        return;
-    }
-    setStatus(null);
-    Toasts.show({
-        id: Toasts.genId(),
-        type: Toasts.Type.FAILURE,
-        message: "Wechsel fehlgeschlagen. Der Account ist abgemeldet: in Discord neu anmelden oder den Token in TokenImporter erneuern.",
-    });
+    return false;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Context menu — monté dans document.body via portal pour éviter l'overflow
-// ─────────────────────────────────────────────────────────────────────────────
-
-interface CtxState {
-    x: number;
-    y: number;
-    acc: AccountEntry;
+function isDomain(value: unknown): value is DiscordDomain {
+    return typeof value === "string" && DOMAINS.includes(value as DiscordDomain);
 }
 
-interface CtxMenuProps extends CtxState {
-    isOpen: boolean;
-    onClose(): void;
-    onNewWindow(): void;
-    onNewDetached(): void;
-    onNewGrouped(): void;
-    onSwitch(): void;
+function getDomain(profile: InstanceProfile) {
+    return profile.domain ?? DEFAULT_DOMAIN;
 }
 
-function ContextMenuPortal(props: CtxMenuProps) {
-    const { x, y, acc, isOpen, onClose, onNewWindow, onNewDetached, onNewGrouped, onSwitch } = props;
-    const ref = React.useRef<HTMLDivElement>(null);
-    const [pos, setPos] = React.useState({ left: x, top: y });
+function isInstanceUser(value: unknown): value is InstanceUser {
+    return typeof value === "object" &&
+        value !== null &&
+        "id" in value &&
+        "username" in value &&
+        "avatarUrl" in value &&
+        typeof value.id === "string" &&
+        typeof value.username === "string" &&
+        typeof value.avatarUrl === "string" &&
+        (!("globalName" in value) || typeof value.globalName === "string" || value.globalName == null);
+}
 
-    // Crée le container portal une seule fois
-    const [container] = React.useState(() => {
-        const el = document.getElementById("moggcord-mi-ctx-root") ?? document.createElement("div");
-        el.id = "moggcord-mi-ctx-root";
-        if (!el.parentNode) document.body.appendChild(el);
-        return el;
-    });
+function isProfile(value: unknown): value is InstanceProfile {
+    return typeof value === "object" &&
+        value !== null &&
+        "id" in value &&
+        "name" in value &&
+        typeof value.id === "string" &&
+        typeof value.name === "string" &&
+        (!("saveSession" in value) || typeof value.saveSession === "boolean") &&
+        (!("domain" in value) || isDomain(value.domain)) &&
+        (!("mode" in value) || value.mode === "detached" || value.mode === "grouped") &&
+        (!("user" in value) || isInstanceUser(value.user)) &&
+        /^[a-z0-9_-]{1,32}$/i.test(value.id) &&
+        value.name.trim().length > 0;
+}
 
-    // Nettoie le container à l'unmount
-    React.useEffect(() => {
-        return () => {
-            try { container.remove(); } catch { }
-        };
-    }, [container]);
+function getProfiles(value: unknown) {
+    if (!Array.isArray(value)) return DEFAULT_PROFILES;
 
-    // Ferme si clic en dehors ou Escape
-    React.useEffect(() => {
-        const onDown = (e: MouseEvent) => {
-            if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-        };
-        const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-        document.addEventListener("mousedown", onDown, true);
-        document.addEventListener("keydown", onKey, true);
-        return () => {
-            document.removeEventListener("mousedown", onDown, true);
-            document.removeEventListener("keydown", onKey, true);
-        };
-    }, [onClose]);
-
-    // Ajuste la position pour rester dans le viewport
-    React.useLayoutEffect(() => {
-        if (!ref.current) return;
-        const rect = ref.current.getBoundingClientRect();
-        setPos({
-            left: Math.min(x, window.innerWidth - rect.width - 8),
-            top: Math.min(y, window.innerHeight - rect.height - 8),
+    const seen = new Set<string>();
+    const profiles = value
+        .filter(isProfile)
+        .map(profile => ({
+            id: profile.id.toLowerCase(),
+            name: profile.name.trim(),
+            saveSession: profile.saveSession,
+            domain: getDomain(profile),
+            mode: profile.mode ?? "detached",
+            user: profile.user
+        }))
+        .filter(profile => {
+            if (seen.has(profile.id)) return false;
+            seen.add(profile.id);
+            return true;
         });
-    }, [x, y]);
 
-    const menu = (
-        <div ref={ref} className="mi-ctx-menu" style={{ left: pos.left, top: pos.top, position: "fixed" }}>
-            <div className="mi-ctx-header">
-                <span className="mi-ctx-username">{acc.username}</span>
-            </div>
-            <div className="mi-ctx-separator" />
+    return profiles.length ? profiles : DEFAULT_PROFILES;
+}
 
-            {acc.hasToken && <>
-                <div className="mi-ctx-item" onClick={() => { onNewWindow(); onClose(); }}>
-                    <WindowIcon /> {t("New detached instance")}
-                </div>
-                <div className="mi-ctx-item" onClick={() => { onNewGrouped(); onClose(); }}>
-                    <GroupedIcon /> {t("New grouped instance")}
-                </div>
-                <div className="mi-ctx-separator" />
-            </>}
+function shouldSaveSession(profile: InstanceProfile) {
+    if (settings.store.blockExternalTokenAccess) return false;
 
-            <div className="mi-ctx-item" onClick={() => { onSwitch(); onClose(); }}>
-                <SwitchIcon /> {t("Quick switch")}
-            </div>
+    return profile.saveSession ?? settings.store.saveSessionsByDefault;
+}
 
-            {isOpen && <>
-                <div className="mi-ctx-separator" />
-                <div className="mi-ctx-item mi-ctx-item--danger" onClick={async () => {
-                    await Native.closeInstance(acc.id).catch(() => { });
-                    onClose();
-                }}>
-                    <CloseIcon /> {t("Close instance")}
-                </div>
-            </>}
+function makeProfileId(name: string, profiles: InstanceProfile[]) {
+    const base = name
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 24) || "instance";
+
+    const used = new Set(profiles.map(profile => profile.id));
+    let id = base;
+    let suffix = 2;
+
+    while (used.has(id)) {
+        id = `${base}-${suffix}`.slice(0, 32);
+        suffix++;
+    }
+
+    return id;
+}
+
+export function MultiInstanceIcon({ width = 20, height = 20, className }: SVGProps<SVGSVGElement> & { size?: string; }) {
+    return (
+        <svg className={className} width={width} height={height} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M4 5a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v1h-2V5a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h1v2H7a3 3 0 0 1-3-3V5Z" />
+            <path d="M10 11a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3v-6Zm3-1a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1h-4Z" />
+            <path d="M7 18h2v2H7a5 5 0 0 1-5-5v-2h2v2a3 3 0 0 0 3 3ZM20 6h2v2h-2V6Zm0-2V2h-2v2h2Zm-4 0V2h-2v2h2Z" />
+        </svg>
+    );
+}
+
+function InstanceAvatar({ user }: { user?: InstanceUser; }) {
+    if (user) {
+        return <Avatar src={user.avatarUrl} size="SIZE_48" aria-label={user.username} />;
+    }
+
+    return (
+        <div className={cl("avatar-placeholder")}>
+            <MultiInstanceIcon width={24} height={24} />
         </div>
     );
-
-    // createPortal monte le menu dans document.body — hors du DOM du modal
-    // ce qui contourne le z-index et l'overflow du ModalRoot
-    return ReactDOM.createPortal(menu, container) as any;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Modal principal
-// ─────────────────────────────────────────────────────────────────────────────
+async function reportCurrentInstanceUser() {
+    if (!Native) return;
 
-function MultiInstanceModal({ rootProps }: { rootProps: any; }) {
-    const currentUser = UserStore.getCurrentUser();
-    const [savedAccounts, setSavedAccounts] = React.useState<SavedAccount[]>([]);
-    const [nativeAccounts, setNativeAccounts] = React.useState<SavedAccount[]>([]);
-    const [openInstances, setOpenInstances] = React.useState<string[]>([]);
-    const [ctx, setCtx] = React.useState<CtxState | null>(null);
-    const [status, setStatus] = React.useState<string | null>(null);
+    const user = UserStore.getCurrentUser();
+    await Native.reportInstanceUser(user ? {
+        id: user.id,
+        username: user.username,
+        globalName: user.globalName,
+        avatarUrl: getAvatarUrl(user)
+    } : null);
+}
 
-    const refreshAccounts = React.useCallback(() => {
-        captureCurrentToken();
-        void syncTokensFromImporter().then(() => {
-            void saveTokenCache();
-            DataStore.get<SavedAccount[]>(STORE_KEY).then(v => setSavedAccounts(v ?? []));
-            setNativeAccounts(getNativeAccounts());
+function saveProfiles(profiles: InstanceProfile[]) {
+    settings.store.instances = profiles;
+}
+
+function MultiInstanceSettingsButton() {
+    return (
+        <Button size="small" variant="secondary" onClick={openMultiInstanceModal}>
+            {t("Open Multi Instance")}
+        </Button>
+    );
+}
+
+const settings = definePluginSettings({
+    showIcon: {
+        type: OptionType.BOOLEAN,
+        description: "Show the Multi Instance icon in the header bar.",
+        default: true
+    },
+    saveSessionsByDefault: {
+        type: OptionType.BOOLEAN,
+        description: "Save sessions for new instances by default.",
+        default: true
+    },
+    blockExternalTokenAccess: {
+        type: OptionType.BOOLEAN,
+        description: "Use protected temporary sessions and clear saved login data before opening an instance.",
+        default: false
+    },
+    performanceMode: {
+        type: OptionType.BOOLEAN,
+        description: "Throttle background instances to reduce CPU usage.",
+        default: false
+    },
+    openManager: {
+        type: OptionType.COMPONENT,
+        component: MultiInstanceSettingsButton,
+        default: null
+    }
+}).withPrivateSettings<PrivateSettings>();
+
+function MultiInstanceModal({ rootProps }: { rootProps: RenderModalProps; }) {
+    const currentUser = useStateFromStores([UserStore], () => UserStore.getCurrentUser());
+    const { blockExternalTokenAccess, performanceMode } = settings.use(SESSION_SETTING_KEYS);
+    const [profiles, setProfiles] = React.useState(() => getProfiles(settings.plain.instances));
+    const [imported, setImported] = React.useState<ImportedAccount[]>([]);
+    const profilesRef = React.useRef(profiles);
+    const [instances, setInstances] = React.useState<InstanceStatus[]>([]);
+    const [busyId, setBusyId] = React.useState<string | null>(null);
+    const [newName, setNewName] = React.useState("");
+    const [editingId, setEditingId] = React.useState<string | null>(null);
+    const [editingName, setEditingName] = React.useState("");
+    const refreshTick = useTimer({ interval: 1000 });
+
+    const refreshInstances = React.useCallback(async () => {
+        if (!Native) {
+            setInstances([]);
+            return;
+        }
+
+        const openInstances = await Native.getOpenInstances().catch((): InstanceStatus[] => []);
+        setInstances(openInstances);
+
+        let changed = false;
+        const nextProfiles = profilesRef.current.map(profile => {
+            const user = openInstances.find(instance => instance.id === profile.id)?.user;
+            if (
+                !user ||
+                profile.user?.id === user.id &&
+                profile.user.username === user.username &&
+                profile.user.globalName === user.globalName &&
+                profile.user.avatarUrl === user.avatarUrl
+            ) return profile;
+
+            changed = true;
+            return { ...profile, user };
         });
+
+        if (changed) {
+            profilesRef.current = nextProfiles;
+            setProfiles(nextProfiles);
+            saveProfiles(nextProfiles);
+        }
     }, []);
 
     React.useEffect(() => {
-        refreshAccounts();
-        Native.getOpenInstances().then(ids => setOpenInstances(ids ?? [])).catch(() => { });
-    }, [refreshAccounts]);
+        void refreshInstances();
+    }, [refreshInstances, refreshTick]);
 
-    const allAccounts = React.useMemo<AccountEntry[]>(() => {
-        const seen = new Set<string>();
-        const result: AccountEntry[] = [];
+    React.useEffect(() => {
+        void DataStore.get<ImportedAccount[]>(TOKEN_IMPORTER_KEY).then(accounts => setImported(accounts ?? []));
+    }, []);
 
-        for (const acc of nativeAccounts) {
-            if (acc.id === currentUser?.id || seen.has(acc.id)) continue;
-            seen.add(acc.id);
-            const saved = savedAccounts.find(s => s.id === acc.id);
-            const token = saved?.token || acc.token || tokenCache[acc.id] || "";
-            result.push({ ...acc, token, hasToken: !!token, isNative: true });
+    const accounts = getAccounts(imported, currentUser?.id);
+    const rows: InstanceProfile[] = [
+        ...[...accounts.values()].map(({ user }) => profiles.find(({ id }) => id === user.id) ?? { id: user.id, name: user.globalName ?? user.username }),
+        ...profiles.filter(({ id }) => !accounts.has(id))
+    ];
+
+    function changeProfiles(change: (profiles: InstanceProfile[]) => InstanceProfile[]) {
+        const nextProfiles = change(profilesRef.current);
+        profilesRef.current = nextProfiles;
+        setProfiles(nextProfiles);
+        saveProfiles(nextProfiles);
+    }
+
+    function updateProfile(profile: InstanceProfile, patch: Partial<Pick<InstanceProfile, "name" | "saveSession" | "domain" | "mode" | "user">>) {
+        changeProfiles(profiles => profiles.some(({ id }) => id === profile.id)
+            ? profiles.map(current => current.id === profile.id ? { ...current, ...patch } : current)
+            : [...profiles, { ...profile, ...patch }]);
+    }
+
+    async function openInstance(profile: InstanceProfile, mode: InstanceMode = profile.mode ?? "detached") {
+        if (!Native) {
+            showToast({ text: t("Multi Instance needs the Moggcord desktop app to open windows."), variant: "critical" });
+            return;
         }
-        for (const acc of savedAccounts) {
-            if (acc.id === currentUser?.id || seen.has(acc.id)) continue;
-            seen.add(acc.id);
-            result.push({ ...acc, hasToken: true, isNative: false });
-        }
-        return result;
-    }, [savedAccounts, nativeAccounts, currentUser]);
 
-    const refreshInstances = async () => {
-        const ids = await Native.getOpenInstances().catch(() => []);
-        setOpenInstances(ids ?? []);
-    };
+        setBusyId(profile.id);
+        updateProfile(profile, { mode });
 
-    const handleNewWindow = async (acc: AccountEntry) => {
-        if (!acc.hasToken) return;
-        setCtx(null);
-        setStatus(t("Opening window…"));
-        // @ts-ignore - Passage du pseudo
-        const res = await Native.openInstanceWindow(acc.token, acc.id, false, acc.username).catch(() => ({ ok: false, error: "error" }));
-        if ((res as any).ok) {
-            setStatus(t("Window opened ✓"));
-            await refreshInstances();
+        const saveSession = shouldSaveSession(profile);
+        const result = await Native.openInstance(profile.id, profile.name, saveSession, getDomain(profile), blockExternalTokenAccess, performanceMode, mode, accounts.get(profile.id)?.token)
+            .catch(error => ({ ok: false, error: getErrorMessage(error) }));
+
+        if (result.ok) {
+            showToast({ text: t("{name} opened.", { name: profile.name }), variant: "success" });
         } else {
-            setStatus(`${t("Error:")} ` + ((res as any).error ?? t("unknown")));
+            showToast({ text: result.error ?? t("Couldn't open {name}.", { name: profile.name }), variant: "critical" });
         }
-        setTimeout(() => setStatus(null), 3000);
-    };
 
-    const handleNewDetached = async (acc: AccountEntry) => {
-        if (!acc.hasToken) return;
-        setCtx(null);
-        setStatus(t("Opening detached instance…"));
-        // @ts-ignore - Argument 'detached' et pseudo ajoutés
-        const res = await Native.openInstanceWindow(acc.token, acc.id, true, acc.username).catch(() => ({ ok: false, error: "error" }));
-        if ((res as any).ok) {
-            setStatus(t("Instance opened ✓"));
-            await refreshInstances();
+        await refreshInstances();
+        setBusyId(null);
+    }
+
+    async function closeInstance(profile: InstanceProfile) {
+        if (!Native) {
+            showToast({ text: t("Multi Instance needs the Moggcord desktop app to open windows."), variant: "critical" });
+            return;
+        }
+
+        setBusyId(profile.id);
+
+        const result = await Native.closeInstance(profile.id)
+            .catch(error => ({ ok: false, error: getErrorMessage(error) }));
+
+        if (result.ok) {
+            showToast({ text: t("{name} closed.", { name: profile.name }), variant: "success" });
         } else {
-            setStatus(`${t("Error:")} ` + ((res as any).error ?? t("unknown")));
+            showToast({ text: result.error ?? t("Couldn't close {name}.", { name: profile.name }), variant: "critical" });
         }
-        setTimeout(() => setStatus(null), 3000);
-    };
 
-    const handleNewGrouped = async (acc: AccountEntry) => {
-        if (!acc.hasToken) return;
-        setCtx(null);
-        setStatus(t("Opening grouped instance…"));
-        // @ts-ignore
-        const res = await Native.openInstanceWindowGrouped(acc.token, acc.id, acc.username).catch(() => ({ ok: false, error: "error" }));
-        if ((res as any).ok) {
-            setStatus(t("Instance opened ✓"));
-            await refreshInstances();
+        await refreshInstances();
+        setBusyId(null);
+    }
+
+    async function closeAllInstances() {
+        if (!Native) {
+            showToast({ text: t("Multi Instance needs the Moggcord desktop app to open windows."), variant: "critical" });
+            return;
+        }
+
+        setBusyId(ALL_INSTANCES_BUSY_ID);
+
+        const result = await Native.closeAllInstances()
+            .catch(error => ({ ok: false, error: getErrorMessage(error) }));
+
+        if (result.ok) {
+            showToast({ text: t("All Multi Instance windows closed."), variant: "success" });
         } else {
-            setStatus(`${t("Error:")} ` + ((res as any).error ?? t("unknown")));
+            showToast({ text: result.error ?? t("Couldn't close all Multi Instance windows."), variant: "critical" });
         }
-        setTimeout(() => setStatus(null), 3000);
-    };
 
-    const openCtx = (e: React.MouseEvent, acc: AccountEntry) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setCtx({ x: e.clientX, y: e.clientY, acc });
-    };
+        await refreshInstances();
+        setBusyId(null);
+    }
+
+    async function clearSavedSession(profile: InstanceProfile) {
+        if (!Native) {
+            showToast({ text: t("Multi Instance needs the Moggcord desktop app to open windows."), variant: "critical" });
+            return;
+        }
+
+        if (instances.some(instance => instance.id === profile.id)) {
+            showToast({ text: t("Close this instance before clearing its saved session."), variant: "critical" });
+            return;
+        }
+
+        setBusyId(profile.id);
+
+        const result = await Native.clearSavedSession(profile.id)
+            .catch(error => ({ ok: false, error: getErrorMessage(error) }));
+
+        if (result.ok) {
+            updateProfile(profile, { user: undefined });
+            showToast({ text: t("Saved session of {name} cleared.", { name: profile.name }), variant: "success" });
+        } else {
+            showToast({ text: result.error ?? t("Couldn't clear the saved session of {name}.", { name: profile.name }), variant: "critical" });
+        }
+
+        setBusyId(null);
+    }
+
+    function addInstance() {
+        const requestedName = newName.trim();
+
+        changeProfiles(profiles => {
+            const name = requestedName || t("Discord instance {number}", { number: profiles.length + 1 });
+            const id = makeProfileId(name, profiles);
+
+            return [...profiles, { id, name, saveSession: settings.store.saveSessionsByDefault, domain: DEFAULT_DOMAIN, mode: "detached" }];
+        });
+        setNewName("");
+    }
+
+    function toggleSessionSaving(profile: InstanceProfile) {
+        updateProfile(profile, { saveSession: !shouldSaveSession(profile) });
+    }
+
+    function cycleDomain(profile: InstanceProfile) {
+        const currentIndex = DOMAINS.indexOf(getDomain(profile));
+        const domain = DOMAINS[(currentIndex + 1) % DOMAINS.length];
+        updateProfile(profile, { domain });
+    }
+
+    function startRename(profile: InstanceProfile) {
+        setEditingId(profile.id);
+        setEditingName(profile.name);
+    }
+
+    function saveRename(profile: InstanceProfile) {
+        const name = editingName.trim();
+
+        if (!name) {
+            showToast({ text: t("Enter an instance name."), variant: "critical" });
+            return;
+        }
+
+        updateProfile(profile, { name });
+        setEditingId(null);
+        setEditingName("");
+    }
+
+    async function quickSwitch(account: InstanceAccount) {
+        setBusyId(account.user.id);
+
+        if (await switchAccount(account)) {
+            rootProps.onClose();
+            return;
+        }
+
+        showToast({ text: t("Couldn't switch to {name}. Log in to that account again.", { name: account.user.username }), variant: "critical" });
+        setBusyId(null);
+    }
+
+    async function removeInstance(profile: InstanceProfile) {
+        if (instances.some(instance => instance.id === profile.id)) await closeInstance(profile);
+
+        changeProfiles(profiles => profiles.filter(({ id }) => id !== profile.id));
+    }
+
+    function openInstanceMenu(event: ReactMouseEvent, profile: InstanceProfile, status?: InstanceStatus) {
+        event.preventDefault();
+        const isBusy = busyId === profile.id || busyId === ALL_INSTANCES_BUSY_ID;
+        const account = accounts.get(profile.id);
+
+        ContextMenuApi.openContextMenu(event, () => (
+            <Menu.Menu
+                navId="multi-instance-profile-menu"
+                onClose={ContextMenuApi.closeContextMenu}
+                aria-label={t("Options")}
+            >
+                <Menu.MenuItem
+                    id="multi-instance-open-grouped"
+                    label={t("Open grouped with Discord")}
+                    disabled={!!status || isBusy}
+                    action={() => void openInstance(profile, "grouped")}
+                />
+                <Menu.MenuItem
+                    id="multi-instance-open-detached"
+                    label={t("Open separate Moggcord window")}
+                    disabled={!!status || isBusy}
+                    action={() => void openInstance(profile, "detached")}
+                />
+                {status && (
+                    <>
+                        <Menu.MenuItem
+                            id="multi-instance-focus"
+                            label={t("Focus instance")}
+                            disabled={isBusy}
+                            action={() => void openInstance(profile, status.mode)}
+                        />
+                        <Menu.MenuItem
+                            id="multi-instance-close"
+                            label={t("Close instance")}
+                            disabled={isBusy}
+                            action={() => void closeInstance(profile)}
+                        />
+                    </>
+                )}
+                {account && (
+                    <Menu.MenuItem
+                        id="multi-instance-switch"
+                        label={t("Quick switch")}
+                        disabled={isBusy || !account.token}
+                        action={() => void quickSwitch(account)}
+                    />
+                )}
+                <Menu.MenuSeparator />
+                <Menu.MenuItem
+                    id="multi-instance-rename"
+                    label={t("Rename profile")}
+                    disabled={isBusy}
+                    action={() => startRename(profile)}
+                />
+                <Menu.MenuItem
+                    id="multi-instance-session"
+                    label={shouldSaveSession(profile) ? t("Use a temporary session") : t("Save this session")}
+                    disabled={isBusy || !!status || blockExternalTokenAccess}
+                    action={() => toggleSessionSaving(profile)}
+                />
+                <Menu.MenuItem
+                    id="multi-instance-domain"
+                    label={t("Switch to {name}", { name: DOMAIN_LABELS[DOMAINS[(DOMAINS.indexOf(getDomain(profile)) + 1) % DOMAINS.length]] })}
+                    disabled={isBusy || !!status}
+                    action={() => cycleDomain(profile)}
+                />
+                <Menu.MenuItem
+                    id="multi-instance-clear"
+                    label={t("Clear saved session")}
+                    disabled={isBusy || !!status}
+                    action={() => void clearSavedSession(profile)}
+                />
+                <Menu.MenuItem
+                    id="multi-instance-remove"
+                    label={t("Remove profile")}
+                    color="danger"
+                    disabled={isBusy || profiles.length === 1 || !!account}
+                    action={() => void removeInstance(profile)}
+                />
+            </Menu.Menu>
+        ));
+    }
 
     return (
-        <ModalRoot {...rootProps} size="small">
-            <ModalHeader separator={false}>
-                <Forms.FormTitle tag="h4" style={{ margin: 0, display: "flex", alignItems: "center", gap: 8, color: "#fff" }}>
-                    <DiscordIcon /> {t("Multi-instance")}
-                </Forms.FormTitle>
-                <ModalCloseButton onClick={rootProps.onClose} />
-            </ModalHeader>
-
-            <ModalContent className="mi-modal-content">
-                <p className="mi-subtitle">
-                    <strong>{t("Left click")}</strong> {t("or")} <strong>{t("right click")}</strong> → {t("options menu")}
-                    <br />
-                    <span style={{ opacity: 0.75, fontSize: 11 }}>
-                        „Abgemeldet“? Dann hat Discord keinen Token mehr für den Account: in Discord neu anmelden oder den Token in TokenImporter hinzufügen, dann hier „Accounts aktualisieren“.
-                    </span>
-                </p>
-                <button
-                    type="button"
-                    className="mi-refresh-btn"
-                    onClick={() => refreshAccounts()}
-                    style={{
-                        marginBottom: 10,
-                        padding: "6px 12px",
-                        fontSize: 12,
-                        borderRadius: 4,
-                        border: "1px solid rgba(255,255,255,0.2)",
-                        background: "rgba(255,255,255,0.06)",
-                        color: "#fff",
-                        cursor: "pointer",
-                    }}
-                >
-                    Accounts aktualisieren
-                </button>
-
-                {/* Active account */}
-                {currentUser && (
-                    <div className="mi-list">
-                        <div className="mi-section-label">{t("ACTIVE ACCOUNT")}</div>
-                        <div className="mi-account-row mi-account-row--current">
-                            <AccountAvatar
-                                url={getAvatarUrl(currentUser.id, currentUser.avatar, currentUser.discriminator)}
-                                name={currentUser.username}
-                            />
-                            <div className="mi-account-info">
-                                <span className="mi-account-name">
-                                    {(currentUser as any).globalName || currentUser.username}
-                                </span>
-                                <span className="mi-account-tag">@{currentUser.username}</span>
-                            </div>
-                            <span className="mi-badge-current">{t("Active")}</span>
-                        </div>
+        <Modal
+            {...rootProps}
+            size="xl"
+            title={t("Multi Instance Studio")}
+            subtitle={t("Click Open to start or focus a window. Right click a row for grouped, separate and more options.")}
+        >
+            <div className={cl("body")}>
+                {!Native && (
+                    <div className={cl("warning")}>
+                        {t("Multi Instance needs the Moggcord desktop app to open windows.")}
                     </div>
                 )}
 
-                {/* Autres accounts */}
-                <div className="mi-list">
-                    <div className="mi-section-label">
-                        {allAccounts.length} {t(allAccounts.length !== 1 ? "OTHER ACCOUNTS" : "OTHER ACCOUNT")}
-                    </div>
-
-                    {allAccounts.length === 0 ? (
-                        <div className="mi-empty">
-                            No other account found.<br />
-                            Use "<strong>Switch Account</strong>" in Discord or add tokens via <strong>TokenImporter</strong>.
+                <div className={cl("hero")}>
+                    <div className={cl("current")}>
+                        {currentUser
+                            ? <Avatar src={currentUser.getAvatarURL(null, 128, false)} size="SIZE_48" aria-label={currentUser.username} />
+                            : <InstanceAvatar />}
+                        <div>
+                            <span className={cl("kicker")}>{t("Active account")}</span>
+                            <strong>{currentUser?.globalName ?? currentUser?.username ?? t("Connecting...")}</strong>
+                            <span className={cl("current-handle")}>{currentUser ? `@${currentUser.username}` : t("Waiting for Discord account")}</span>
                         </div>
-                    ) : allAccounts.map(acc => {
-                        const isOpen = openInstances.includes(acc.id);
-                        const tagText = acc.hasToken
-                            ? (acc.isNative ? "🔗 Discord · Token OK" : "🔑 Token")
-                            : "⚠ Abgemeldet (Token fehlt)";
+                        <span className={cl("active-badge")}>{t("Active")}</span>
+                    </div>
+                    <div className={cl("stats")}>
+                        <div><strong>{rows.length}</strong><span>{t("Profiles")}</span></div>
+                        <div><strong>{instances.length}</strong><span>{t("Running")}</span></div>
+                    </div>
+                </div>
+
+                <div className={cl("modes")}>
+                    <div className={cl("mode-card")}>
+                        <div className={cl("mode-icon")}><MultiInstanceIcon /></div>
+                        <div className={cl("mode-copy")}>
+                            <strong>{t("Grouped instance")}</strong>
+                            <span>{t("Stays in Discord's taskbar group and still has its own login.")}</span>
+                        </div>
+                    </div>
+                    <div className={cl("mode-card")}>
+                        <div className={cl("mode-icon")}><MultiInstanceIcon /></div>
+                        <div className={cl("mode-copy")}>
+                            <strong>{t("Separate Moggcord window")}</strong>
+                            <span>{t("Gets its own place in the taskbar and the Moggcord icon.")}</span>
+                        </div>
+                    </div>
+                </div>
+
+                {blockExternalTokenAccess && (
+                    <div className={cl("warning")}>
+                        {t("Token protection is enabled. Every alt will use a protected temporary session.")}
+                    </div>
+                )}
+
+                <div className={cl("toolbar")}>
+                    <div className={cl("toolbar-copy")}>
+                        <strong>{t("Other accounts")}</strong>
+                        <span>{t("Your accounts from Discord and TokenImporter open without logging in again.")}</span>
+                    </div>
+                    <div className={cl("toolbar-actions")}>
+                        <Button size="small" variant="secondary" onClick={() => void refreshInstances()}>
+                            {t("Refresh")}
+                        </Button>
+                        <Button
+                            size="small"
+                            variant="secondary"
+                            disabled={!instances.length || busyId === ALL_INSTANCES_BUSY_ID}
+                            onClick={() => void closeAllInstances()}
+                        >
+                            {t("Close all")}
+                        </Button>
+                    </div>
+                </div>
+
+                <div className={cl("list")}>
+                    {rows.map(profile => {
+                        const account = accounts.get(profile.id);
+                        const status = instances.find(instance => instance.id === profile.id);
+                        const isOpen = !!status;
+                        const isBusy = busyId === profile.id || busyId === ALL_INSTANCES_BUSY_ID;
+                        const saveSession = shouldSaveSession(profile);
+                        const domain = getDomain(profile);
+                        const isEditing = editingId === profile.id;
+                        const sessionLabel = blockExternalTokenAccess ? t("Protected temporary session") : saveSession ? t("Saved session") : t("Temporary session");
+                        const mode = status?.mode ?? profile.mode ?? "detached";
+                        const user = status?.user ?? profile.user ?? account?.user;
+
                         return (
                             <div
-                                key={acc.id}
-                                className={`mi-account-row${isOpen ? " mi-account-row--active" : ""}${!acc.hasToken ? " mi-account-row--no-token" : ""}`}
-                                onClick={e => openCtx(e, acc)}
-                                onContextMenu={e => openCtx(e, acc)}
+                                className={cl("row", { "row-open": isOpen })}
+                                key={profile.id}
+                                onContextMenu={event => openInstanceMenu(event, profile, status)}
                             >
-                                <AccountAvatar url={acc.avatar} name={acc.username} />
-                                <div className="mi-account-info">
-                                    <span className="mi-account-name">{acc.username}</span>
-                                    <span className="mi-account-tag">
-                                        {tagText}{acc.hasToken && acc.discriminator && acc.discriminator !== "0" ? ` · #${acc.discriminator}` : ""}
-                                    </span>
+                                <div className={cl("row-info")}>
+                                    <div className={cl("avatar")}>
+                                        <InstanceAvatar user={user} />
+                                        <span className={cl("dot", { "dot-open": isOpen })} />
+                                    </div>
+                                    <div className={cl("profile")}>
+                                        {isEditing ? (
+                                            <div className={cl("rename")}>
+                                                <div className={cl("rename-input")}>
+                                                    <TextInput
+                                                        value={editingName}
+                                                        placeholder={t("Instance name")}
+                                                        onChange={setEditingName}
+                                                    />
+                                                </div>
+                                                <Button size="small" variant="positive" disabled={isBusy} onClick={() => saveRename(profile)}>
+                                                    {t("Save")}
+                                                </Button>
+                                                <Button size="small" variant="secondary" disabled={isBusy} onClick={() => setEditingId(null)}>
+                                                    {t("Cancel")}
+                                                </Button>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <span className={cl("kicker")}>{account && profile.name === (account.user.globalName ?? account.user.username) ? t("Your account") : profile.name}</span>
+                                                <div className={cl("name")}>{user?.globalName ?? user?.username ?? t("Ready for login")}</div>
+                                            </>
+                                        )}
+                                        <div className={cl("id")}>
+                                            {user ? `@${user.username}` : t("Profile {name}", { name: profile.id })}
+                                        </div>
+                                        <div className={cl("tags")}>
+                                            {account && <span>{account.token ? account.isNative ? t("From Discord") : t("From TokenImporter") : t("Login needed")}</span>}
+                                            <span>{DOMAIN_LABELS[domain]}</span>
+                                            <span>{sessionLabel}</span>
+                                            <span>{mode === "grouped" ? t("Grouped") : t("Separate")}</span>
+                                        </div>
+                                    </div>
                                 </div>
-                                {isOpen
-                                    ? <span className="mi-badge-open">{t("Open")}</span>
-                                    : <span className="mi-badge-arrow">›</span>}
+                                <div className={cl("actions")}>
+                                    <Button size="small" variant="positive" disabled={isBusy || isEditing} onClick={() => void openInstance(profile, mode)}>
+                                        {isOpen ? t("Focus") : t("Open")}
+                                    </Button>
+                                    <Button size="small" variant="secondary" disabled={isBusy} onClick={event => openInstanceMenu(event, profile, status)}>
+                                        {t("Options")}
+                                    </Button>
+                                </div>
                             </div>
                         );
                     })}
                 </div>
 
-                {status && (
-                    <p style={{ fontSize: 12, color: "rgba(255,255,255,0.5)", textAlign: "center", margin: "4px 0 0" }}>
-                        {status}
-                    </p>
-                )}
-            </ModalContent>
-
-            {/* Context menu via portal */}
-            {ctx && (() => {
-                const acc = allAccounts.find(a => a.id === ctx.acc.id);
-                if (!acc) return null;
-                return (
-                    <ContextMenuPortal
-                        x={ctx.x}
-                        y={ctx.y}
-                        acc={acc}
-                        isOpen={openInstances.includes(acc.id)}
-                        onClose={() => setCtx(null)}
-                        onNewWindow={() => handleNewWindow(acc)}
-                        onNewDetached={() => handleNewDetached(acc)}
-                        onNewGrouped={() => handleNewGrouped(acc)}
-                        onSwitch={() => { void handleAccountSwitch(acc, setStatus, rootProps.onClose); }}
-                    />
-                );
-            })()}
-        </ModalRoot>
+                <div className={cl("add")}>
+                    <div>
+                        <strong>{t("Create an alt profile")}</strong>
+                        <span>{t("Log in once in its window. Its login stays separate from every other profile.")}</span>
+                    </div>
+                    <div className={cl("add-controls")}>
+                        <div className={cl("add-input")}>
+                            <TextInput
+                                value={newName}
+                                placeholder={t("Profile name")}
+                                onChange={setNewName}
+                            />
+                        </div>
+                        <Button size="small" variant="positive" onClick={addInstance}>
+                            {t("Add profile")}
+                        </Button>
+                    </div>
+                </div>
+            </div>
+        </Modal>
     );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Sous-composants
-// ─────────────────────────────────────────────────────────────────────────────
-
-function AccountAvatar({ url, name }: { url: string; name: string; }) {
-    const [err, setErr] = React.useState(false);
-    if (err || !url) return <div className="mi-avatar mi-avatar--ph">{name?.[0]?.toUpperCase() ?? "?"}</div>;
-    return <img src={url} className="mi-avatar" alt="" onError={() => setErr(true)} />;
+export function openMultiInstanceModal() {
+    openModal(props => <MultiInstanceModal rootProps={props} />);
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Icônes
-// ─────────────────────────────────────────────────────────────────────────────
-
-function DiscordIcon() {
-    return (
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M19.73 4.87a18.2 18.2 0 0 0-4.6-1.44c-.21.4-.4.8-.58 1.21-1.69-.25-3.4-.25-5.1 0-.18-.41-.37-.82-.59-1.2-1.6.27-3.14.75-4.6 1.43A19.04 19.04 0 0 0 .96 17.7a18.43 18.43 0 0 0 5.63 2.87c.46-.62.86-1.28 1.2-1.98-.65-.25-1.29-.55-1.9-.92.17-.12.32-.24.47-.37 3.58 1.7 7.7 1.7 11.28 0l.46.37c-.6.36-1.25.67-1.9.92.35.7.75 1.35 1.2 1.98 2.03-.63 3.94-1.6 5.64-2.87.47-4.87-.78-9.09-3.3-12.83ZM8.3 15.12c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.89 2.27-2 2.27Zm7.4 0c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.88 2.27-2 2.27Z" />
-        </svg>
-    );
-}
-
-function WindowIcon() {
-    return (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10z" />
-        </svg>
-    );
-}
-
-function ExternalIcon() {
-    return (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-            <polyline points="15 3 21 3 21 9" />
-            <line x1="10" y1="14" x2="21" y2="3" />
-        </svg>
-    );
-}
-
-function SwitchIcon() {
-    return (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M16 17v-3H9v-4h7V7l5 5-5 5zm-9 2H5V5h2V3H5C3.9 3 3 3.9 3 5v14c0 1.1.9 2 2 2h2v-2z" />
-        </svg>
-    );
-}
-
-function GroupedIcon() {
-    return (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M2 7h20v2H2zm0 4h20v2H2zm0 4h20v2H2z" />
-        </svg>
-    );
-}
-
-function CloseIcon() {
-    return (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
-        </svg>
-    );
-}
-
-function MultiInstanceIcon({ width = 20, height = 20 }: { width?: number; height?: number; }) {
-    return (
-        <svg width={width} height={height} viewBox="0 0 24 24" fill="currentColor">
-            <path d="M19.73 4.87a18.2 18.2 0 0 0-4.6-1.44c-.21.4-.4.8-.58 1.21-1.69-.25-3.4-.25-5.1 0-.18-.41-.37-.82-.59-1.2-1.6.27-3.14.75-4.6 1.43A19.04 19.04 0 0 0 .96 17.7a18.43 18.43 0 0 0 5.63 2.87c.46-.62.86-1.28 1.2-1.98-.65-.25-1.29-.55-1.9-.92.17-.12.32-.24.47-.37 3.58 1.7 7.7 1.7 11.28 0l.46.37c-.6.36-1.25.67-1.9.92.35.7.75 1.35 1.2 1.98 2.03-.63 3.94-1.6 5.64-2.87.47-4.87-.78-9.09-3.3-12.83ZM8.3 15.12c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.89 2.27-2 2.27Zm7.4 0c-1.1 0-2-1.02-2-2.27 0-1.24.88-2.26 2-2.26s2.02 1.02 2 2.26c0 1.25-.88 2.27-2 2.27Z" />
-            <circle cx="19.5" cy="19.5" r="4.5" fill="var(--brand-500, #5865f2)" />
-            <path d="M19.5 17.5v4M17.5 19.5h4" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-    );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Bouton header bar
-// ─────────────────────────────────────────────────────────────────────────────
 
 function MultiInstanceButton() {
+    const { showIcon } = settings.use(ICON_SETTING_KEYS);
+    if (!showIcon) return null;
+
     return (
         <HeaderBarButton
             icon={MultiInstanceIcon}
-            tooltip="Multi-instance — open Discord with another account"
+            tooltip={t("Multi Instance")}
             onClick={openMultiInstanceModal}
         />
     );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Plugin
-// ─────────────────────────────────────────────────────────────────────────────
-
-function openMultiInstanceModal() {
-    openModal(props => <MultiInstanceModal rootProps={props} />);
-}
+const MultiInstanceButtonWithBoundary = ErrorBoundary.wrap(MultiInstanceButton, { noop: true });
 
 export default definePlugin({
     name: "MultiInstance",
+    description: "Opens more Discord windows, each with its own account.",
+    authors: [{ name: "Moggcord", id: 0n }, { name: "irritably", id: 928787166916640838n }],
+    dependencies: ["HeaderBarAPI"],
     enabledByDefault: true,
-    description: "Opens a 2nd Discord (new window or split screen) with another account.",
-    authors: [{ name: "Moggcord", id: 0n }],
-    dependencies: ["HeaderBarAPI", "AccountTokenBridge"],
-
+    settings,
     headerBarButton: {
         icon: MultiInstanceIcon,
-        render: MultiInstanceButton,
-        priority: 9,
+        render: () => <MultiInstanceButtonWithBoundary />,
+        priority: 9
     },
-
-    _fluxUnsub: null as (() => void) | null,
-
-    async start() {
-        await loadTokenCache();
-        await syncTokensFromImporter();
-        this._fluxUnsub = hookFluxDispatcher();
-        captureCurrentToken();
+    start() {
+        void reportCurrentInstanceUser();
     },
-
-    stop() {
-        if (this._fluxUnsub) { this._fluxUnsub(); this._fluxUnsub = null; }
-        const root = document.getElementById("moggcord-mi-ctx-root");
-        if (root) root.remove();
+    flux: {
+        async CONNECTION_OPEN() {
+            await reportCurrentInstanceUser();
+        },
+        async CURRENT_USER_UPDATE() {
+            await reportCurrentInstanceUser();
+        }
     },
+    toolboxActions: {
+        "Open Multi Instance"() { openMultiInstanceModal(); }
+    }
 });

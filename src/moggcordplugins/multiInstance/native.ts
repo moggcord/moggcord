@@ -4,499 +4,458 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { app, BrowserWindow, ipcMain,screen, session } from "electron";
-import { existsSync,mkdirSync, writeFileSync } from "fs";
+import { injectNoDragGuard } from "@main/noDragGuard";
+import { RendererSettings } from "@main/settings";
+import { MOGGCORD_AVATAR_DATA_URL } from "@main/splashAssets";
+import { installPopoutGuard } from "@main/utils/popoutGuard";
+import { createHash } from "crypto";
+import { app, BrowserWindow, nativeImage, session } from "electron";
+import { writeFileSync } from "fs";
+import { rm } from "fs/promises";
 import { join } from "path";
 
 import { registerMediaPermissionsForSession } from "../../moggcord/main/mediaPermissions";
 
-const openWindows = new Map<string, BrowserWindow>();
+export interface NativeResult {
+    ok: boolean;
+    error?: string;
+}
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Intercepte les IPC de contrôle de fenêtre pour une instance multi.
-//
-// Discord natif utilise ipcMain.handle("DISCORD_WINDOW_CLOSE" | "DISCORD_WINDOW_MINIMIZE" | ...)
-// Ces handlers sont enregistrés GLOBALEMENT par Discord sur ipcMain, donc ils
-// attrapent tous les événements de toutes les fenêtres et appellent injectedGetWindow(key)
-// qui retourne toujours la fenêtre principale.
-//
-// Pour contourner ça, on utilise webContents.ipc.handle sur le webContents
-// de chaque fenêtre multi-instance — ces handlers sont LOCAUX à ce webContents
-// et ont priorité sur les handlers globaux ipcMain pour ce sender.
-// ─────────────────────────────────────────────────────────────────────────────
+export type InstanceMode = "detached" | "grouped";
 
-function registerWindowControlIpc(win: BrowserWindow): () => void {
-    const wc = win.webContents as any; // webContents.ipc existe depuis Electron 20
+export interface InstanceUser {
+    id: string;
+    username: string;
+    globalName?: string | null;
+    avatarUrl: string;
+}
 
-    // Canaux Discord natif (découverts dans _core_extracted/bundle.js)
-    const CLOSE = "DISCORD_WINDOW_CLOSE";
-    const MINIMIZE = "DISCORD_WINDOW_MINIMIZE";
-    const MAXIMIZE = "DISCORD_WINDOW_MAXIMIZE";
-    const RESTORE = "DISCORD_WINDOW_RESTORE";
-    const FULLSCREEN = "DISCORD_WINDOW_TOGGLE_FULLSCREEN";
+export interface InstanceStatus {
+    id: string;
+    mode: InstanceMode;
+    user?: InstanceUser;
+}
 
-    // webContents.ipc.handle est prioritaire sur ipcMain.handle pour ce sender
-    const handleClose = () => { if (!win.isDestroyed()) win.close(); };
-    const handleMinimize = () => { if (!win.isDestroyed()) win.minimize(); };
-    const handleMaximize = () => {
-        if (win.isDestroyed()) return;
-        if (win.isMaximized()) win.unmaximize(); else win.maximize();
-    };
-    const handleRestore = () => { if (!win.isDestroyed()) win.restore(); };
-    const handleFullscreen = () => { if (!win.isDestroyed()) win.setFullScreen(!win.isFullScreen()); };
-
-    try {
-        // webContents.ipc.handle (Electron 20+)
-        wc.ipc.handle(CLOSE, handleClose);
-        wc.ipc.handle(MINIMIZE, handleMinimize);
-        wc.ipc.handle(MAXIMIZE, handleMaximize);
-        wc.ipc.handle(RESTORE, handleRestore);
-        wc.ipc.handle(FULLSCREEN, handleFullscreen);
-    } catch {
-        // Fallback : ipcMain.handle global avec filtre sur sender
-        // (moins propre mais fonctionne sur Electron < 20)
-        //
-        // IMPORTANT: DISCORD_WINDOW_TOGGLE_FULLSCREEN est deja enregistre globalement
-        // par le patcher principal. On ne le re-enregistre PAS ici pour eviter
-        // "Attempted to register a second handler" qui crashe Discord au demarrage.
-        const guardedHandle = (fn: () => void) => (event: Electron.IpcMainInvokeEvent) => {
-            if (BrowserWindow.fromWebContents(event.sender) !== win) return;
-            fn();
-        };
-        // removeHandler d'abord pour eviter le crash en cas de double appel
-        ipcMain.removeHandler(CLOSE);
-        ipcMain.removeHandler(MINIMIZE);
-        ipcMain.removeHandler(MAXIMIZE);
-        ipcMain.removeHandler(RESTORE);
-        // NE PAS enregistrer FULLSCREEN - gere globalement par le patcher
-        ipcMain.handle(CLOSE, guardedHandle(handleClose));
-        ipcMain.handle(MINIMIZE, guardedHandle(handleMinimize));
-        ipcMain.handle(MAXIMIZE, guardedHandle(handleMaximize));
-        ipcMain.handle(RESTORE, guardedHandle(handleRestore));
-        return () => {
-            ipcMain.removeHandler(CLOSE);
-            ipcMain.removeHandler(MINIMIZE);
-            ipcMain.removeHandler(MAXIMIZE);
-            ipcMain.removeHandler(RESTORE);
-        };
-    }
-
-    // Retourne le nettoyage pour webContents.ipc
-    return () => {
+const DISCORD_DOMAINS = ["discord.com", "ptb.discord.com", "canary.discord.com"] as const;
+const DISCORD_HOSTS = new Set<string>(DISCORD_DOMAINS);
+const DISCORD_ATTACHMENT_HOSTS = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
+const PROFILE_ID_RE = /^[a-z0-9_-]{1,32}$/i;
+const DISCORD_USER_ID_RE = /^\d{17,20}$/;
+const LOGIN_CHANNEL = "MOGGCORD_MULTI_INSTANCE_LOGIN";
+const LOGIN_PRELOAD_ID = "moggcord-multi-instance-login";
+const LOGIN_PRELOAD = `
+if (${JSON.stringify(DISCORD_DOMAINS)}.includes(location.hostname)) {
+    const login = require("electron").ipcRenderer.sendSync(${JSON.stringify(LOGIN_CHANNEL)});
+    if (login) {
+        let token;
         try {
-            wc.ipc.removeHandler(CLOSE);
-            wc.ipc.removeHandler(MINIMIZE);
-            wc.ipc.removeHandler(MAXIMIZE);
-            wc.ipc.removeHandler(RESTORE);
-            wc.ipc.removeHandler(FULLSCREEN);
-        } catch { }
+            token = JSON.parse(localStorage.getItem("token"));
+        } catch {
+            token = null;
+        }
+        if (!token || localStorage.getItem(${JSON.stringify(LOGIN_PRELOAD_ID)}) !== login.hash) {
+            localStorage.setItem("token", JSON.stringify(login.token));
+            localStorage.setItem(${JSON.stringify(LOGIN_PRELOAD_ID)}, login.hash);
+        }
+    }
+}
+`;
+const openWindows = new Map<string, {
+    ses: Electron.Session;
+    win: BrowserWindow;
+    saveSession: boolean;
+    mode: InstanceMode;
+    user?: InstanceUser;
+}>();
+const configuredSessions = new Set<string>();
+
+type LocalIpc = {
+    handle(channel: string, listener: () => void): void;
+    removeHandler(channel: string): void;
+};
+
+type DiscordDomain = typeof DISCORD_DOMAINS[number];
+
+void app.whenReady()
+    .then(() => rm(join(app.getPath("userData"), "moggcord-mi-preloads"), { recursive: true, force: true }))
+    .catch(error => console.error("[MultiInstance] Couldn't remove the old login files", error));
+
+function getErrorMessage(error: unknown) {
+    return error instanceof Error ? error.message : String(error);
+}
+
+function normalizeProfileId(value: unknown) {
+    if (typeof value !== "string") return null;
+
+    const profileId = value.trim();
+    if (!PROFILE_ID_RE.test(profileId)) return null;
+
+    return profileId.toLowerCase();
+}
+
+function normalizeDisplayName(value: unknown, fallback: string) {
+    if (typeof value !== "string") return fallback;
+
+    const displayName = value.trim().replace(/\s+/g, " ").slice(0, 64);
+    return displayName || fallback;
+}
+
+function normalizeDomain(value: unknown): DiscordDomain {
+    return typeof value === "string" && DISCORD_HOSTS.has(value)
+        ? value as DiscordDomain
+        : "discord.com";
+}
+
+function normalizeInstanceMode(value: unknown): InstanceMode {
+    return value === "grouped" ? "grouped" : "detached";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null;
+}
+
+function normalizeInstanceUser(value: unknown): InstanceUser | undefined {
+    if (!isRecord(value)) return;
+
+    const user = value;
+    if (
+        typeof user.id !== "string" ||
+        !DISCORD_USER_ID_RE.test(user.id) ||
+        typeof user.username !== "string" ||
+        !user.username.trim() ||
+        user.username.length > 64 ||
+        typeof user.avatarUrl !== "string"
+    ) return;
+
+    try {
+        const avatarUrl = new URL(user.avatarUrl);
+        if (
+            avatarUrl.protocol !== "https:" ||
+            !DISCORD_ATTACHMENT_HOSTS.has(avatarUrl.hostname) ||
+            !avatarUrl.pathname.startsWith("/avatars/") &&
+            !avatarUrl.pathname.startsWith("/embed/avatars/")
+        ) return;
+    } catch {
+        return;
+    }
+
+    return {
+        id: user.id,
+        username: user.username.trim(),
+        globalName: typeof user.globalName === "string" && user.globalName.trim()
+            ? user.globalName.trim().slice(0, 64)
+            : undefined,
+        avatarUrl: user.avatarUrl
     };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Crée le script de préchargement qui injecte le token
-// ─────────────────────────────────────────────────────────────────────────────
+function getPartition(profileId: string) {
+    return `persist:moggcord-mi-${profileId}`;
+}
 
-function createTokenPreload(token: string): string {
-    // Dossier temporaire dans userData
-    const dir = join(app.getPath("userData"), "moggcord-mi-preloads");
-    mkdirSync(dir, { recursive: true });
+function getDiscordUrl(domain: DiscordDomain) {
+    return `https://${domain}/channels/@me`;
+}
 
-    const safeToken = JSON.stringify(token); // échappe proprement le token
-
-    const script = `
-// Moggcord MultiInstance — token preload
-// S'exécute dans le main world AVANT Discord
-(function() {
-    const TOKEN = ${safeToken};
+function isDiscordUrl(url: string) {
     try {
-        // Définit le token dans localStorage
-        Object.defineProperty(window, '__moggcord_token', { value: TOKEN, writable: false });
-
-        // Patch localStorage.getItem pour toujours retourner le token si demandé
-        const _origGetItem = Storage.prototype.getItem;
-        const _origSetItem = Storage.prototype.setItem;
-
-        Storage.prototype.getItem = function(key) {
-            if (this === localStorage && key === "token") {
-                return JSON.stringify(TOKEN);
-            }
-            return _origGetItem.call(this, key);
-        };
-
-        // Pré-remplit aussi
-        try { localStorage.setItem("token", JSON.stringify(TOKEN)); } catch(_) {}
-
-        console.log("[MoggcordMI] Token preload active ✓");
-    } catch(e) {
-        console.warn("[MoggcordMI] Preload error:", e);
+        const parsed = new URL(url);
+        return parsed.protocol === "https:" && DISCORD_HOSTS.has(parsed.hostname);
+    } catch {
+        return false;
     }
-})();
-`;
-
-    const filePath = join(dir, `token-preload-${Date.now()}.js`);
-    writeFileSync(filePath, script, "utf-8");
-    return filePath;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Ouvre une nouvelle fenêtre Discord isolée
-// ─────────────────────────────────────────────────────────────────────────────
-
-// Compteur d'icones detached : tourne de 1 a 5
-let iconCounter = 1;
-
-// Chemin vers le dossier d'icones detached (multi-instance-icons/ dans le dist)
-function getDetachedIconDir(): string {
-    // En production : {app_dir}/multi-instance-icons/
-    // En dev : Desktop/lolll/
-    const exeDir = join(process.execPath, "..");
-    const prodDir = join(exeDir, "multi-instance-icons");
-    if (existsSync(prodDir)) return prodDir;
-    // Fallback dev : Desktop/lolll
-    const desktopDir = join(app.getPath("desktop"), "lolll");
-    if (existsSync(desktopDir)) return desktopDir;
-    return prodDir;
-}
-
-export async function openInstanceWindow(
-    _: any,
-    token: string,
-    userId: string,
-    detached = false,
-    username = ""
-): Promise<{ ok: boolean; error?: string; }> {
+function isDiscordAttachmentUrl(url: string) {
     try {
-        // Fenetre deja ouverte -> focus
-        const existing = openWindows.get(userId);
-        if (existing && !existing.isDestroyed()) {
-            existing.show();
-            existing.focus();
-            return { ok: true };
+        const parsed = new URL(url);
+        return parsed.protocol === "https:" &&
+            DISCORD_ATTACHMENT_HOSTS.has(parsed.hostname) &&
+            (parsed.pathname.startsWith("/attachments/") || parsed.pathname.startsWith("/ephemeral-attachments/"));
+    } catch {
+        return false;
+    }
+}
+
+function removeBlockingHeaders(responseHeaders: Record<string, string[]> | undefined) {
+    const headers = { ...(responseHeaders ?? {}) };
+
+    for (const key of Object.keys(headers)) {
+        const normalized = key.toLowerCase();
+
+        if (
+            normalized === "content-security-policy" ||
+            normalized === "content-security-policy-report-only" ||
+            normalized === "permissions-policy" ||
+            normalized === "feature-policy"
+        ) {
+            delete headers[key];
+        }
+    }
+
+    return headers;
+}
+
+function configureSession(partition: string, ses: Electron.Session) {
+    if (configuredSessions.has(partition)) return;
+    configuredSessions.add(partition);
+
+    ses.webRequest.onHeadersReceived((details, callback) => {
+        callback({ responseHeaders: removeBlockingHeaders(details.responseHeaders) });
+    });
+
+    registerMediaPermissionsForSession(ses);
+
+    if (ses.getPreloadScripts().some(({ id }) => id === LOGIN_PRELOAD_ID)) return;
+
+    const filePath = join(app.getPath("userData"), `${LOGIN_PRELOAD_ID}.js`);
+    writeFileSync(filePath, LOGIN_PRELOAD);
+    ses.registerPreloadScript({ type: "frame", id: LOGIN_PRELOAD_ID, filePath });
+}
+
+function provideLogin(win: BrowserWindow, token: unknown) {
+    let login = typeof token === "string" && token
+        ? { token, hash: createHash("sha256").update(token).digest("hex") }
+        : null;
+
+    win.webContents.ipc.on(LOGIN_CHANNEL, event => {
+        event.returnValue = login;
+        login = null;
+    });
+}
+
+function registerWindowControls(win: BrowserWindow) {
+    const localIpc = (win.webContents as { ipc?: LocalIpc; }).ipc;
+    if (!localIpc) return () => undefined;
+
+    const handlers = {
+        DISCORD_WINDOW_CLOSE: () => {
+            if (!win.isDestroyed()) win.close();
+        },
+        DISCORD_WINDOW_MINIMIZE: () => {
+            if (!win.isDestroyed()) win.minimize();
+        },
+        DISCORD_WINDOW_MAXIMIZE: () => {
+            if (win.isDestroyed()) return;
+            if (win.isMaximized()) win.unmaximize();
+            else win.maximize();
+        },
+        DISCORD_WINDOW_RESTORE: () => {
+            if (!win.isDestroyed()) win.restore();
+        },
+        DISCORD_WINDOW_TOGGLE_FULLSCREEN: () => {
+            if (!win.isDestroyed()) win.setFullScreen(!win.isFullScreen());
+        }
+    };
+
+    for (const [channel, handler] of Object.entries(handlers)) {
+        localIpc.handle(channel, handler);
+    }
+
+    return () => {
+        for (const channel of Object.keys(handlers)) {
+            localIpc.removeHandler(channel);
+        }
+    };
+}
+
+function focusWindow(win: BrowserWindow) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+}
+
+export async function openInstance(
+    _event: Electron.IpcMainInvokeEvent,
+    rawProfileId: unknown,
+    rawDisplayName: unknown,
+    rawSaveSession: unknown = true,
+    rawDomain: unknown = "discord.com",
+    rawBlockExternalTokenAccess: unknown = false,
+    rawPerformanceMode: unknown = false,
+    rawMode: unknown = "detached",
+    rawToken?: unknown
+): Promise<NativeResult> {
+    const profileId = normalizeProfileId(rawProfileId);
+    if (!profileId) return { ok: false, error: "Invalid instance profile." };
+
+    const displayName = normalizeDisplayName(rawDisplayName, "Secondary Discord");
+    const blockExternalTokenAccess = rawBlockExternalTokenAccess === true;
+    const performanceMode = rawPerformanceMode === true;
+    const saveSession = !blockExternalTokenAccess && rawSaveSession !== false;
+    const domain = normalizeDomain(rawDomain);
+    const mode = normalizeInstanceMode(rawMode);
+    const existing = openWindows.get(profileId);
+
+    if (existing && !existing.win.isDestroyed()) {
+        if (existing.mode !== mode) {
+            return { ok: false, error: `Close this instance before reopening it as ${mode}.` };
         }
 
-        // ID unique par instance - Windows groupe les fenetres par AppUserModelId
-        // En donnant un ID different a chaque fenetre, elles ne se regroupent pas
-        const uniqueAppId = `moggcord.instance.${userId}.${Date.now()}`;
+        if (blockExternalTokenAccess && existing.saveSession) {
+            return { ok: false, error: "Close this instance before opening it with token protection." };
+        }
 
-        // Icone : rotation 1→2→3→4→5→1→... depuis multi-instance-icons/
-        let currentIconPath = "";
-        const iconDir = getDetachedIconDir();
-        currentIconPath = join(iconDir, `${iconCounter}.ico`);
-        if (!existsSync(currentIconPath)) currentIconPath = "";
-        iconCounter = iconCounter >= 5 ? 1 : iconCounter + 1;
+        focusWindow(existing.win);
+        return { ok: true };
+    }
 
-        // Session Electron isolee par userId
-        const partition = `persist:moggcord-mi-${userId}`;
-        const ses = session.fromPartition(partition, { cache: true });
+    let win: BrowserWindow | undefined;
 
-        ses.webRequest.onHeadersReceived((details, callback) => {
-            const headers = { ...details.responseHeaders };
-            for (const key of Object.keys(headers)) {
-                const low = key.toLowerCase();
-                if (low === "content-security-policy" || low === "permissions-policy" || low === "feature-policy") {
-                    delete headers[key];
-                }
-            }
-            callback({ responseHeaders: headers });
-        });
+    try {
+        const savedPartition = getPartition(profileId);
+        if (blockExternalTokenAccess) {
+            const savedSes = session.fromPartition(savedPartition, { cache: true });
+            await savedSes.clearStorageData();
+            await savedSes.clearCache();
+            configuredSessions.delete(savedPartition);
+        }
 
-        registerMediaPermissionsForSession(ses);
+        const partition = saveSession
+            ? savedPartition
+            : `moggcord-mi-${profileId}-${Date.now()}`;
+        const ses = session.fromPartition(partition, { cache: !blockExternalTokenAccess });
+        configureSession(partition, ses);
 
-        const preloadPath = createTokenPreload(token);
-        ses.setPreloads([preloadPath]);
-
-        const win = new BrowserWindow({
+        const instanceWindow = win = new BrowserWindow({
             width: 1280,
             height: 800,
             minWidth: 940,
             minHeight: 500,
-            parent: undefined,
-            skipTaskbar: false,
-            frame: false,
-            transparent: false,
-            titleBarStyle: "hidden",
+            title: displayName,
+            frame: process.platform !== "win32" || RendererSettings.store.winNativeTitleBar === true,
+            titleBarStyle: process.platform === "darwin" ? "hidden" : undefined,
             autoHideMenuBar: true,
-            darkTheme: true,
             backgroundColor: "#313338",
-            title: `Moggcord [${username || userId}]`,
-            icon: currentIconPath || undefined,
+            darkTheme: true,
+            icon: mode === "detached" ? nativeImage.createFromDataURL(MOGGCORD_AVATAR_DATA_URL) : undefined,
+            show: false,
             webPreferences: {
                 preload: join(__dirname, "preload.js"),
                 contextIsolation: true,
                 nodeIntegration: false,
                 sandbox: false,
+                backgroundThrottling: performanceMode,
                 session: ses,
-                webSecurity: false,
             },
         });
 
-        // CRITIQUE : setAppDetails DOIT etre appele immediatement apres new BrowserWindow,
-        // avant que la fenetre soit affichee. C'est ce qui empeche Windows de grouper
-        // les fenetres ensemble dans la barre des taches.
-        if (process.platform === "win32") {
-            try {
-                win.setAppDetails({
-                    appId: uniqueAppId,
-                    appIconPath: currentIconPath || undefined,
-                    relaunchDisplayName: `Moggcord [${username || userId}]`,
-                });
-            } catch (err) {
-                console.warn("[MoggcordMI] setAppDetails failed:", err);
-            }
+        const cleanupWindowControls = registerWindowControls(instanceWindow);
+        const { webContents } = instanceWindow;
+
+        provideLogin(instanceWindow, rawToken);
+        installPopoutGuard(webContents);
+        injectNoDragGuard(webContents);
+
+        openWindows.set(profileId, { ses, win: instanceWindow, saveSession, mode });
+
+        if (process.platform === "win32" && mode === "detached") {
+            instanceWindow.setAppDetails({
+                appId: `${app.name}.multiInstance.${profileId}`,
+                relaunchDisplayName: displayName
+            });
         }
 
-        openWindows.set(userId, win);
+        instanceWindow.once("ready-to-show", () => focusWindow(instanceWindow));
+        instanceWindow.once("closed", () => {
+            cleanupWindowControls();
+            openWindows.delete(profileId);
+            configuredSessions.delete(partition);
 
-        win.on("enter-html-full-screen", () => {
-            win.setFullScreen(true);
-        });
-        win.on("leave-html-full-screen", () => {
-            win.setFullScreen(false);
-        });
-
-        // Avant fermeture : désinscrit les service workers et coupe le gateway
-        // pour stopper toutes les notifications push
-        win.on("close", () => {
-            wc.executeJavaScript(`
-                (async () => {
-                    try {
-                        const regs = await navigator.serviceWorker.getRegistrations();
-                        for (const r of regs) await r.unregister();
-                    } catch(e) {}
-                    try {
-                        // Coupe la connexion gateway Discord
-                        const ws = window.__MOGGCORD_GW_WS__;
-                        if (ws && ws.readyState <= 1) ws.close(4000, 'window_close');
-                    } catch(e) {}
-                })();
-            `).catch(() => {});
-        });
-
-        // Enregistre les handlers IPC de contrôle de fenêtre (DISCORD_WINDOW_*) sur ce webContents
-        // Doit être fait AVANT que Discord charge son JS (dom-ready)
-        const wc = win.webContents;
-        const cleanupIpc = registerWindowControlIpc(win);
-
-        win.once("closed", () => {
-            cleanupIpc();
-            openWindows.delete(userId);
-            // Nettoie les service workers de la session pour couper définitivement les notifs
-            ses.clearStorageData({ storages: ["serviceworkers"] }).catch(() => {});
-        });
-
-        // Flash quand il y a des notifs
-        wc.on("page-title-updated", (e, title) => {
-            if (process.platform === "win32") {
-                if (/^\(\d+\)/.test(title)) win.flashFrame(true);
-                else win.flashFrame(false);
+            if (!saveSession) {
+                void ses.clearStorageData();
+                void ses.clearCache();
             }
         });
+        instanceWindow.on("enter-html-full-screen", () => instanceWindow.setFullScreen(true));
+        instanceWindow.on("leave-html-full-screen", () => instanceWindow.setFullScreen(false));
 
-        // Injection du token
-        const safeToken = JSON.stringify(token);
-        const injectJs = `(function(){ try { localStorage.setItem("token", ${safeToken}); } catch(e) {} })();`;
-        wc.on("dom-ready", () => wc.executeJavaScript(injectJs).catch(() => { }));
-        wc.on("did-finish-load", () => wc.executeJavaScript(injectJs).catch(() => { }));
-        wc.on("did-navigate", () => wc.executeJavaScript(injectJs).catch(() => { }));
+        webContents.on("will-navigate", (event, url) => {
+            if (isDiscordAttachmentUrl(url)) {
+                event.preventDefault();
+                webContents.downloadURL(url);
+                return;
+            }
 
-        // Titre de la fenetre
-        wc.on("page-title-updated", (e, title) => {
-            const cleanTitle = title.replace(/^\(\d+\)\s*/, "").replace(/\s*\[.*\]$/, "");
-            win.setTitle(`${cleanTitle} [${username || userId}]`);
-            e.preventDefault();
+            if (!isDiscordUrl(url)) event.preventDefault();
         });
 
-        wc.on("will-navigate", (e, url) => {
-            if (!/^https:\/\/(ptb\.|canary\.)?discord\.com/.test(url)) e.preventDefault();
+        webContents.on("page-title-updated", (event, title) => {
+            const cleanTitle = title.replace(/^\(\d+\)\s*/, "").trim();
+            instanceWindow.setTitle(cleanTitle ? `${cleanTitle} (${displayName})` : displayName);
+            if (process.platform === "win32") instanceWindow.flashFrame(/^\(\d+\)/.test(title));
+            event.preventDefault();
         });
 
-        wc.setWindowOpenHandler(({ url }) => {
-            if (url.startsWith("http")) require("electron").shell.openExternal(url);
-            return { action: "deny" };
-        });
-
-        await win.loadURL("https://discord.com/channels/@me");
+        await instanceWindow.loadURL(getDiscordUrl(domain));
         return { ok: true };
-    } catch (e: any) {
-        return { ok: false, error: e?.message ?? String(e) };
+    } catch (error) {
+        if (win && !win.isDestroyed()) win.destroy();
+        return { ok: false, error: getErrorMessage(error) };
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Fenetres « groupées » — meme groupe que Moggcord dans la barre des taches
-// Principe : on ne touche PAS a setAppDetails => la fenetre herite de l'AppId
-// du processus principal (com.moggcord.app), Windows la groupe automatiquement
-// ─────────────────────────────────────────────────────────────────────────────
-
-const openGroupedWindows = new Map<string, BrowserWindow>();
-
-export async function openInstanceWindowGrouped(
-    _: any,
-    token: string,
-    userId: string,
-    username = ""
-): Promise<{ ok: boolean; error?: string; }> {
-    try {
-        // Focus si deja ouverte
-        const existing = openGroupedWindows.get(userId);
-        if (existing && !existing.isDestroyed()) {
-            existing.show();
-            existing.focus();
-            return { ok: true };
-        }
-
-        // Session isolee par userId
-        const partition = `persist:moggcord-mi-${userId}`;
-        const ses = session.fromPartition(partition, { cache: true });
-
-        ses.webRequest.onHeadersReceived((details, callback) => {
-            const headers = { ...details.responseHeaders };
-            for (const key of Object.keys(headers)) {
-                const low = key.toLowerCase();
-                if (low === "content-security-policy" || low === "permissions-policy" || low === "feature-policy") {
-                    delete headers[key];
-                }
-            }
-            callback({ responseHeaders: headers });
-        });
-
-        registerMediaPermissionsForSession(ses);
-
-        const preloadPath = createTokenPreload(token);
-        ses.setPreloads([preloadPath]);
-
-        const win = new BrowserWindow({
-            width: 1280,
-            height: 800,
-            minWidth: 940,
-            minHeight: 500,
-            parent: undefined,
-            skipTaskbar: false,
-            frame: false,
-            transparent: false,
-            titleBarStyle: "hidden",
-            autoHideMenuBar: true,
-            darkTheme: true,
-            backgroundColor: "#313338",
-            title: `Moggcord [${username || userId}]`,
-            webPreferences: {
-                preload: join(__dirname, "preload.js"),
-                contextIsolation: true,
-                nodeIntegration: false,
-                sandbox: false,
-                session: ses,
-                webSecurity: false,
-            },
-        });
-
-        openGroupedWindows.set(userId, win);
-
-        win.on("enter-html-full-screen", () => {
-            win.setFullScreen(true);
-        });
-        win.on("leave-html-full-screen", () => {
-            win.setFullScreen(false);
-        });
-
-        // Avant fermeture : désinscrit les service workers et coupe le gateway
-        win.on("close", () => {
-            wc.executeJavaScript(`
-                (async () => {
-                    try {
-                        const regs = await navigator.serviceWorker.getRegistrations();
-                        for (const r of regs) await r.unregister();
-                    } catch(e) {}
-                    try {
-                        const ws = window.__MOGGCORD_GW_WS__;
-                        if (ws && ws.readyState <= 1) ws.close(4000, 'window_close');
-                    } catch(e) {}
-                })();
-            `).catch(() => {});
-        });
-
-        // Enregistre les handlers IPC de contrôle de fenêtre pour cette instance groupée
-        const wc = win.webContents;
-        const cleanupIpc = registerWindowControlIpc(win);
-
-        win.once("closed", () => {
-            cleanupIpc();
-            openGroupedWindows.delete(userId);
-            ses.clearStorageData({ storages: ["serviceworkers"] }).catch(() => {});
-        });
-
-        wc.on("page-title-updated", (e, title) => {
-            if (process.platform === "win32") {
-                if (/^\(\d+\)/.test(title)) win.flashFrame(true);
-                else win.flashFrame(false);
-            }
-        });
-
-        const safeToken = JSON.stringify(token);
-        const injectJs = `(function(){ try { localStorage.setItem("token", ${safeToken}); } catch(e) {} })();`;
-        wc.on("dom-ready", () => wc.executeJavaScript(injectJs).catch(() => {}));
-        wc.on("did-finish-load", () => wc.executeJavaScript(injectJs).catch(() => {}));
-        wc.on("did-navigate", () => wc.executeJavaScript(injectJs).catch(() => {}));
-
-        wc.on("page-title-updated", (e, title) => {
-            const cleanTitle = title.replace(/^\(\d+\)\s*/, "").replace(/\s*\[.*\]$/, "");
-            win.setTitle(`${cleanTitle} [${username || userId}]`);
-            e.preventDefault();
-        });
-
-        wc.on("will-navigate", (e, url) => {
-            if (!/^https:\/\/(ptb\.|canary\.)?discord\.com/.test(url)) e.preventDefault();
-        });
-
-        wc.setWindowOpenHandler(({ url }) => {
-            if (url.startsWith("http")) require("electron").shell.openExternal(url);
-            return { action: "deny" };
-        });
-
-        await win.loadURL("https://discord.com/channels/@me");
-        return { ok: true };
-    } catch (e: any) {
-        return { ok: false, error: e?.message ?? String(e) };
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Split screen : positionne les deux fenêtres côte à côte
-// ─────────────────────────────────────────────────────────────────────────────
-
-export async function arrangeSplit(_: any, userId: string): Promise<void> {
-    try {
-        const secondWin = openWindows.get(userId);
-        if (!secondWin || secondWin.isDestroyed()) return;
-
-        const allWins = BrowserWindow.getAllWindows();
-        const mainWin = allWins.find(w => w !== secondWin && !w.isDestroyed());
-        if (!mainWin) return;
-
-        const display = screen.getDisplayMatching(mainWin.getBounds());
-        const { x, y, width, height } = display.workArea;
-        const half = Math.floor(width / 2);
-
-        mainWin.setBounds({ x, y, width: half, height }, true);
-        secondWin.setBounds({ x: x + half, y, width: width - half, height }, true);
-        secondWin.show();
-        secondWin.focus();
-    } catch (e) {
-        console.error("[MoggcordMI] arrangeSplit error:", e);
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Liste / ferme les instances
-// ─────────────────────────────────────────────────────────────────────────────
-
-export async function getOpenInstances(_: any): Promise<string[]> {
+export async function getOpenInstances(_event: Electron.IpcMainInvokeEvent): Promise<InstanceStatus[]> {
     return [...openWindows.entries()]
-        .filter(([, w]) => !w.isDestroyed())
-        .map(([id]) => id);
+        .filter(([, { win }]) => !win.isDestroyed())
+        .map(([id, { mode, user }]) => ({ id, mode, user }));
 }
 
-export async function closeInstance(_: any, userId: string): Promise<void> {
-    const win = openWindows.get(userId);
-    if (win && !win.isDestroyed()) win.close();
+export async function reportInstanceUser(
+    event: Electron.IpcMainInvokeEvent,
+    rawUser: unknown
+): Promise<NativeResult> {
+    const entry = [...openWindows.values()].find(({ win }) => !win.isDestroyed() && win.webContents.id === event.sender.id);
+    if (!entry) return { ok: true };
+
+    entry.user = normalizeInstanceUser(rawUser);
+    return { ok: true };
+}
+
+export async function closeInstance(
+    _event: Electron.IpcMainInvokeEvent,
+    rawProfileId: unknown
+): Promise<NativeResult> {
+    const profileId = normalizeProfileId(rawProfileId);
+    if (!profileId) return { ok: false, error: "Invalid instance profile." };
+
+    const entry = openWindows.get(profileId);
+    if (!entry || entry.win.isDestroyed()) return { ok: true };
+
+    entry.win.close();
+    return { ok: true };
+}
+
+export async function closeAllInstances(_event: Electron.IpcMainInvokeEvent): Promise<NativeResult> {
+    for (const { win } of openWindows.values()) {
+        if (!win.isDestroyed()) win.close();
+    }
+
+    return { ok: true };
+}
+
+export async function clearSavedSession(
+    _event: Electron.IpcMainInvokeEvent,
+    rawProfileId: unknown
+): Promise<NativeResult> {
+    const profileId = normalizeProfileId(rawProfileId);
+    if (!profileId) return { ok: false, error: "Invalid instance profile." };
+
+    const entry = openWindows.get(profileId);
+    if (entry && !entry.win.isDestroyed()) {
+        return { ok: false, error: "Close this instance before clearing its saved session." };
+    }
+
+    try {
+        const partition = getPartition(profileId);
+        const ses = session.fromPartition(partition, { cache: true });
+
+        await ses.clearStorageData();
+        await ses.clearCache();
+        configuredSessions.delete(partition);
+
+        return { ok: true };
+    } catch (error) {
+        return { ok: false, error: getErrorMessage(error) };
+    }
 }
