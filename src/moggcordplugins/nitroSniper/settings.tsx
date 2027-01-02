@@ -7,7 +7,6 @@
 import { definePluginSettings, migratePluginSetting, PlainSettings, SettingsStore } from "@api/Settings";
 import { Button } from "@components/Button";
 import { Notice } from "@components/Notice";
-import { SniperLegalWarning } from "@illegalcordplugins/legalWarnings";
 import { OptionType, type PluginNative } from "@utils/types";
 import { showToast, useState } from "@webpack/common";
 
@@ -76,7 +75,6 @@ function TestWebhookButton() {
 export function CaptchaWarning() {
     return (
         <>
-            <SniperLegalWarning />
             <Notice.Warning>
                 The selected service receives the site key, request data, and Discord page URL, and may spend credits. NoneCap also receives your user agent. BruxSolver also receives your proxy if configured. NitroSniper opens Discord&apos;s CAPTCHA modal if the service is unavailable or fails.
             </Notice.Warning>
