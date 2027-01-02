@@ -4,6 +4,7 @@
 
 | Version | Main changes | Notes |
 | --- | --- | --- |
+| [1.19.24](1.19.24.md) | Plugin buttons get their own row, so settings stays in the account panel | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.24) |
 | [1.19.23](1.19.23.md) | Multi Instance keeps your accounts logged in, and TextStyles is new | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.23) |
 | [1.19.22](1.19.22.md) | ClientTags editor permissions and contained settings layout | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.22) |
 | [1.19.21](1.19.21.md) | ClientTags with account sync, invitation codes and member bans | [Release](https://github.com/moggcord/moggcord/releases/tag/v1.19.21) |

@@ -793,7 +793,10 @@ app.on("before-quit", async event => {
     }
 });
 
-ipcMain.handle(IpcEvents.GET_RENDERER_CSS, () => readFile(RENDERER_CSS_PATH, "utf-8"));
+let rendererCss: Promise<string> | undefined;
+const readRendererCss = () => readFile(RENDERER_CSS_PATH, "utf-8");
+
+ipcMain.handle(IpcEvents.GET_RENDERER_CSS, () => rendererCss ?? readRendererCss());
 
 ipcMain.handle(IpcEvents.SET_WINDOW_BACKGROUND_MATERIAL, (event, material: "none" | "acrylic" | "mica" | "tabbed") => {
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -884,6 +887,10 @@ if (IS_DISCORD_DESKTOP) {
                     return;
                 }
                 rendererJsCache = readFileSync(rendererPath, "utf-8");
+                if (!IS_DEV) {
+                    rendererCss = readRendererCss();
+                    rendererCss.catch(() => rendererCss = undefined);
+                }
             }
             e.returnValue = rendererJsCache;
         } catch (err) {

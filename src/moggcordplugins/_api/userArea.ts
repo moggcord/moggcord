@@ -16,11 +16,17 @@ export default definePlugin({
     patches: [
         {
             find: "handleOpenSettingsContextMenu",
-            replacement: {
-                // fix discord weird shrink with extra buttons
-                match: /(className:\i\.\i,style:)(\i)(,children:\[)(?=.{0,400}?iconForeground:([^,}]+))/,
-                replace: "$1{...$2,minWidth:0}$3...$self.renderButtons(arguments[0],$4),"
-            }
+            replacement: [
+                {
+                    // fix discord weird shrink with extra buttons
+                    match: /(className:\i\.\i,style:)(\i)(,children:\[)(?=.{0,400}?iconForeground:([^,}]+))/,
+                    replace: '"data-vc-user-area-buttons":"row",$1{...$2,minWidth:0}$3...$self.renderButtons(arguments[0],$4),'
+                },
+                {
+                    match: /ref:this\.containerRef,(?=className:)/,
+                    replace: '$&"data-vc-user-area-panel":"row",'
+                }
+            ]
         }
     ],
 

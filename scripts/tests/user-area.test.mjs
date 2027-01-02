@@ -33,7 +33,7 @@ const panelSource = `function panel(props){let{nameplate:plate}=props;return Rea
 
 for (const nameplate of [null, { id: "plate" }]) {
     test(`the current account panel renders the extra button and preserves native controls ${nameplate ? "with" : "without"} a nameplate`, () => {
-        const { find, replacement } = plugin.patches[0];
+        const { find, replacement: [replacement] } = plugin.patches[0];
         assert(panelSource.includes(find));
         const match = canonicalizeMatch(replacement.match);
         assert.equal([...panelSource.matchAll(new RegExp(match.source, "g"))].length, 1);
@@ -50,6 +50,7 @@ for (const nameplate of [null, { id: "plate" }]) {
         assert.equal(result.props.children.map(child => child.kind).join(","), "FakeVoice,mute,deafen,settings");
         assert.equal(result.props.children[1].props.selfMute, true);
         assert.equal(result.props.children[3].props.onContextMenu, props.handleOpenSettingsContextMenu);
+        assert.equal(result.props["data-vc-user-area-buttons"], "row");
         assert.equal(result.props.style.minWidth, 0);
         assert.equal(result.props.style.color, "red");
         assert.equal(received.props, props);
@@ -59,7 +60,7 @@ for (const nameplate of [null, { id: "plate" }]) {
 
 test("the account panel patch tolerates renamed Discord symbols", () => {
     const renamed = panelSource.replaceAll("css", "_styles$").replaceAll("panelStyle", "style$2").replaceAll("plate", "namePlate");
-    const replacement = plugin.patches[0].replacement;
+    const [replacement] = plugin.patches[0].replacement;
     assert.notEqual(renamed.replace(canonicalizeMatch(replacement.match), canonicalizeReplace(replacement.replace, "plugin")), renamed);
 });
 
@@ -71,8 +72,24 @@ test("account buttons use the actual native icon class instead of a removed CSS 
     assert.equal(renderedProps.hideTooltips, false);
 });
 
+test("the account panel itself is marked for the styles, and nothing else of it changes", () => {
+    const [, replacement] = plugin.patches[0].replacement;
+    const source = 'function render(){return React.jsxs("div",{ref:this.containerRef,className:join(css.container,{[css.open]:true}),onMouseEnter:this.handleMouseEnter,children:[]})}';
+    const match = canonicalizeMatch(replacement.match);
+    assert.equal([...source.matchAll(new RegExp(match.source, "g"))].length, 1);
+    const render = vm.runInNewContext(`(${source.replace(match, canonicalizeReplace(replacement.replace, "plugin"))})`, {
+        React: { jsxs: (kind, props) => ({ kind, props }) }, css: { container: "container", open: "open" }, join: name => name,
+    });
+    const panel = { containerRef: {}, handleMouseEnter() { } };
+    const { props } = render.call(panel);
+    assert.equal(props["data-vc-user-area-panel"], "row");
+    assert.equal(props.ref, panel.containerRef);
+    assert.equal(props.className, "container");
+    assert.equal(props.onMouseEnter, panel.handleMouseEnter);
+});
+
 test("unrelated rows are left unchanged", () => {
     const source = 'function other(){return React.jsxs("div",{className:css.row,style:rowStyle,children:[React.jsx("label",{})]})}';
-    const replacement = plugin.patches[0].replacement;
+    const [replacement] = plugin.patches[0].replacement;
     assert.equal(source.replace(canonicalizeMatch(replacement.match), replacement.replace), source);
 });
